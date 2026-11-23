@@ -11,6 +11,7 @@ import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
+import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.data.ConstantIndex
@@ -19,6 +20,7 @@ import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 
 
 val OpenId4VpRequestOptionsTest by matrixSuite {
@@ -211,6 +213,59 @@ val OpenId4VpRequestOptionsTest by matrixSuite {
                 responseUrl = "https://example.com/response",
                 verifierMetadataMode = VerifierMetadataMode.OMIT_IF_OUT_OF_BAND,
             )
+        }
+    }
+
+    "registration certificate" - {
+        val presentationRequest = CredentialPresentationRequestBuilder(
+            RequestedCredential.SdJwt(ConstantIndex.AtomicAttribute2023)
+        ).toDCQLRequest()
+        val jwt = "eyJhbGciOiJFUzI1NiJ9.e30.c2lnbmF0dXJl"
+        val cwt = byteArrayOf(0xD2.toByte(), 0x84.toByte(), 0x40, 0xA0.toByte(), 0xF6.toByte(), 0x40)
+
+        test("is sent in verifier_info as the base64url encoding of its JWT") {
+            val registrationCertificate = RelyingPartyRegistrationCertificate(jwt = jwt)
+
+            val verifierInfo = registrationCertificate.verifierInfo
+
+            verifierInfo shouldBe VerifierInfo(
+                format = OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT,
+                data = jwt.encodeToByteArray().encodeToString(Base64UrlStrict),
+            )
+        }
+
+        test("is rejected next to a registration_cert in verifierInfo") {
+            shouldThrowAny {
+                OpenId4VpRequestOptions(
+                    presentationRequest = presentationRequest,
+                    verifierInfo = nonEmptyListOf(
+                        VerifierInfo(OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT, jwt)
+                    ),
+                    registrationCertificate = RelyingPartyRegistrationCertificate(jwt = jwt),
+                )
+            }
+        }
+
+        test("is rejected with its CWT next to euWrprc") {
+            shouldThrowAny {
+                @Suppress("DEPRECATION")
+                OpenId4VpRequestOptions(
+                    presentationRequest = presentationRequest,
+                    responseMode = OpenIdConstants.ResponseMode.DcApi,
+                    expectedOrigins = listOf("https://example.com"),
+                    euWrprc = cwt,
+                    registrationCertificate = RelyingPartyRegistrationCertificate(cwt = cwt),
+                )
+            }
+        }
+
+        test("is rejected without its JWT for an OpenID4VP request outside of the DC API") {
+            shouldThrowAny {
+                OpenId4VpRequestOptions(
+                    presentationRequest = presentationRequest,
+                    registrationCertificate = RelyingPartyRegistrationCertificate(cwt = cwt),
+                )
+            }
         }
     }
 }
