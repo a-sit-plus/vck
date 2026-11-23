@@ -558,6 +558,7 @@ class HolderAgent private constructor(
         HolderIsoDeviceRetrievalQueryMatchingResult(
             credentials = credentials,
             queryMatchingResult = DeviceRetrievalProcedure.match(deviceRequest, credentials),
+            deviceRequest = deviceRequest,
         )
     }
 
@@ -572,6 +573,7 @@ class HolderAgent private constructor(
                 credentials = credentials
             ),
             credentials = credentials,
+            dcqlQuery = dcqlQuery,
         )
     }
 
