@@ -2,13 +2,18 @@ package at.asitplus.openid.dcql
 
 import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.iso.AlternativeDataElementsSet
+import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.ElementReference
+import at.asitplus.iso.IsoConstants
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
+import at.asitplus.iso.UseCase
+import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 
 val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
     val namespace = "org.iso.18013.5.1"
@@ -59,8 +64,12 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             )
 
             dcqlQuery.toIso180137AnnexCDeviceRequest().apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_0
+                deviceRequestInfo shouldBe null
                 docRequests.map { it.itemsRequest.value.docType } shouldBe
                         listOf("doctype.mdl", "doctype.pid")
+                docRequests.map { it.itemsRequest.value.requestInfo } shouldBe
+                        listOf(DocRequestInfo(uniqueDocSetRequired = true), DocRequestInfo(uniqueDocSetRequired = true))
                 docRequests.first().itemsRequest.value.namespaces shouldBe mapOf(
                     namespace to ItemsRequestList(
                         listOf(
@@ -72,7 +81,7 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             }
         }
 
-        test("credential sets requiring every credential query are converted") {
+        test("credential sets requiring every credential query have no use cases") {
             val dcqlQuery = query(
                 mdocQuery("mdl", element("family_name")),
                 mdocQuery("pid", element("given_name")),
@@ -80,9 +89,94 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             )
 
             dcqlQuery.toIso180137AnnexCDeviceRequest().apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_0
+                deviceRequestInfo shouldBe null
                 docRequests.map { it.itemsRequest.value.docType } shouldBe
                         listOf("doctype.mdl", "doctype.pid")
             }
+        }
+
+        test("alternative and optional credentials are use cases, in version 1.1") {
+            val dcqlQuery = query(
+                mdocQuery("mdl", element("family_name")),
+                mdocQuery("pid", element("given_name")),
+                mdocQuery("photoid", element("portrait")),
+                credentialSets = listOf(
+                    DCQLCredentialSetQuery(
+                        options = nonEmptyListOf(
+                            listOf(DCQLCredentialQueryIdentifier("mdl")),
+                            listOf(DCQLCredentialQueryIdentifier("pid")),
+                        ),
+                    ),
+                    DCQLCredentialSetQuery(
+                        options = nonEmptyListOf(listOf(DCQLCredentialQueryIdentifier("photoid"))),
+                        required = false,
+                    ),
+                ),
+            )
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_1
+                docRequests.map { it.itemsRequest.value.docType } shouldBe
+                        listOf("doctype.mdl", "doctype.pid", "doctype.photoid")
+                deviceRequestInfo.shouldNotBeNull().value.useCases shouldBe listOf(
+                    UseCase(mandatory = true, documentSets = listOf(listOf(0u), listOf(1u))),
+                    UseCase(mandatory = false, documentSets = listOf(listOf(2u))),
+                )
+            }
+        }
+
+        test("credential queries no credential set requests are left out") {
+            val dcqlQuery = query(
+                mdocQuery("mdl", element("family_name")),
+                mdocQuery("pid", element("given_name")),
+                mdocQuery("photoid", element("portrait")),
+                credentialSets = listOf(requiredSet("pid"), requiredSet("photoid")),
+            )
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_0
+                deviceRequestInfo shouldBe null
+                docRequests.map { it.itemsRequest.value.docType } shouldBe listOf("doctype.pid", "doctype.photoid")
+            }
+        }
+
+        test("multiple credentials for one query are not a unique document set") {
+            val dcqlQuery = query(mdocQuery("mdl", element("family_name"), multiple = true))
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.docRequests.single().itemsRequest.value.requestInfo shouldBe
+                    DocRequestInfo(uniqueDocSetRequired = false)
+        }
+
+        test("trusted authorities of type aki are the issuer identifiers") {
+            val dcqlQuery = query(
+                mdocQuery(
+                    "mdl",
+                    element("family_name"),
+                    trustedAuthorities = listOf(
+                        DCQLTrustedAuthorityQueryEntryAuthorityKeyIdentifier(
+                            values = nonEmptyListOf("s9tIpPmhxdiuNkHMEWNpYim8S8Y", "AQID")
+                        ),
+                        DCQLTrustedAuthorityQueryEntryAuthorityKeyIdentifier(values = nonEmptyListOf("AQID")),
+                    ),
+                )
+            )
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.docRequests.single().itemsRequest.value.requestInfo shouldBe DocRequestInfo(
+                uniqueDocSetRequired = true,
+                issuerIdentifiers = listOf(
+                    "s9tIpPmhxdiuNkHMEWNpYim8S8Y".decodeToByteArray(Base64UrlStrict),
+                    byteArrayOf(1, 2, 3),
+                ),
+            )
         }
 
         test("a single claim combination requests exactly the claims of that option") {
@@ -183,6 +277,48 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
                 namespace to ItemsRequestList(listOf(SingleItemsRequest("portrait", true)))
             )
         }
+
+        test("a claims query no claim combination references neither expects values nor retains") {
+            val unreferenced = DCQLIsoMdocClaimsQuery(
+                id = DCQLClaimsQueryIdentifier("1"),
+                path = DCQLClaimsPathPointer(namespace, "age_over_18"),
+                values = listOf(DCQLExpectedClaimValue.BooleanValue(true)),
+                intentToRetain = true,
+            )
+            val dcqlQuery = query(
+                mdocQuery("mdl", element("age_over_18", id = "0"), unreferenced, claimSets = listOf(listOf("0")))
+            )
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.docRequests.single().itemsRequest.value.namespaces shouldBe mapOf(
+                namespace to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))
+            )
+        }
+
+        test("of claim combinations, only the one every other contains counts if it is requested alone") {
+            val ofOtherOption = DCQLIsoMdocClaimsQuery(
+                id = DCQLClaimsQueryIdentifier("2"),
+                path = DCQLClaimsPathPointer(namespace, "age_over_18"),
+                values = listOf(DCQLExpectedClaimValue.BooleanValue(true)),
+                intentToRetain = true,
+            )
+            val dcqlQuery = query(
+                mdocQuery(
+                    "mdl",
+                    element("age_over_18", id = "0"),
+                    element("portrait", id = "1"),
+                    ofOtherOption,
+                    claimSets = listOf(listOf("0"), listOf("1", "2")),
+                )
+            )
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.docRequests.single().itemsRequest.value.namespaces shouldBe mapOf(
+                namespace to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))
+            )
+        }
     }
 
     "rejected instead of flattened" - {
@@ -217,6 +353,20 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
         }
 
+        test("claim combinations whose first option has several claims of its own, which a response could mix") {
+            val dcqlQuery = query(
+                mdocQuery(
+                    "mdl",
+                    element("given_name", id = "0"),
+                    element("family_name", id = "1"),
+                    element("full_name", id = "2"),
+                    claimSets = listOf(listOf("0", "1"), listOf("2")),
+                )
+            )
+
+            shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
+        }
+
         test("claim combinations whose option contained in all others has no claim") {
             val dcqlQuery = query(
                 mdocQuery("mdl", element("portrait", id = "0"), claimSets = listOf(listOf("0"), listOf()))
@@ -233,49 +383,6 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
         }
 
-        test("alternative credentials") {
-            val dcqlQuery = query(
-                mdocQuery("mdl", element("family_name")),
-                mdocQuery("pid", element("given_name")),
-                credentialSets = listOf(
-                    DCQLCredentialSetQuery(
-                        options = nonEmptyListOf(
-                            listOf(DCQLCredentialQueryIdentifier("mdl")),
-                            listOf(DCQLCredentialQueryIdentifier("pid")),
-                        ),
-                    )
-                ),
-            )
-
-            shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
-        }
-
-        test("optional credentials") {
-            val dcqlQuery = query(
-                mdocQuery("mdl", element("family_name")),
-                mdocQuery("pid", element("given_name")),
-                credentialSets = listOf(
-                    requiredSet("mdl"),
-                    DCQLCredentialSetQuery(
-                        options = nonEmptyListOf(listOf(DCQLCredentialQueryIdentifier("pid"))),
-                        required = false,
-                    ),
-                ),
-            )
-
-            shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
-        }
-
-        test("credential queries no credential set requests") {
-            val dcqlQuery = query(
-                mdocQuery("mdl", element("family_name")),
-                mdocQuery("pid", element("given_name")),
-                credentialSets = listOf(requiredSet("mdl")),
-            )
-
-            shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
-        }
-
         test("expected claim values") {
             val dcqlQuery = query(
                 mdocQuery("mdl", element("issuing_country", values = listOf(DCQLExpectedClaimValue.StringValue("AT"))))
@@ -284,13 +391,21 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
         }
 
-        test("multiple credentials for one query") {
-            val dcqlQuery = query(mdocQuery("mdl", element("family_name"), multiple = true))
+        test("credential sets that are all optional") {
+            val dcqlQuery = query(
+                mdocQuery("mdl", element("family_name")),
+                credentialSets = listOf(
+                    DCQLCredentialSetQuery(
+                        options = nonEmptyListOf(listOf(DCQLCredentialQueryIdentifier("mdl"))),
+                        required = false,
+                    )
+                ),
+            )
 
             shouldThrow<IllegalArgumentException> { dcqlQuery.toIso180137AnnexCDeviceRequest() }
         }
 
-        test("trusted authorities") {
+        test("trusted authorities of another type than aki") {
             val dcqlQuery = query(
                 mdocQuery(
                     "mdl",
@@ -298,7 +413,10 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
                     trustedAuthorities = listOf(
                         DCQLTrustedAuthorityQueryEntryAuthorityKeyIdentifier(
                             values = nonEmptyListOf("s9tIpPmhxdiuNkHMEWNpYim8S8Y")
-                        )
+                        ),
+                        DCQLTrustedAuthorityQueryEntryETSITrustedList(
+                            values = nonEmptyListOf("https://lotl.example.com")
+                        ),
                     ),
                 )
             )
