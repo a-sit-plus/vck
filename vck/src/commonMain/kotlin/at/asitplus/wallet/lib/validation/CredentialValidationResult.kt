@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.iso.IssuerSigned
+import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
@@ -28,9 +29,13 @@ sealed interface ValidatedCredential {
     val issuerChain: CertificateChain?
 
     data class VcJwt @JvmOverloads constructor(
-        val credential: VerifiableCredentialJws,
+        /** The VC-JWT as received, with its JWS header, e.g. the `x5c` its signature was verified with. */
+        val signed: JwsCompactTyped<VerifiableCredentialJws>,
         override val issuerChain: CertificateChain? = null,
-    ) : ValidatedCredential
+    ) : ValidatedCredential {
+        /** The payload of [signed]. */
+        val credential: VerifiableCredentialJws get() = signed.payload
+    }
 
     data class SdJwtVc @JvmOverloads constructor(
         val credential: VerifiableCredentialSdJwt,
