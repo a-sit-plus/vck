@@ -43,7 +43,7 @@ internal suspend fun evaluateVcJwt(
         holderBinding = holderBinding.check(context, vcJws.holderKey(), vcJws.isHolderBound()),
         timeliness = vcJws.validityPeriod.timeliness(timeScope),
         status = vcJws.vc.credentialStatus?.let { TokenStatusInfo.from(it) },
-        credential = ValidatedCredential.VcJwt(vcJws),
+        credential = ValidatedCredential.VcJwt(jws),
     )
 }
 
