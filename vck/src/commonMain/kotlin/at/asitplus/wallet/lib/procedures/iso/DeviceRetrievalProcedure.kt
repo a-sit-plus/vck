@@ -21,9 +21,6 @@ import at.asitplus.wallet.lib.cbor.authorityKeyIdentifiers
 import at.asitplus.wallet.lib.procedures.iso.DeviceRetrievalProcedure.evaluateItemsRequestAgainstCredential
 import at.asitplus.wallet.lib.procedures.iso.DeviceRetrievalProcedure.match
 import at.asitplus.wallet.lib.procedures.iso.DeviceRetrievalProcedure.requireIssuedByRequestedAuthority
-import at.asitplus.wallet.lib.validation.ValidatedCredential
-import at.asitplus.wallet.lib.validation.ValidatedPresentation
-import at.asitplus.wallet.lib.validation.authorityKeyIdentifiers
 import io.github.aakira.napier.Napier
 
 /** Matching and submission validation for ISO Device Retrieval requests. */
@@ -108,17 +105,6 @@ internal object DeviceRetrievalProcedure {
             "The document requests at $unreferenced are in no satisfied document set of a use case"
         }
     }
-
-    /**
-     * Whether the accepted [document] of a response answers [itemsRequest]: it is of the requested docType, matches its
-     * `issuerIdentifiers` on the [ValidatedCredential.issuerChain] of its credential, see
-     * [isIssuedByRequestedAuthority], and returns, issuer-signed, each requested data element or all data elements of
-     * one of its alternative element sets, see [isSatisfiedBy].
-     */
-    fun answers(document: ValidatedPresentation.MdocDocument, itemsRequest: ItemsRequest): Boolean =
-        document.document.docType == itemsRequest.docType &&
-                itemsRequest.isIssuedByRequestedAuthority(document.credential.authorityKeyIdentifiers) &&
-                itemsRequest.isSatisfiedBy(document.document.issuerSigned.availableItems().keys)
 
     /** See [createPresentationParameters]. */
     private fun DeviceRequestCredentialDisclosure<StoreEntry>.validate(
@@ -209,35 +195,18 @@ internal object DeviceRetrievalProcedure {
         }.toMap()
 
     /**
-     * Whether [issuerSigned] satisfies the `issuerIdentifiers` of this request, if it has any, by the `x5chain` of its
-     * `IssuerAuth`, see [authorityKeyIdentifiers].
+     * Whether [issuerSigned] satisfies the `issuerIdentifiers` of this request, if it has any: one of them is the
+     * authority key identifier of a certificate in the `x5chain` of its `IssuerAuth`, as "An mdoc only satisfies the
+     * DocRequest if one of the IssuerIdentifier matches" (ISO/IEC DIS 18013-5:2026, 10.2.4).
      *
      * This is no evidence of the issuer: the `x5chain` of an `IssuerAuth` is in its unprotected header (ibid., 12.3.4),
      * which the issuer's signature does not cover, so a presenter can add certificates to it. Only the validation of
-     * the credential establishes trust in its issuer, see [ValidatedCredential.issuerChain].
+     * the credential establishes trust in its issuer.
      */
-    private fun ItemsRequest.isIssuedByRequestedAuthority(issuerSigned: IssuerSigned): Boolean =
-        isIssuedByRequestedAuthority(issuerSigned.issuerAuth.authorityKeyIdentifiers())
-
-    /**
-     * Whether one of the `issuerIdentifiers` of this request, if it has any, is one of [authorities], the authority key
-     * identifiers of the certificates of the issuer, as "An mdoc only satisfies the DocRequest if one of the
-     * IssuerIdentifier matches" (ISO/IEC DIS 18013-5:2026, 10.2.4).
-     */
-    private fun ItemsRequest.isIssuedByRequestedAuthority(authorities: List<ByteArray>): Boolean {
+    private fun ItemsRequest.isIssuedByRequestedAuthority(issuerSigned: IssuerSigned): Boolean {
         val issuerIdentifiers = requestInfo?.issuerIdentifiers ?: return true
+        val authorities = issuerSigned.issuerAuth.authorityKeyIdentifiers()
         return issuerIdentifiers.any { identifier -> authorities.any { it.contentEquals(identifier) } }
-    }
-
-    /**
-     * Whether the data elements [available] satisfy this request: for each requested data element, the element itself,
-     * or all data elements of one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.8 step 1d).
-     */
-    private fun ItemsRequest.isSatisfiedBy(available: Set<ElementReference>): Boolean {
-        val alternatives = requestInfo?.alternativeDataElements.orEmpty()
-        return requestedElements().all { element ->
-            element in available || element.alternativeSets(alternatives).any { available.containsAll(it) }
-        }
     }
 
     /** Fails unless [issuerSigned] matches the requested `issuerIdentifiers`, see [isIssuedByRequestedAuthority]. */
