@@ -4,10 +4,30 @@ Release 10.0.0 (unreleased):
 
 Removes JSONPath as a dependency, because OpenID4VP relies on DCQL paths only. Strengthens implementation of SD-JWT
 processing. Adds typed presentation requests (`RequestedCredential`, `RequestedPresentation`) with claims requested if
-available, claim alternatives, and credential sets, replacing the deprecated `RequestOptionsCredential`.
+available, claim alternatives, and credential sets, replacing the deprecated `RequestOptionsCredential`. Adds a module
+for usage in Swift apps called `vck-ios`.
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
+- iOS:
+    - Add module `vck-ios` and the root `Package.swift`, publishing `VckIos.xcframework` as Swift package from this
+      repository, moved from `a-sit-plus/vck-ios` with its Swift code bundled by SKIE: Adapters for `SecKey`,
+      `SecCertificate` and `NSData`, builders for `HolderAgent` and `OpenId4VpHolder`, factories with Swift default
+      arguments, `HttpExchange.run(as:)`, `SwiftCredentialStore`, and Swift wrappers for suspend callbacks. The Kotlin
+      package is now `at.asitplus.wallet.ios`, Swift names are unchanged
+    - Add `JoseCodec` and `CoseCodec` to encode and decode any serializable type from Swift
+    - BREAKING: Compared to `a-sit-plus/vck-ios`:
+        - `VckSerializer` only parses typed compact JWS (key attestations, and JWTs with
+          `joseDeserializeJsonWebTokenJws`, e.g. a WIA), use `JoseCodec` and `CoseCodec` for all other types, e.g.
+          `JoseCodec<IssuerMetadata>(serializer: IssuerMetadata.companion.serializer())`
+        - `OpenId4VpHolderBuilder`, `OpenId4VciClientAdapter` and `OpenId4VciClientDefaults` no longer have a
+          `remoteResourceRetriever` (see the removals below)
+        - Remove the deprecated `OpenId4VciClientAdapter(keyMaterial:loadKeyAttestation:...)`, use
+          `proofCreators: [JwtProofCreator(...), AttestationProofCreator(...)]`, its `service`, and the aliases
+          `WalletServiceAdapter` and `WalletServiceDefaults`
+        - `SubjectCredentialStoreAdapter` implements only `getCredentials` and `storeCredential(entry:)`, like
+          `SubjectCredentialStore`
+        - The demo `BasicWallet`, `BasicWalletFactory` and `WalletProviderClient` are not part of VC-K
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in
