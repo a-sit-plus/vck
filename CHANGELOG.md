@@ -59,6 +59,14 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
     - Add: `DefaultZlibService` compression with fixed Huffman codes and back-references (RFC 1951), as Token Status
       List draft 21 section 4.1 recommends, instead of emitting only stored blocks. Data that does not compress is still
       emitted as stored blocks.
+- `vck-longfellow`:
+    - Upgrade to Multipaz 0.102.0, which moves its Longfellow ZK backend to the more efficient Rust port (accessed
+      through JNA). This also fixes Android x86_64 builds of `vck-longfellow`, which previously bundled an incorrect
+      32-bit binary for x86_64.
+    - Re-enable the Android tests of `vck-longfellow` in the CI test matrix.
+- Build:
+    - Raise the JVM target to Java 21, because Multipaz 0.102.0 now builds its JVM artifacts for Java 21. Android
+      targets stay on Java 17.
 - OAuth 2.0:
     - BREAKING: Remove the constructor parameter `supportedSigningAlgorithms` of `SimpleAuthorizationService`
     - Remove support for [OAuth 2.0 Token Exchange](https://datatracker.ietf.org/doc/html/rfc8693) in `TokenService`,
