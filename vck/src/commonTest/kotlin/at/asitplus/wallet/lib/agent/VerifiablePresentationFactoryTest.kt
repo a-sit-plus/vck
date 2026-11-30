@@ -2,13 +2,13 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.csc.bindings.QesApprovalBinding
 import at.asitplus.iso.SessionTranscript
-import at.asitplus.jsonpath.core.NodeListEntry
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult.IsoMdocResult
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult.JsonResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemSpec
 import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemType
+import at.asitplus.openid.dcql.DCQLSelectedClaim
 import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.supreme.hash.digest
@@ -120,7 +120,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 disclosedAttributes = ClaimsQueryResults(
                     listOf(
                         JsonResult(
-                            listOf(NodeListEntry(NormalizedJsonPath() + "family_name", JsonPrimitive("Musterfrau")))
+                            listOf(DCQLSelectedClaim(DCQLClaimsPathPointer("family_name"), JsonPrimitive("Musterfrau")))
                         )
                     )
                 ),
@@ -156,10 +156,10 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 disclosedAttributes = ClaimsQueryResults(
                     listOf(
                         JsonResult(
-                            listOf(NodeListEntry(NormalizedJsonPath() + CLAIM_GIVEN_NAME, JsonPrimitive("x")))
+                            listOf(DCQLSelectedClaim(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME), JsonPrimitive("x")))
                         ),
                         JsonResult(
-                            listOf(NodeListEntry(NormalizedJsonPath() + CLAIM_DATE_OF_BIRTH, JsonPrimitive("y")))
+                            listOf(DCQLSelectedClaim(DCQLClaimsPathPointer(CLAIM_DATE_OF_BIRTH), JsonPrimitive("y")))
                         ),
                     )
                 ),
@@ -223,6 +223,26 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().apply {
                 disclosedIsoClaimNames(namespace) shouldBe setOf(CLAIM_GIVEN_NAME, CLAIM_PORTRAIT)
             }
+        }
+
+        "iso createVerifiablePresentation returns a data element once, also if several claims queries select it" {
+            val namespace = ConstantIndex.AtomicAttribute2023.isoNamespace.shouldNotBeNull()
+            val disclosedAttributes = ClaimsQueryResults(
+                listOf(
+                    IsoMdocResult(namespace, CLAIM_GIVEN_NAME, "Susanne"),
+                    IsoMdocResult(namespace, CLAIM_GIVEN_NAME, "Susanne"),
+                )
+            )
+
+            val result = it.verifiablePresentationFactory.createVerifiablePresentation(
+                request = presentationRequest(),
+                credential = it.isoCredential,
+                disclosedAttributes = disclosedAttributes,
+            ).getOrThrow()
+
+            result.shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().deviceResponse.documents
+                .shouldNotBeNull().single().issuerSigned.namespaces.shouldNotBeNull().getValue(namespace).entries
+                .map { item -> item.value.elementIdentifier } shouldBe listOf(CLAIM_GIVEN_NAME)
         }
 
         "iso createVerifiablePresentation uses disclosedAttributes (dcql query results) and ZKP request with plain fallback" {
@@ -342,7 +362,7 @@ private fun presentationRequest() = PresentationRequestParameters(
 )
 
 private fun CreatePresentationResult.SdJwt.disclosedClaimNames(): Set<String> =
-    SdJwtDecoded(sdJwt).reconstructedJsonObject?.keys ?: emptySet()
+    SdJwtDecoded(sdJwt).reconstructedJsonObject.keys
 
 private fun CreatePresentationResult.DeviceResponse.disclosedIsoClaimNames(namespace: String) =
     deviceResponse.documents.shouldNotBeNull().single()
@@ -351,7 +371,7 @@ private fun CreatePresentationResult.DeviceResponse.disclosedIsoClaimNames(names
         ?.entries
         ?.map { it.value.elementIdentifier }
         ?.toSet()
-        ?: emptySet()
+        .orEmpty()
 
 private val setOfDefaultSdJwtClaims = setOf("iss", "nbf", "exp", "cnf", "vct", "status", "sub", "iat")
 

@@ -85,7 +85,6 @@ import kotlin.time.Duration.Companion.minutes
  * [OAuth 2.0 Attestation-Based Client Authentication](https://www.ietf.org/archive/id/draft-ietf-oauth-attestation-based-client-auth-10.html)
  * [OAuth 2.0 Token Introspection](https://datatracker.ietf.org/doc/html/rfc7662)
  * [JWT Response for OAuth Token Introspection](https://www.rfc-editor.org/rfc/rfc9701)
- * [OAuth 2.0 Token Exchange](https://datatracker.ietf.org/doc/html/rfc8693)
  */
 class SimpleAuthorizationService @JvmOverloads constructor(
     /** Used to filter authorization details and scopes. */
@@ -122,7 +121,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
      */
     private val introspectionEndpointPath: String = "/introspect",
     /**
-     * Used to build [OAuth2AuthorizationServerMetadata.challengeEndpointUrl], i.e. implementers need to forward requests
+     * Used to build [OAuth2AuthorizationServerMetadata.challengeEndpoint], i.e. implementers need to forward requests
      * to that URI (which starts with [publicContext]) to [attestationChallenge].
      */
     private val challengeEndpointPath: String = "/challenge",
@@ -141,8 +140,6 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     private val clientAuthenticationService: ClientAuthenticationService = NoopClientAuthenticationService,
     /** Used to parse requests from clients, e.g., when using JWT-Secured Authorization Requests (RFC 9101) */
     private val requestParser: RequestParser = RequestParser(
-        /** By default, do not retrieve authn requests referenced by `request_uri`. */
-        remoteResourceRetriever = { null },
         /** Not necessary to load the authn request referenced by `request_uri`. */
         buildRequestObjectParameters = { null }
     ),
@@ -155,8 +152,6 @@ class SimpleAuthorizationService @JvmOverloads constructor(
      * - this is the default behaviour of `OAuth2KtorClient`
      */
     private val requestObjectSigningAlgorithms: Set<JwsAlgorithm.Signature>? = setOf(JwsAlgorithm.Signature.ES256),
-    /** Used for [OAuth2AuthorizationServerMetadata.clientAttestationSigningAlgValuesSupportedStrings] */
-    private val supportedSigningAlgorithms: Set<JwsAlgorithm.Signature> = DEFAULT_WALLET_ATTESTATION_ALGORITHMS,
     /**
      * Used to sign JWT introspection responses (RFC 9701), which resource servers verify with the key of this
      * authorization server, i.e. the default ephemeral key is only good for tests.
@@ -167,11 +162,6 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     private val issuerStateService: CodeService = DefaultCodeService(),
     /** Used to create and verify pre-authorized codes, see [providePreAuthorizedCode]. */
     private val preAuthorizedCodeService: CodeService = DefaultCodeService(),
-    /**
-     * Whether to support Token Exchange, i.e. issuing a fresh access token for a token presented as `subject_token`.
-     * Requires [tokenService] with support for it.
-     */
-    private val supportTokenExchange: Boolean = false,
     /** Clock to use for timestamps in the tokens generated. */
     private val clock: Clock = Clock.System,
 ) : OAuth2AuthorizationServerAdapter, AuthorizationService {
@@ -182,11 +172,6 @@ class SimpleAuthorizationService @JvmOverloads constructor(
             && tokenService.dpopSigningAlgValuesSupportedStrings.orEmpty().isEmpty()
         ) {
             throw IllegalArgumentException("Client authn DPoP combined mode requires Token Service with DPoP support")
-        }
-        if (supportTokenExchange && !tokenService.supportsTokenExchange) {
-            throw IllegalArgumentException(
-                "Token exchange requires a Token Service that binds the subject token to the presenting client"
-            )
         }
     }
 
@@ -222,7 +207,6 @@ class SimpleAuthorizationService @JvmOverloads constructor(
             grantTypesSupported = setOfNotNull(
                 OpenIdConstants.GRANT_TYPE_AUTHORIZATION_CODE,
                 OpenIdConstants.GRANT_TYPE_PRE_AUTHORIZED_CODE,
-                if (supportTokenExchange) OpenIdConstants.GRANT_TYPE_TOKEN_EXCHANGE else null,
                 if (tokenService.supportsRefreshTokens) OpenIdConstants.GRANT_TYPE_REFRESH_TOKEN else null,
             )
         )
@@ -355,10 +339,17 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     override suspend fun par(
         input: String,
         httpRequest: RequestInfo?,
-    ) = par(
-        request = requestParser.parseRequestParameters(input).getOrThrow().parameters,
-        httpRequest = httpRequest
-    )
+    ): KmmResult<PushedAuthenticationResponseParameters> = catching {
+        when (val parsed = requestParser.parseWithoutFetching(input)) {
+            is RequestParser.ParsedRequest.Resolved -> par(
+                request = parsed.request.parameters,
+                httpRequest = httpRequest
+            ).getOrThrow()
+
+            is RequestParser.ParsedRequest.ByReference ->
+                throw InvalidRequest("PAR has to contain authn request byvalue")
+        }
+    }
 
     /**
      * Pushed authorization request endpoint as defined in [RFC 9126](https://datatracker.ietf.org/doc/html/rfc9126).
@@ -374,7 +365,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     override suspend fun par(
         request: RequestParameters,
         httpRequest: RequestInfo?,
-    ) = catching {
+    ): KmmResult<PushedAuthenticationResponseParameters> = catching {
         val actualRequest = request.extractPushedRequestParams()
         Napier.i("par called with $actualRequest")
         val validatedClientKey = httpRequest?.validatedClientKey()
@@ -413,10 +404,10 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         ResponseWithDpopNonce(response, tokenService.dpopNonce(), clientAuthenticationService.getAttestationChallenge())
     }
 
-    private suspend fun RequestParameters.extractPushedRequestParams() = when (this) {
+    private fun RequestParameters.extractPushedRequestParams() = when (this) {
         is JarRequestParameters -> {
-            require(requestUri == null) { "request_uri must not be set for PAR" }
-            requestParser.extractRequest(this, null)?.parameters as? AuthenticationRequestParameters
+            if (requestUri != null) throw InvalidRequest("request_uri must not be set for PAR")
+            requestParser.extractDirectRequest(this, null)?.parameters as? AuthenticationRequestParameters
                 ?: throw InvalidRequest("request must contain valid authorization request parameters")
         }
 
@@ -432,15 +423,13 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     override suspend fun authorize(
         input: RequestParameters,
         loadUserFun: OAuth2LoadUserFun,
-    ) = catching {
+    ): KmmResult<AuthenticationResponseResult.Redirect> = catching {
         val (actualRequest, authenticatedClient) = extractRequestForAuthorize(input)
             .let { it.first.validate() to it.second }
         val userInfo = loadUserFun(OAuth2LoadUserFunInput(actualRequest)).getOrElse {
             throw InvalidRequest("Could not load user info for request $input", it)
         }
-        with(actualRequest) {
-            issueCodeForUserInfo(userInfo, actualRequest, authenticatedClient)
-        }
+        issueCodeForUserInfo(userInfo, actualRequest, authenticatedClient)
     }
 
     internal suspend fun issueCodeForUserInfo(
@@ -497,8 +486,9 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         } ?: run {
             if (requirePushedAuthorizationRequests)
                 throw InvalidRequest("pushed authorization request required, but got request object by value")
-            val request = requestParser.extractRequest(input, null)?.parameters as? AuthenticationRequestParameters
-                ?: throw InvalidRequest("could not parse request object from request")
+            val request =
+                requestParser.extractDirectRequest(input, null)?.parameters as? AuthenticationRequestParameters
+                    ?: throw InvalidRequest("could not parse request object from request")
             if (input.clientId != request.clientId)
                 throw InvalidRequest("client_id not matching from par: ${input.clientId} vs ${request.clientId}")
             request to null
@@ -577,23 +567,9 @@ class SimpleAuthorizationService @JvmOverloads constructor(
             clientId = request.clientId,
             validatedClientKey = validatedClientKey
         ).getOrThrow()
-            ?: throw InvalidGrant("client_id not set")
-
-        if (request.grantType == OpenIdConstants.GRANT_TYPE_TOKEN_EXCHANGE) {
-            if (!supportTokenExchange)
-                throw UnsupportedGrantType("token exchange not supported")
-            val userInfoEndpoint = metadata().userInfoEndpoint
-                ?: throw InvalidGrant("token_exchange requires userInfoEndpoint")
-            return@catching tokenService.tokenExchange(
-                request = request,
-                expectedResource = userInfoEndpoint,
-                httpRequest = httpRequest,
-                validatedClientKey = validatedClientKey
-            ).getOrThrow()
-        }
+            ?: throw InvalidClient("Can't authenticate client")
 
         val clientAuthRequest = request.loadClientAuthnRequest(httpRequest, validatedClientKey)
-            ?: throw InvalidGrant("could not load user info for $request")
 
         clientAuthRequest.clientBinding?.let { expectedClient ->
             if (!expectedClient.accepts(presentedClient))
@@ -602,35 +578,6 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 throw InvalidGrant("client_id does not match authorization code")
         }
 
-        if (request.grantType == OpenIdConstants.GRANT_TYPE_PRE_AUTHORIZED_CODE) {
-            when {
-                clientAuthRequest.transactionCode == null && request.transactionCode != null ->
-                    throw InvalidRequest("tx_code was not expected")
-
-                clientAuthRequest.transactionCode != null && request.transactionCode == null ->
-                    throw InvalidRequest("tx_code required by the credential offer")
-
-                clientAuthRequest.transactionCode != request.transactionCode ->
-                    throw InvalidGrant("tx_code not matching the one from the credential offer")
-            }
-
-            val preAuthorizedCode = request.preAuthorizedCode
-                ?: throw InvalidGrant("pre-authorized code not valid: ${request.preAuthorizedCode}")
-            if (!preAuthorizedCodeService.verifyAndRemove(preAuthorizedCode))
-                throw InvalidGrant("pre-authorized code not valid: $preAuthorizedCode")
-            codeToClientAuthRequest.remove(preAuthorizedCode)
-        }
-
-        if (request.grantType == OpenIdConstants.GRANT_TYPE_AUTHORIZATION_CODE) {
-            validateCodeChallenge(
-                code = request.code
-                    ?: throw InvalidGrant("code not set"),
-                codeVerifier = request.codeVerifier,
-                // Authorization requests are rejected without one, so a code that has none was not issued by us
-                codeChallenge = clientAuthRequest.codeChallenge
-                    ?: throw InvalidGrant("no code_challenge stored for this code")
-            )
-        }
         val token = if (request.authorizationDetails != null) {
             tokenService.generation.buildToken(
                 httpRequest = httpRequest,
@@ -670,6 +617,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         } else {
             throw InvalidRequest("neither authorization details nor scope in request")
         }
+
         token.refreshToken?.let {
             refreshTokenToAuthRequest.put(
                 key = it,
@@ -678,7 +626,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 )
             )
         }
-        Napier.i("token returns $token")
+        Napier.i("token returns with type ${token.tokenType}")
         token
     }
 
@@ -720,33 +668,62 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         return scope
     }
 
+    /**
+     * Validates the grant of this token request, and loads the authorization request it has been issued for.
+     * Consumes the authorization code, pre-authorized code, or refresh token, so it can not be used again.
+     */
     internal suspend fun TokenRequestParameters.loadClientAuthnRequest(
         httpRequest: RequestInfo?,
         validatedClientKey: JsonWebKey?,
-    ): ClientAuthRequest? = when (grantType) {
+    ): ClientAuthRequest = when (grantType) {
         OpenIdConstants.GRANT_TYPE_AUTHORIZATION_CODE -> {
-            if (code == null || !codeService.verifyAndRemove(code!!)) {
-                throw InvalidCode("code not valid: $code")
+            val authorizationCode = code
+            if (authorizationCode == null || !codeService.verifyAndRemove(authorizationCode)) {
+                throw InvalidCode("code not valid: $authorizationCode")
             }
-            code?.let { codeToClientAuthRequest.remove(it) }
+            val clientAuthRequest = codeToClientAuthRequest.remove(authorizationCode)
+                ?: throw InvalidGrant("could not load user info for $this")
+            validateCodeChallenge(
+                code = authorizationCode,
+                codeVerifier = codeVerifier,
+                // Authorization requests are rejected without one, so a code that has none was not issued by us
+                codeChallenge = clientAuthRequest.codeChallenge
+                    ?: throw InvalidGrant("no code_challenge stored for this code")
+            )
+            clientAuthRequest
         }
 
         OpenIdConstants.GRANT_TYPE_PRE_AUTHORIZED_CODE -> {
-            if (preAuthorizedCode == null) {
-                throw InvalidGrant("pre-authorized code not valid: $preAuthorizedCode")
+            val preAuthCode = preAuthorizedCode
+                ?: throw InvalidGrant("pre-authorized code not valid: $preAuthorizedCode")
+            val clientAuthRequest = codeToClientAuthRequest.get(preAuthCode)
+                ?: throw InvalidGrant("could not load user info for $this")
+            when {
+                clientAuthRequest.transactionCode == null && transactionCode != null ->
+                    throw InvalidRequest("tx_code was not expected")
+
+                clientAuthRequest.transactionCode != null && transactionCode == null ->
+                    throw InvalidRequest("tx_code required by the credential offer")
+
+                clientAuthRequest.transactionCode != transactionCode ->
+                    throw InvalidGrant("tx_code not matching the one from the credential offer")
             }
-            preAuthorizedCode?.let { codeToClientAuthRequest.get(it) }
+            if (!preAuthorizedCodeService.verifyAndRemove(preAuthCode))
+                throw InvalidGrant("pre-authorized code not valid: $preAuthCode")
+            codeToClientAuthRequest.remove(preAuthCode)
+            clientAuthRequest
         }
 
         OpenIdConstants.GRANT_TYPE_REFRESH_TOKEN -> {
-            if (refreshToken == null) {
-                throw InvalidGrant("refresh_token is null")
-            }
-            tokenService.verification.validateRefreshToken(refreshToken!!, httpRequest, validatedClientKey)
-            refreshToken?.let { refreshTokenToAuthRequest.remove(it) }
+            val presentedRefreshToken = refreshToken
+                ?: throw InvalidGrant("refresh_token is null")
+            tokenService.verification.validateRefreshToken(presentedRefreshToken, httpRequest, validatedClientKey)
+            refreshTokenToAuthRequest.remove(presentedRefreshToken)
+                ?: throw InvalidGrant("could not load user info for $this")
         }
 
-        else -> throw InvalidRequest("grant_type invalid")
+        // RFC 6749 5.2: "The authorization grant type is not supported by the authorization server."
+        else -> throw UnsupportedGrantType("grant_type $grantType not supported")
     }
 
     /**
@@ -825,7 +802,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     ): KmmResult<JsonObject> = userInfo(authorizationHeader, httpRequest)
 
     /**
-     * Obtains information about the token, since we're in-memory here (as an [OAuth2AuthorizationServerAdapter],
+     * Obtains information about the token, since we're in-memory here (as an [OAuth2AuthorizationServerAdapter]),
      * we can directly access our [tokenService].
      */
     override suspend fun getTokenInfo(

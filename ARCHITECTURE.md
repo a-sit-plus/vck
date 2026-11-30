@@ -122,7 +122,9 @@ Important areas:
   each flow in order; they contain no protocol logic and no DPoP handling. Received credentials are only decoded
   (`OpenId4VciClient.decodeCredentialResponse`), and are validated and stored by the wallet's `HolderAgent`, not by
   the Ktor client: `CredentialIssuanceResult.Success.prepareCredentialStorage` hands each `ReceivedCredential` to
-  `HolderAgent.prepareCredentialStorage`, see *Validation*.
+  `HolderAgent.prepareCredentialStorage`, see *Validation*. `RemoteOAuth2AuthorizationServerAdapter` loads the user
+  info for `OpenId4VciServer` by token introspection at the remote authorization server, or with a deployer-supplied
+  `LoadOidcUserInfoFun`.
 
 Put Ktor engine selection, request execution, response body handling, cache policy, and Ktor-specific test doubles
 here. Non-success responses are `HttpErrorResponseException` instances (defined in `vck-openid`, so that exchanges
@@ -200,7 +202,9 @@ through `LibraryInitializer.registerExtensionLibrary()`. Metadata-derived scheme
 produces an `ExtractedVcJwt`/`ExtractedSdJwt`/`ExtractedIsoMdocCredentialScheme`. Both paths coexist by design; do not
 replace one with the other. ISO metadata claim paths must already include their namespace; the derived scheme
 sets `isoClaimPathsAreQualified` so both required-claims validation and issuer configurations preserve them unchanged.
-Code-defined ISO schemes can opt in too; otherwise relative paths are qualified with `isoNamespace`.
+Code-defined ISO schemes can opt in too; otherwise relative paths are qualified with `isoNamespace`. Likewise, VC-JWT
+metadata claim paths must start at the root of the VC (e.g. `["credentialSubject", "given_name"]` or `["issuer"]`), and
+the derived scheme sets `vcJwtClaimPathsAreQualified`; otherwise relative paths are qualified with `credentialSubject`.
 
 `AttributeIndex` coordinates scheme lookup, resolving from its registered `schemeSet` first, then through the
 registries, then through a fallback scheme. `CredentialMetadataRegistry` is its extension boundary:
@@ -244,6 +248,17 @@ VC-K supports three main credential families:
   CBOR/COSE-backed structures use types such as `IssuerSignedItem`, `Document`, `DeviceRequest`, and
   `MobileSecurityObject`. ISO version and digest fields use typed values while serializers preserve the specified
   CBOR representation.
+
+Claim paths are OpenID4VP claims path pointers (`DCQLClaimsPathPointer`, OpenID4VP 1.0 §7), and processing one yields
+`DCQLSelectedClaim`s at concrete paths. `OpenId4VciClaimsPathPointer`, `SdJwtTypeMetadataClaimInformationPath`, and
+`WrpClaimPathSegment` are the wire types of their modules. ISO mDoc data elements are `MdocClaimReference`s (name space
+and data element identifier), never paths. Verifiers request credentials as `RequestedCredential.SdJwt`, `VcJwt`, or
+`Mdoc`, each with a `ClaimSelection` of `JsonClaimReference`s (VC-JWT paths from the root of the VC) or
+`MdocClaimReference`s, combined into a `RequestedPresentation` of `RequestedCredentialSet`s;
+`CredentialPresentationRequestBuilder` turns them into a DCQL query or an ISO `DeviceRequest`. The deprecated
+`RequestOptionsCredential` only converts to a `RequestedCredential` (`toRequestedCredential`). Read the claims and
+disclosures of an SD-JWT through `SdJwtDecoded`. Do not add JSONPath: no implemented specification uses it, and
+draft-ietf-oauth-sd-jwt-vc-19 §5.6.1.2 rejects it for its complexity and security concerns.
 
 Feature work often needs tests across at least one core agent flow and one protocol flow. For example, a disclosure
 selection change may touch `vck` DCQL matching and `vck-openid` OpenID4VP response validation.

@@ -117,7 +117,8 @@ class RelyingPartyValidator @JvmOverloads constructor(
         get() = trust.coversClientIdentifiers
 
     /**
-     * Whether the relying party of [request] is trusted for its client identifier prefix at [at], as a wallet must
+     * Whether the relying party of [request] is trusted for its client identifier prefix at [at], tolerating
+     * [timeLeeway] for the validity of certificates, as a wallet must
      * establish before answering (OpenID4VP 1.0, 5.9.3), from the source in [RelyingPartyTrustAnchors] that covers
      * the prefix. Only trust, the signature of the request and the binding of the client identifier are validated
      * by the caller, e.g. with the [ClientTrust.keys].
@@ -125,7 +126,9 @@ class RelyingPartyValidator @JvmOverloads constructor(
     suspend fun clientTrust(
         request: RequestParametersFrom<AuthenticationRequestParameters>,
         at: Instant,
+        timeLeeway: Duration = Duration.ZERO,
     ): ClientTrust {
+        val timeScope = TimeScope(at, timeLeeway)
         val signed = request as? RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>
         return when (val prefix = request.parameters.clientIdSchemeExtracted) {
             ClientIdScheme.X509SanDns, ClientIdScheme.X509Hash -> ClientTrust(
@@ -133,14 +136,14 @@ class RelyingPartyValidator @JvmOverloads constructor(
                     outcome = checkTrust(
                         chain = signed?.firstHeader()?.certificateChain,
                         anchors = trust.accessCertificates?.invoke(),
-                        at = at,
+                        at = timeScope,
                         rule = TrustRule.CHAIN_TO_ANCHOR,
                     ),
                     source = ACCESS_CERTIFICATE_PROVIDERS,
                 )
             )
 
-            is ClientIdScheme.VerifierAttestation -> ClientTrust(verifierAttesterTrust(signed, at))
+            is ClientIdScheme.VerifierAttestation -> ClientTrust(verifierAttesterTrust(signed, timeScope))
             // The wallet authenticates an unsigned DC API client through the platform-provided calling origin, and any
             // client_id it carries is ignored (OpenID4VP 1.0, A.3.1)
             is ClientIdScheme.PreRegistered if request is RequestParametersFrom.OpenId4VpDcApiUnsigned ->
@@ -167,7 +170,7 @@ class RelyingPartyValidator @JvmOverloads constructor(
      */
     private suspend fun verifierAttesterTrust(
         signed: RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>?,
-        at: Instant,
+        at: TimeScope,
     ): TrustValidation {
         val attestation = (signed?.jwsTyped?.jws as? JwsCompact)?.jwsHeader?.attestationJwt
             ?: return TrustValidation(Blocked(IllegalArgumentException("The request has no verifier attestation")))
@@ -261,8 +264,19 @@ class RelyingPartyValidator @JvmOverloads constructor(
             val checks = evaluation.checks(status)
             certificate to ValidationReport.registrationCertificate(checks, policy, timeScope.now)
         }
+        // One request is made on behalf of one relying party: the WRPAC of an intermediary is associated to the one
+        // relying party it acts for (CIR (EU) 2025/848, Annex I, point 16, and Annex IV, point 3(k), as amended by
+        // CIR (EU) 2026/1730). ETSI TS 119 411-8 V1.1.1 defines no field for that association, so WRPRCs have to share
+        // their subject instead. A WRPRC that does not link fails its own linkage, so only WRPRCs that all link are
+        // compared
+        val differentSubjects =
+            registrations.all { (it.second.checks as RegistrationCertificateChecks).linkage == Passed } &&
+                    registrations.map { it.first.payload.subjectIdentifier }.distinct().size > 1
+        val checkedRegistration = if (registration == Passed && differentSubjects)
+            Failed(InvalidRegistrationCertificateException("The WRPRCs of the request have different subjects"))
+        else registration
         val report = ValidationReport.relyingParty(
-            checks = RelyingPartyChecks(requestData = request.requestData, registration = registration),
+            checks = RelyingPartyChecks(requestData = request.requestData, registration = checkedRegistration),
             accessCertificate = access.report,
             registrationCertificates = registrations.map { it.second },
             evaluatedAt = timeScope.now,
@@ -293,6 +307,7 @@ class RelyingPartyValidator @JvmOverloads constructor(
         policy: ValidationPolicy,
         now: Instant,
     ): AccessCertificateCandidate {
+        val timeScope = TimeScope(now, policy.timeLeeway)
         val registrations = request.registrationCertificates.keys.map { it.payload }
         val candidates = request.accessCertificateChains.ifEmpty { listOf(null) }.map { chain ->
             val evaluation = evaluateAccessCertificate(
@@ -301,7 +316,7 @@ class RelyingPartyValidator @JvmOverloads constructor(
                 clientId = request.clientId,
                 anchors = trust.accessCertificates,
                 source = ACCESS_CERTIFICATE_PROVIDERS,
-                now = now,
+                timeScope = timeScope,
                 requireIdentifier = requireIdentifier,
             )
             AccessCertificateCandidate(chain, evaluation, ValidationReport.accessCertificate(evaluation.checks, policy, now))
@@ -372,29 +387,20 @@ class RelyingPartyValidator @JvmOverloads constructor(
             if (deviceRequest.docRequests.all { it.itemsRequest.value.requestInfo?.euWrprc == null }) {
                 throw MissingRegistrationCertificateException("No DocRequest contains a registration certificate")
             }
-            val certificates: Map<WrpRegistrationCertificate, List<WrpCredentialRequest>> =
-                deviceRequest.docRequests.map { docRequest ->
-                    val encoded = docRequest.itemsRequest.value.requestInfo?.euWrprc
-                        ?: throw InvalidRegistrationCertificateException(
-                            "A DocRequest has no registration certificate, while others have one"
-                        )
-                    val certificate = catchingUnwrapped {
-                        val cose = coseCompliantSerializer.decodeFromByteArray<CoseSigned<ByteArray>>(encoded)
-                        WrpRegistrationCertificate.WrpCwtRegistrationCertificate(
-                            cose = cose,
-                            payload = parseWrprcCose(cose),
-                        )
-                    }.getOrElse { throw InvalidRegistrationCertificateException("A WRPRC can not be parsed", it) }
-                    certificate to WrpCredentialRequest.WrpDocRequest(docRequest)
-                }.groupBy({ it.first }, { it.second })
-            // The WRPAC of an intermediary is associated to the one relying party it acts for (CIR (EU) 2025/848,
-            // Annex I, point 16, and Annex IV, point 3(k), as amended by CIR (EU) 2026/1730), and without an
-            // intermediary, every WRPRC is issued to the subject of the WRPAC
-            if (certificates.keys.map { it.payload.subjectIdentifier }.distinct().size > 1)
-                throw InvalidRegistrationCertificateException(
-                    "The WRPRCs of the request identify different relying parties"
-                )
-            certificates
+            deviceRequest.docRequests.map { docRequest ->
+                val encoded = docRequest.itemsRequest.value.requestInfo?.euWrprc
+                    ?: throw InvalidRegistrationCertificateException(
+                        "A DocRequest has no registration certificate, while others have one"
+                    )
+                val certificate = catchingUnwrapped {
+                    val cose = coseCompliantSerializer.decodeFromByteArray<CoseSigned<ByteArray>>(encoded)
+                    WrpRegistrationCertificate.WrpCwtRegistrationCertificate(
+                        cose = cose,
+                        payload = parseWrprcCose(cose),
+                    )
+                }.getOrElse { throw InvalidRegistrationCertificateException("A WRPRC can not be parsed", it) }
+                certificate to WrpCredentialRequest.WrpDocRequest(docRequest)
+            }.groupBy({ it.first }, { it.second })
         }
         return ExtractedRequest(
             accessCertificateChains = reader.getOrNull()?.chains.orEmpty(),

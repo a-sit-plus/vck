@@ -23,7 +23,7 @@ import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
@@ -105,9 +105,7 @@ val RedirectUriClientTest by matrixSuite {
 
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    credentials = setOf(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
-                    )
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
                 ).toDCQLRequest(),
                 verifierInfo = verifierInfo
             )
@@ -132,9 +130,7 @@ val RedirectUriClientTest by matrixSuite {
             ).toNonEmptyList()
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    credentials = setOf(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
-                    )
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
                 ).toDCQLRequest(),
                 verifierInfo = verifierInfo,
             )
@@ -147,6 +143,29 @@ val RedirectUriClientTest by matrixSuite {
                 .getOrThrow()
 
             preparationState.verifierInfo shouldBe verifierInfo
+        }
+
+        "verifier_info with credential_ids referencing no credential query is rejected by the wallet" {
+            val requestOptions = OpenId4VpRequestOptions(
+                presentationRequest = CredentialPresentationRequestBuilder(
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
+                ).toDCQLRequest(),
+                verifierInfo = listOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", setOf("id_card"))).toNonEmptyList(),
+            )
+            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, CreationOptions.Query(it.walletUrl))
+                .getOrThrow().url
+            val parameters: AuthenticationRequestParameters = Url(authnRequest).encodedQuery.decodeFromFormUrlEncoded()
+            val tampered = listOf(setOf("unknown"), setOf()).map { credentialIds ->
+                val info = listOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", credentialIds)).toNonEmptyList()
+                "${it.walletUrl}?${parameters.copy(verifierInfo = info).encodeToParameters().formUrlEncode()}"
+            }
+
+            val results = tampered.map { url -> it.holderOid4vp.prepareAuthorizationResponse(url) }
+
+            results.forEach { result ->
+                generateSequence(result.exceptionOrNull()) { failure -> failure.cause }
+                    .any { failure -> failure.message.orEmpty().contains("verifier_info") } shouldBe true
+            }
         }
 
         "certificateSanDnsFromPem parses PEM chain and builds client_id" {
@@ -204,7 +223,7 @@ val RedirectUriClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPost,
                     responseUrl = it.clientId,
@@ -225,7 +244,7 @@ val RedirectUriClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPost,
                     responseUrl = it.clientId,
@@ -249,7 +268,7 @@ val RedirectUriClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
                     responseUrl = it.clientId,
@@ -273,7 +292,7 @@ val RedirectUriClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.Query,
                     state = expectedState
@@ -342,7 +361,7 @@ val RedirectUriClientTest by matrixSuite {
 
 private fun requestOptionsAtomicAttribute() = OpenId4VpRequestOptions(
     presentationRequest = CredentialPresentationRequestBuilder(
-        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
     ).toDCQLRequest(),
 )
 
@@ -362,7 +381,7 @@ private suspend fun verifySecondProtocolRun(
 
 private val defaultRequestOptions = OpenId4VpRequestOptions(
     presentationRequest = CredentialPresentationRequestBuilder(
-        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
     ).toDCQLRequest(),
 )
 

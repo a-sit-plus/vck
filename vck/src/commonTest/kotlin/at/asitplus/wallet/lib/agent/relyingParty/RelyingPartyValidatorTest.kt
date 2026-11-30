@@ -89,6 +89,7 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -175,7 +176,7 @@ val RelyingPartyValidatorTest by matrixSuite {
         }
     }
 
-    "an mdoc request with WRPRCs of different relying parties fails the registration" {
+    "an mdoc request of an intermediary with WRPRCs of different subjects fails the registration" {
         val fixture = buildWrpFixture(wrpIdentifier = INTERMEDIARY)
         val transcript = SessionTranscript.DcApi(DCAPIHandover(DCAPIHandover.TYPE_DCAPI, ByteArray(32)))
         val other = buildWrpPayload("LEIXG-ANOTHER-RELYING-PARTY").copy(intermediary = WrpIntermediary(INTERMEDIARY))
@@ -190,6 +191,52 @@ val RelyingPartyValidatorTest by matrixSuite {
             report.checks.shouldBeInstanceOf<RelyingPartyChecks>().registration
                 .shouldBeInstanceOf<CheckOutcome.Failed>().throwable
                 .shouldBeInstanceOf<InvalidRegistrationCertificateException>()
+            report.children.drop(1).map {
+                it.checks.shouldBeInstanceOf<RegistrationCertificateChecks>().linkage
+            } shouldBe listOf(CheckOutcome.Passed, CheckOutcome.Passed)
+        }
+    }
+    
+    "an mdoc request with a WRPRC of another relying party, without an intermediary, fails its linkage" {
+        val fixture = buildWrpFixture()
+        val transcript = SessionTranscript.DcApi(DCAPIHandover(DCAPIHandover.TYPE_DCAPI, ByteArray(32)))
+        val request = fixture.isoRequest(
+            fixture.docRequestWithWrprc(),
+            transcript,
+            fixture.docRequestWithWrprc(payload = buildWrpPayload("LEIXG-ANOTHER-RELYING-PARTY")),
+        )
+
+        fixture.validator().validate(request, transcript, policy).apply {
+            report.decision shouldBe REJECTED
+            report.checks.shouldBeInstanceOf<RelyingPartyChecks>().registration shouldBe CheckOutcome.Passed
+            val (own, other) = report.children.drop(1)
+                .map { it.checks.shouldBeInstanceOf<RegistrationCertificateChecks>() }
+            own.linkage shouldBe CheckOutcome.Passed
+            other.linkage.shouldBeInstanceOf<CheckOutcome.Failed>()
+            untrustedRegistrations.map { it.subjectIdentifier } shouldBe
+                    listOf(fixture.wrpIdentifier, "LEIXG-ANOTHER-RELYING-PARTY")
+        }
+    }
+
+    "an mdoc request with a WRPRC naming the WRPAC as intermediary for another relying party fails the registration" {
+        val fixture = buildWrpFixture()
+        val transcript = SessionTranscript.DcApi(DCAPIHandover(DCAPIHandover.TYPE_DCAPI, ByteArray(32)))
+        val other = buildWrpPayload("LEIXG-ANOTHER-RELYING-PARTY")
+            .copy(intermediary = WrpIntermediary(fixture.wrpIdentifier))
+        val request = fixture.isoRequest(
+            fixture.docRequestWithWrprc(),
+            transcript,
+            fixture.docRequestWithWrprc(payload = other),
+        )
+
+        fixture.validator().validate(request, transcript, policy).apply {
+            report.decision shouldBe REJECTED
+            report.checks.shouldBeInstanceOf<RelyingPartyChecks>().registration
+                .shouldBeInstanceOf<CheckOutcome.Failed>().throwable
+                .shouldBeInstanceOf<InvalidRegistrationCertificateException>()
+            report.children.drop(1).map {
+                it.checks.shouldBeInstanceOf<RegistrationCertificateChecks>().linkage
+            } shouldBe listOf(CheckOutcome.Passed, CheckOutcome.Passed)
         }
     }
 
@@ -220,11 +267,28 @@ val RelyingPartyValidatorTest by matrixSuite {
         }
     }
 
-    "only the root vct is exempt from claim registration" - {
+    "root claims never selectively disclosed and their sub-claims are exempt from claim registration" - {
         listOf(
-            DCQLClaimsPathPointer("vct") to ACCEPTED,
-            DCQLClaimsPathPointer("address", "vct") to REJECTED,
-        ).asData() test { (path, decision) ->
+            "[\"vct\"]" to ACCEPTED,
+            "[\"vct#integrity\"]" to ACCEPTED,
+            "[\"aka_vcts\"]" to ACCEPTED,
+            "[\"aka_vcts\",0]" to ACCEPTED,
+            "[\"aka_vcts\",null]" to ACCEPTED,
+            "[\"iss\"]" to ACCEPTED,
+            "[\"nbf\"]" to ACCEPTED,
+            "[\"exp\"]" to ACCEPTED,
+            "[\"cnf\"]" to ACCEPTED,
+            "[\"cnf\",\"jwk\"]" to ACCEPTED,
+            "[\"cnf\",\"jwk\",\"x\"]" to ACCEPTED,
+            "[\"status\"]" to ACCEPTED,
+            "[\"status\",\"status_list\",\"idx\"]" to ACCEPTED,
+            "[\"sub\"]" to REJECTED,
+            "[\"iat\"]" to REJECTED,
+            "[\"address\",\"vct\"]" to REJECTED,
+            "[\"address\",\"cnf\"]" to REJECTED,
+            "[\"address\",\"iss\"]" to REJECTED,
+        ).asData() test { (request, decision) ->
+            val path = joseCompliantSerializer.decodeFromString(DCQLClaimsPathPointer.serializer(), request)
             val fixture = buildWrpFixture()
             val credential = WrpCredential(
                 format = "dc+sd-jwt",
@@ -237,7 +301,7 @@ val RelyingPartyValidatorTest by matrixSuite {
         }
     }
 
-    "registered JSON paths cover only their selected claims and descendants" - {
+    "registered claim paths cover only their selected claims and descendants" - {
         listOf(
             Triple("[\"address\"]", "[\"address\"]", ACCEPTED),
             Triple("[\"address\"]", "[\"address\",\"locality\"]", ACCEPTED),
@@ -362,6 +426,23 @@ val RelyingPartyValidatorTest by matrixSuite {
             status.claim.shouldBeInstanceOf<CheckOutcome.Blocked>()
         }
         result.report.decision shouldBe REJECTED
+    }
+
+    "certificates expired within the leeway of the policy are accepted, beyond it they fail trust and timeliness" {
+        val fixture = buildWrpFixture(validity = 1.days)
+        val request = fixture.request(buildWrpPayload(fixture.wrpIdentifier))
+        fun after(duration: Duration) = object : Clock {
+            override fun now(): Instant = Clock.System.now() + duration
+        }
+
+        // the policy tolerates five minutes
+        fixture.validator(after(1.days + 1.minutes)).validate(request, policy).report.decision shouldBe ACCEPTED
+        fixture.validator(after(1.days + 10.minutes)).validate(request, policy).apply {
+            report.decision shouldBe REJECTED
+            accessChecks().trust.outcome.shouldBeInstanceOf<CheckOutcome.Failed>()
+            accessChecks().timeliness.shouldBeInstanceOf<CheckOutcome.Failed>()
+                .throwable.shouldBeInstanceOf<TimelinessException>()
+        }
     }
 
     "an mdoc request of a registered relying party is accepted, authenticated over the session transcript" {

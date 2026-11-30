@@ -62,7 +62,52 @@ val DCQLCredentialQueryTest by matrixSuite {
             result.shouldBeInstanceOf<DCQLCredentialQueryMatchingResult.ClaimsQueryResults>()
                 .claimsQueryResults.single()
                 .shouldBeInstanceOf<DCQLClaimsQueryResult.JsonResult>()
-                .nodeList.single().value shouldBe JsonPrimitive("Musterfrau")
+                .selectedClaims.single().value shouldBe JsonPrimitive("Musterfrau")
+        }
+        "several claims queries of one claim all have to hold, e.g. with different values" {
+            val queryWithClaims = query.copy(
+                claims = DCQLClaimsQueryList(
+                    DCQLJsonClaimsQuery(
+                        path = DCQLClaimsPathPointer("family_name"),
+                        values = listOf(DCQLExpectedClaimValue.StringValue("Musterfrau")),
+                    ),
+                    DCQLJsonClaimsQuery(
+                        path = DCQLClaimsPathPointer("family_name"),
+                        values = listOf(DCQLExpectedClaimValue.StringValue("Mustermann")),
+                    ),
+                )
+            )
+
+            val result = queryWithClaims.matchClaimsQueriesAgainstClaimStructure(
+                credentialStructure = claimStructure,
+                satisfiesSelectiveDisclosure = true,
+            )
+
+            result.isFailure shouldBe true
+        }
+        "present claims request the whole credential if it is not selectively disclosable" {
+            val queryWithClaims = query.copy(
+                claims = DCQLClaimsQueryList(DCQLJsonClaimsQuery(path = DCQLClaimsPathPointer("family_name")))
+            )
+
+            val result = queryWithClaims.matchClaimsQueriesAgainstClaimStructure(
+                credentialStructure = claimStructure,
+                satisfiesSelectiveDisclosure = false,
+            )
+
+            result.getOrThrow() shouldBe DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
+        }
+        "present claims still have to match a credential that is not selectively disclosable" {
+            val queryWithClaims = query.copy(
+                claims = DCQLClaimsQueryList(DCQLJsonClaimsQuery(path = DCQLClaimsPathPointer("given_name")))
+            )
+
+            val result = queryWithClaims.matchClaimsQueriesAgainstClaimStructure(
+                credentialStructure = claimStructure,
+                satisfiesSelectiveDisclosure = false,
+            )
+
+            result.isFailure shouldBe true
         }
     }
     "claim sets (OpenID4VP 1.0, 7.1.1 and 6.4.1)" - {
@@ -109,7 +154,7 @@ val DCQLCredentialQueryTest by matrixSuite {
             result.shouldBeInstanceOf<DCQLCredentialQueryMatchingResult.ClaimsQueryResults>()
                 .claimsQueryResults.single()
                 .shouldBeInstanceOf<DCQLClaimsQueryResult.JsonResult>()
-                .nodeList.single().value shouldBe JsonPrimitive("Musterfrau")
+                .selectedClaims.single().value shouldBe JsonPrimitive("Musterfrau")
         }
     }
     "serialization" {

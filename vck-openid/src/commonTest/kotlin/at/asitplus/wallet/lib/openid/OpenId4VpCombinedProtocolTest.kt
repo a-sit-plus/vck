@@ -12,20 +12,25 @@ package at.asitplus.wallet.lib.openid
  * see the "LICENSE" file for more details
  */
 
+import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsQueryList
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryList
 import at.asitplus.openid.dcql.DCQLIsoMdocCredentialQuery
 import at.asitplus.openid.dcql.DCQLIsoMdocZkCredentialQuery
+import at.asitplus.openid.dcql.DCQLJsonClaimsQuery
 import at.asitplus.openid.dcql.DCQLJwtVcCredentialQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.openid.dcql.DCQLX509CredentialQuery
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.eupid.EuPidDataElements
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
 import at.asitplus.wallet.eupidsdjwt.EuPidSdJwtDataElements
 import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
@@ -40,6 +45,11 @@ import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_DATE_
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
+import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
+import at.asitplus.wallet.lib.data.JsonClaimReference
+import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
+import at.asitplus.wallet.lib.data.VcDataModelConstants
+import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreIsoMdoc
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStorePlainJwt
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreSdJwt
@@ -49,6 +59,7 @@ import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.AssertionErrorBuilder.Companion.fail
 import io.kotest.assertions.throwables.shouldNotThrowAny
+import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -63,8 +74,11 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
     fixture {
         runBlocking {
             val mdlScheme = AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC)
+                .shouldBeInstanceOf<IsoMdocCredentialScheme>()
             val euPidSdJwtScheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)
+                .shouldBeInstanceOf<SdJwtCredentialScheme>()
             val euPidScheme = AttributeIndex.resolveIdentifier("EuPid2023", PLAIN_JWT)
+                .shouldBeInstanceOf<VcJwtCredentialScheme>()
             object {
                 val mdlScheme = mdlScheme
                 val euPidSdJwtScheme = euPidSdJwtScheme
@@ -93,7 +107,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(
                     CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest()
                 ),
                 creationOptions = CreationOptions.Query("https://example.com")
@@ -113,7 +127,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(
                     CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest()
                 ),
                 creationOptions = CreationOptions.Query("https://example.com")
@@ -135,6 +149,74 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
                 }
         }
 
+        test("plain jwt: requested attributes are claims paths into the root of the credential") {
+            issueAndStorePlainJwt(it.holderAgent, it.holderKeyMaterial, it.euPidScheme)
+
+            @Suppress("DEPRECATION") // the attribute paths of the deprecated RequestOptionsCredential
+            val presentationRequest = CredentialPresentationRequestBuilder(
+                RequestOptionsCredential(
+                    credentialScheme = it.euPidScheme,
+                    representation = PLAIN_JWT,
+                    attributePaths = setOf(
+                        DCQLClaimsPathPointer(EuPidDataElements.FAMILY_NAME),
+                        DCQLClaimsPathPointer(VcDataModelConstants.CREDENTIAL_SUBJECT, EuPidDataElements.GIVEN_NAME),
+                    ),
+                )
+            ).toDCQLRequest().shouldNotBeNull()
+            // OpenID4VP 1.0, B.1.2 and the request in B.1.3.1.4
+            presentationRequest.dcqlQuery.credentials.shouldBeSingleton().first()
+                .shouldBeInstanceOf<DCQLJwtVcCredentialQuery>()
+                .claims.shouldNotBeNull().map { it.path } shouldBe listOf(
+                DCQLClaimsPathPointer(VcDataModelConstants.CREDENTIAL_SUBJECT, EuPidDataElements.FAMILY_NAME),
+                DCQLClaimsPathPointer(VcDataModelConstants.CREDENTIAL_SUBJECT, EuPidDataElements.GIVEN_NAME),
+            )
+
+            val authnRequest = it.verifierOid4vp.createAuthnRequest(
+                requestOptions = OpenId4VpRequestOptions(presentationRequest),
+                creationOptions = CreationOptions.Query("https://example.com")
+            ).getOrThrow().url
+            val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
+
+            it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
+                .singleAcceptedPresentation()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>().credentials.shouldNotBeEmpty()
+        }
+
+        test("plain jwt: claims paths relative to the credential subject do not match") {
+            issueAndStorePlainJwt(it.holderAgent, it.holderKeyMaterial, it.euPidScheme)
+
+            val presentationRequest = CredentialPresentationRequestBuilder(
+                RequestedCredential.VcJwt(it.euPidScheme)
+            ).toDCQLRequest().let { request ->
+                CredentialPresentationRequest.DCQLRequest(
+                    request.dcqlQuery.copy(
+                        credentials = DCQLCredentialQueryList(
+                            request.dcqlQuery.credentials.map { query ->
+                                (query as DCQLJwtVcCredentialQuery).copy(
+                                    claims = DCQLClaimsQueryList(
+                                        nonEmptyListOf(
+                                            DCQLJsonClaimsQuery(
+                                                path = DCQLClaimsPathPointer(EuPidDataElements.FAMILY_NAME)
+                                            )
+                                        )
+                                    )
+                                )
+                            }.toNonEmptyList()
+                        )
+                    )
+                )
+            }
+
+            val authnRequest = it.verifierOid4vp.createAuthnRequest(
+                requestOptions = OpenId4VpRequestOptions(presentationRequest),
+                creationOptions = CreationOptions.Query("https://example.com")
+            ).getOrThrow().url
+            it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
+                .error.shouldNotBeNull()
+        }
+
         test("plain jwt: send plain if no cryptographic holder binding") {
             issueAndStorePlainJwt(it.holderAgent, it.holderKeyMaterial, ConstantIndex.AtomicAttribute2023)
             issueAndStorePlainJwt(it.holderAgent, it.holderKeyMaterial, it.mdlScheme)
@@ -143,8 +225,8 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
 
             val requestOptions = OpenId4VpRequestOptions(
                 CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-                ).toDCQLRequest()?.let {
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
+                ).toDCQLRequest().let {
                     CredentialPresentationRequest.DCQLRequest(
                         it.dcqlQuery.copy(
                             credentials = DCQLCredentialQueryList(
@@ -184,7 +266,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(
                     CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, SD_JWT)
+                        RequestedCredential.SdJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest()
                 ),
                 creationOptions = CreationOptions.Query("https://example.com")
@@ -204,7 +286,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(
                     CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, SD_JWT)
+                        RequestedCredential.SdJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest()
                 ),
                 creationOptions = CreationOptions.Query("https://example.com")
@@ -226,7 +308,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(
                     CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, ISO_MDOC)
+                        RequestedCredential.Mdoc(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest()
                 ),
                 creationOptions = CreationOptions.Query("https://example.com")
@@ -246,7 +328,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(
                     CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, ISO_MDOC)
+                        RequestedCredential.Mdoc(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest()
                 ),
                 creationOptions = CreationOptions.Query("https://example.com")
@@ -266,8 +348,8 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             issueAndStoreIsoMdoc(it.holderAgent, it.holderKeyMaterial, it.mdlScheme)
 
             val dcqlRequest = CredentialPresentationRequestBuilder(
-                RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, ISO_MDOC)
-            ).toDCQLRequest().shouldNotBeNull()
+                RequestedCredential.Mdoc(ConstantIndex.AtomicAttribute2023)
+            ).toDCQLRequest()
 
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(dcqlRequest),
@@ -304,8 +386,8 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             issueAndStoreIsoMdoc(it.holderAgent, it.holderKeyMaterial, it.mdlScheme)
 
             val dcqlRequest = CredentialPresentationRequestBuilder(
-                RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, ISO_MDOC)
-            ).toDCQLRequest().shouldNotBeNull()
+                RequestedCredential.Mdoc(ConstantIndex.AtomicAttribute2023)
+            ).toDCQLRequest()
 
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(dcqlRequest),
@@ -316,8 +398,8 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
                 it.holderOid4vp.prepareAuthorizationResponse(authnRequest).getOrThrow()
 
             val otherDcqlQuery = CredentialPresentationRequestBuilder(
-                RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, SD_JWT)
-            ).toDCQLRequest().shouldNotBeNull().dcqlQuery
+                RequestedCredential.SdJwt(ConstantIndex.AtomicAttribute2023)
+            ).toDCQLRequest().dcqlQuery
 
             val otherQueryWithOriginalIds = CredentialPresentationRequest.DCQLRequest(
                 dcqlRequest.dcqlQuery.copy(
@@ -364,8 +446,8 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
             issueAndStoreIsoMdoc(it.holderAgent, it.holderKeyMaterial, it.mdlScheme)
 
             val dcqlRequest = CredentialPresentationRequestBuilder(
-                RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, ISO_MDOC)
-            ).toDCQLRequest().shouldNotBeNull()
+                RequestedCredential.Mdoc(ConstantIndex.AtomicAttribute2023)
+            ).toDCQLRequest()
 
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(dcqlRequest),
@@ -398,8 +480,8 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
 
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions = OpenId4VpRequestOptions(CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, PLAIN_JWT),
-                    RequestOptionsCredential(it.mdlScheme, ISO_MDOC)
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023),
+                    RequestedCredential.Mdoc(it.mdlScheme)
                 ).toDCQLRequest(),),
                 creationOptions = CreationOptions.Query("https://example.com")
             ).getOrThrow().url
@@ -417,19 +499,15 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
 
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = ConstantIndex.AtomicAttribute2023,
-                        representation = SD_JWT,
-                        attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_DATE_OF_BIRTH))
+                    RequestedCredential.SdJwt(
+                        ConstantIndex.AtomicAttribute2023,
+                        JsonClaimReference(CLAIM_DATE_OF_BIRTH),
                     ),
-                    RequestOptionsCredential(
-                        credentialScheme = it.euPidSdJwtScheme,
-                        representation = SD_JWT,
-                        attributePaths = setOf(
-                            DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME),
-                            DCQLClaimsPathPointer(EuPidSdJwtDataElements.GIVEN_NAME)
-                        ),
-                    )
+                    RequestedCredential.SdJwt(
+                        it.euPidSdJwtScheme,
+                        JsonClaimReference(EuPidSdJwtDataElements.FAMILY_NAME),
+                        JsonClaimReference(EuPidSdJwtDataElements.GIVEN_NAME),
+                    ),
                 ).toDCQLRequest(),
             )
 
@@ -446,15 +524,15 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
 
             groupedResult.size shouldBe 2
             groupedResult.forEach { result ->
-                result.reconstructedJsonObject.entries.shouldNotBeEmpty()
+                result.decoded.reconstructedJsonObject.entries.shouldNotBeEmpty()
                 when (result.credential.verifiableCredentialType) {
                     EU_PID_SD_JWT_VCT -> {
-                        result.reconstructedJsonObject[EuPidSdJwtDataElements.FAMILY_NAME].shouldNotBeNull()
-                        result.reconstructedJsonObject[EuPidSdJwtDataElements.GIVEN_NAME].shouldNotBeNull()
+                        result.decoded.reconstructedJsonObject[EuPidSdJwtDataElements.FAMILY_NAME].shouldNotBeNull()
+                        result.decoded.reconstructedJsonObject[EuPidSdJwtDataElements.GIVEN_NAME].shouldNotBeNull()
                     }
 
                     ConstantIndex.AtomicAttribute2023.sdJwtType -> {
-                        result.reconstructedJsonObject[CLAIM_DATE_OF_BIRTH].shouldNotBeNull()
+                        result.decoded.reconstructedJsonObject[CLAIM_DATE_OF_BIRTH].shouldNotBeNull()
                     }
 
                     else -> {

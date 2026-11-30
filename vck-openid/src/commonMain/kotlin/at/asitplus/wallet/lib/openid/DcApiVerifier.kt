@@ -60,7 +60,6 @@ import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.PresentationContext
 import at.asitplus.wallet.lib.validation.PresentationValidationInput
-import at.asitplus.wallet.lib.validation.PresentationValidationResult
 import at.asitplus.wallet.lib.validation.ProtocolResponseChecks
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.ValidationPolicy
@@ -185,6 +184,13 @@ class DcApiVerifier @JvmOverloads constructor(
      * browser call, e.g. [DcApiCreationOptions.OpenId4VpSigned] and [DcApiCreationOptions.Iso180137AnnexC].
      * Do not combine [DcApiCreationOptions.OpenId4VpSigned] and [DcApiCreationOptions.OpenId4VpUnsigned],
      * as the stored requests to validate the response would overwrite each other.
+     *
+     * For [DcApiCreationOptions.Iso180137AnnexC], a [DCQLRequest] is converted to an ISO `DeviceRequest` with
+     * [toIso180137AnnexCDeviceRequest], which fails for what a `DeviceRequest` can not express. This conversion happens
+     * before any request is created, so a query that can not be converted creates no nonce, key, or stored request for
+     * any exchange protocol. Other failures, e.g. an invalid expected origin or a failing `readerAuth` signature, occur
+     * while the requests are created, and may leave the nonce, key, or stored request of an earlier exchange protocol
+     * behind.
      */
     suspend fun createAuthnRequest(
         requestOptions: OpenId4VpRequestOptions,
@@ -196,13 +202,22 @@ class DcApiVerifier @JvmOverloads constructor(
         require(creationOptions.isNotEmpty()) {
             "at least one creation option is required"
         }
+        val isoDeviceRequest = if (DcApiCreationOptions.Iso180137AnnexC in creationOptions)
+            requestOptions.toIsoDeviceRequest() else null
         CredentialRequestOptions.create(
-            creationOptions.map { it.toGetRequest(requestOptions) }
+            creationOptions.map { it.toGetRequest(requestOptions, isoDeviceRequest) }
         )
+    }
+
+    private fun OpenId4VpRequestOptions.toIsoDeviceRequest(): DeviceRequest = when (presentationRequest) {
+        is DCQLRequest -> presentationRequest.dcqlQuery.toIso180137AnnexCDeviceRequest()
+        is IsoDeviceRetrieval -> presentationRequest.deviceRequest
+        else -> throw IllegalArgumentException("ISO 18013-7 Annex C requires a Device Request or DCQL presentation")
     }
 
     private suspend fun DcApiCreationOptions.toGetRequest(
         requestOptions: OpenId4VpRequestOptions,
+        isoDeviceRequest: DeviceRequest?,
     ): DigitalCredentialGetRequest = when (this) {
         is DcApiCreationOptions.OpenId4VpUnsigned -> OpenId4VpUnsigned(
             // client_id MUST be omitted in unsigned requests, per OpenID4VP 1.0 Appendix A.3.1
@@ -228,13 +243,8 @@ class DcApiVerifier @JvmOverloads constructor(
                         .publicKey.toCoseKey().getOrThrow()
                 )
             )
-            val deviceRequest = when (requestOptions.presentationRequest) {
-                is DCQLRequest -> requestOptions.presentationRequest.dcqlQuery.toIso180137AnnexCDeviceRequest()
-                is IsoDeviceRetrieval -> requestOptions.presentationRequest.deviceRequest
-                else -> throw IllegalArgumentException(
-                    "ISO 18013-7 Annex C requires a Device Request or DCQL presentation"
-                )
-            }.withRegistrationCertificate(requestOptions.euWrprc)
+            val deviceRequest = requireNotNull(isoDeviceRequest) { "The ISO DeviceRequest has not been converted" }
+                .withRegistrationCertificate(requestOptions.euWrprc)
                 .withReaderAuthentication(encryptionInfo, requestOptions.expectedOrigins)
             IsoMdoc(
                 IsoMdocRequest(deviceRequest = deviceRequest, encryptionInfo = encryptionInfo)
@@ -447,25 +457,17 @@ class DcApiVerifier @JvmOverloads constructor(
                     encryption = CheckOutcome.Passed,
                     expectedOrigin = CheckOutcome.Passed,
                     requestState = CheckOutcome.Passed,
-                    submissionRequirements = requestedDocTypes.submissionRequirements(presentationValidations),
+                    submissionRequirements = isoMdocRequest.deviceRequest.docRequests
+                        .map { it.itemsRequest.value }
+                        .submissionRequirements(
+                            presentationValidations.mapNotNull {
+                                (it.presentation as? ValidatedPresentation.MdocDocument)?.document
+                            }
+                        ),
                 ),
                 presentations = presentationValidations.map { it.report },
             ),
         )
-    }
-
-    /**
-     * Every requested document has to be answered by an accepted one: the mdoc may return only some of the requested
-     * documents (ISO/IEC 18013-5:2021, 8.3.2.1.2.2), which does not satisfy the request.
-     */
-    private fun Set<String>.submissionRequirements(presentations: List<PresentationValidationResult>): CheckOutcome {
-        val accepted = presentations.mapNotNull { it.presentation as? ValidatedPresentation.MdocDocument }
-            .map { it.document.docType }.toSet()
-        val missing = this - accepted
-        return if (missing.isEmpty())
-            CheckOutcome.Passed
-        else
-            CheckOutcome.Failed(IllegalArgumentException("No accepted document of the requested types $missing"))
     }
 
     /**
