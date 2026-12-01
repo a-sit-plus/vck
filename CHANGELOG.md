@@ -258,6 +258,9 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
       `CredentialValidationContext.expectedHolderKey` in favor of `expectedHolderKeys`; add `KeyAttestationInput.keys`.
       New fields change `copy` and `componentN` for `CredentialValidationContext`, `ReceivedCredential.Decoded`,
       `OpenId4VciClient.CredentialRequest.Plain` / `.Encrypted`, and `KeyAttestationInput`.
+    - `HolderAgent.storeCredentialWithReport` and `prepareCredentialStorage` of a `StoreCredentialInput` take
+      `expectedHolderKeys`, as the overload of an encoded credential does. Without them, a holder with a
+      `HolderKeyResolver` rejects the credential, as `storeCredential` does.
 
 Release 9.0.0:
 
