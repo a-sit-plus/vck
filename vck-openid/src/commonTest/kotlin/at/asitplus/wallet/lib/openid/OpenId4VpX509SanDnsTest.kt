@@ -1,6 +1,8 @@
 package at.asitplus.wallet.lib.openid
 
+import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
+import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
 import at.asitplus.signum.indispensable.asn1.Asn1Primitive
@@ -8,6 +10,7 @@ import at.asitplus.signum.indispensable.asn1.Asn1String
 import at.asitplus.signum.indispensable.asn1.KnownOIDs
 import at.asitplus.signum.indispensable.asn1.encoding.Asn1
 import at.asitplus.signum.indispensable.asn1.subjectAltName_2_5_29_17
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.SubjectAltNameImplicitTags
 import at.asitplus.signum.indispensable.pki.X509CertificateExtension
 import at.asitplus.testballoon.matrix.fixture
@@ -22,6 +25,7 @@ import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN
 import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreSdJwt
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
 
@@ -96,6 +100,34 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
                 .singleAcceptedPresentation().sdJwtVc
                 .decoded.reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
 
+        }
+
+        "request object names the client identifier with its prefix as issuer" {
+            val requestUrl = "https://example.com/request"
+            val createdRequest = it.verifierOid4vp.createAuthnRequest(
+                OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.SdJwt(
+                            AtomicAttribute2023,
+                            JsonClaimReference(CLAIM_GIVEN_NAME),
+                        ),
+                    ).toDCQLRequest(),
+                    responseMode = OpenIdConstants.ResponseMode.DirectPost,
+                    responseUrl = "https://example.com/response",
+                ),
+                CreationOptions.SignedRequestByReference("haip://", requestUrl)
+            ).getOrThrow()
+            val loadRequestObject = createdRequest.loadRequestObject.shouldNotBeNull()
+            val endpoint = requestUriEndpoint(requestUrl) { parameters -> loadRequestObject(parameters).getOrThrow() }
+
+            val state = it.holderOid4vp.prepareAuthorizationResponse(createdRequest.url, endpoint).getOrThrow()
+
+            state.request.shouldBeInstanceOf<RequestParametersFrom.Jws<AuthenticationRequestParameters>>().apply {
+                jws.shouldBeInstanceOf<JwsCompact>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
+                parameters.issuer shouldBe "x509_san_dns:example.com"
+                parameters.audience shouldBe "https://self-issued.me/v2"
+                parameters.clientId shouldBe "x509_san_dns:example.com"
+            }
         }
 
         "test with encryption" {
