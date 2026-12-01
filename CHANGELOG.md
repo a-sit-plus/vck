@@ -243,6 +243,10 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see
       `toPlainJwtSupportedCredentialFormat`
 
+- Holder keys, so that a holder can use a different key for every credential:
+    - Add `HolderKeyResolver`, which finds the `KeyMaterial` of the key a credential is bound to, and
+      `HolderKeyResolver.single` for a holder with one key
+
 Release 9.0.0:
 
 The new validation API (`CredentialValidator`, `RelyingPartyValidator`, `IssuerMetadataValidator`) reports every check
