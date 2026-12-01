@@ -87,7 +87,6 @@ internal class OpenId4VpRequestFactory(
      */
     val metadata by lazy {
         RelyingPartyMetadata(
-            redirectUris = listOfNotNull((clientIdScheme as? ClientIdScheme.RedirectUri)?.redirectUri),
             vpFormatsSupported = VpFormatsSupported(
                 vcJwt = SupportedAlgorithmsContainerJwt(
                     algorithmStrings = supportedJwsAlgorithms.toSet()
@@ -144,18 +143,16 @@ internal class OpenId4VpRequestFactory(
         requestObjectParameters: RequestObjectParameters? = null,
     ): KmmResult<JwsCompactTyped<AuthenticationRequestParameters>> = catching {
         val requestObject = createPlainAuthnRequest(requestOptions, requestObjectParameters)
-        val preRegisteredIssuer = (clientIdScheme as? ClientIdScheme.PreRegistered)
-            ?.let { it.issuerUri ?: it.clientId }
         val signedRequestObject = when (signing) {
             RequestObjectSigning.Redirect -> requestObject.copy(
                 audience = SELF_ISSUED_AUDIENCE,
-                issuer = preRegisteredIssuer ?: SELF_ISSUED_AUDIENCE,
+                issuer = clientIdScheme.clientId,
             )
 
             RequestObjectSigning.DcApi -> requestObject.copy(
                 // per RFC 9101, `iss` is the client identifier; wallets identify us via
                 // client_id and the request signature, an audience cannot be known upfront
-                issuer = preRegisteredIssuer ?: clientIdScheme.clientId,
+                issuer = clientIdScheme.clientId,
             )
         }
         signAuthnRequest(

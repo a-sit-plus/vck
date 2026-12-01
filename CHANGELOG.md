@@ -318,6 +318,12 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       "that can be used to authorize this transaction" (OpenID4VP 1.0, 5.1). It still rejects `credential_ids` that
       reference no credential query, and rejects empty `credential_ids` of any transaction data, a "Non-empty array"
       (ibid.)
+    - Fix: Signed request objects carry the client identifier, with its prefix, as `iss` for every client identifier
+      prefix, as in the example of OpenID4VP 1.0, 5, instead of `https://self-issued.me/v2`, the value of `aud`.
+      Wallets ignore `iss` (ibid.). Deprecate `ClientIdScheme.issuerUri`, now always `null`, and the constructor
+      `ClientIdScheme.PreRegistered(clientId, redirectUri, issuerUri)`, which ignores `issuerUri`
+    - Fix: `client_metadata` no longer carries `redirect_uris` for the `redirect_uri` prefix, a parameter that wallets
+      ignore, as it is none of those OpenID4VP 1.0, 5.1 allows there
 - Trusted relying parties:
     - WRPRC authorization exempts, besides `vct`, every root claim of an SD-JWT VC that must not be selectively
       disclosed, with its sub-claims: `iss`, `nbf`, `exp`, `cnf`, `vct#integrity`, `aka_vcts`, and `status`
