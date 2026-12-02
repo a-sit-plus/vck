@@ -518,8 +518,8 @@ class OpenId4VciClient @JvmOverloads constructor(
     )
 
     /**
-     * The parameters with a new proof and its key. If the configuration requires key binding but offers no proof
-     * types, the request goes without `proofs`, and its credentials can't be stored.
+     * The parameters with a new proof and its key. Fails if the configuration requires key binding but no proof can be
+     * created.
      */
     private suspend fun PreparedCredentialRequest.withProofAndEncryption(
         metadata: IssuerMetadata,
@@ -528,7 +528,11 @@ class OpenId4VciClient @JvmOverloads constructor(
     ): RequestWithProof {
         val proof = createCredentialProof(metadata, credentialFormat, clientId, clientNonce)
         // A proof is sent whenever proof types are listed (8.2), also without binding methods
-        val holderBindingRequired = credentialFormat.supportedBindingMethods != null || proof != null
+        val bindingRequiredByIssuer = credentialFormat.supportedBindingMethods != null
+        check(!bindingRequiredByIssuer || proof != null) {
+            "Holder binding is required, but no supported proof could be created"
+        }
+        val holderBindingRequired = bindingRequiredByIssuer || proof != null
         return RequestWithProof(
             parameters = credentialRequestParameters.copy(
                 proofs = proof?.proofs,

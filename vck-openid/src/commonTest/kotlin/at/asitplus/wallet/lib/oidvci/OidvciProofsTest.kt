@@ -24,6 +24,7 @@ import at.asitplus.wallet.lib.openid.AuthenticationResponseResult
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 val OidvciProofsTest by matrixSuite {
@@ -75,10 +76,10 @@ val OidvciProofsTest by matrixSuite {
                 ConstantIndex.AtomicAttribute2023,
                 ConstantIndex.CredentialRepresentation.PLAIN_JWT
             )
-            // this is the important line!
-            val metadataWithoutProofs = it.issuer.metadata.withEmptySupportedProofs()
+            // Without holder binding, both metadata parameters must be omitted.
+            val metadataWithoutBinding = it.issuer.metadata.withoutKeyBinding()
             val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, metadataWithoutProofs)
+                it.client.selectSupportedCredentialFormat(requestOptions, metadataWithoutBinding)
                     .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -86,12 +87,13 @@ val OidvciProofsTest by matrixSuite {
 
             it.client.createCredential(
                 tokenResponse = token,
-                metadata = metadataWithoutProofs,
+                metadata = metadataWithoutBinding,
                 credentialFormat = credentialFormat,
                 clientNonce = clientNonce
             ).getOrThrow().forEach { request ->
                 request.shouldBeInstanceOf<OpenId4VciClient.CredentialRequest.Plain>().apply {
                     this.request.proofs.shouldBeNull()
+                    holderBindingRequired shouldBe false
                 }
             }
         }
@@ -123,14 +125,29 @@ val OidvciProofsTest by matrixSuite {
     }
 }
 
-private fun IssuerMetadata.withEmptySupportedProofs(): IssuerMetadata = copy(
+private fun IssuerMetadata.withoutKeyBinding(): IssuerMetadata = copy(
     supportedCredentialConfigurations = supportedCredentialConfigurations.mapValues {
         when (val format = it.value) {
-            is SupportedCredentialFormatIsoMdoc -> format.copy(supportedProofTypes = emptyMap())
-            is SupportedCredentialFormatSdJwt -> format.copy(supportedProofTypes = emptyMap())
-            is SupportedCredentialFormatW3cVcJsonLd -> format.copy(supportedProofTypes = emptyMap())
-            is SupportedCredentialFormatW3cVcJwt -> format.copy(supportedProofTypes = emptyMap())
-            is SupportedCredentialFormatW3cVcJwtJsonLd -> format.copy(supportedProofTypes = emptyMap())
+            is SupportedCredentialFormatIsoMdoc -> format.copy(
+                supportedBindingMethods = null,
+                supportedProofTypes = null,
+            )
+            is SupportedCredentialFormatSdJwt -> format.copy(
+                supportedBindingMethods = null,
+                supportedProofTypes = null,
+            )
+            is SupportedCredentialFormatW3cVcJsonLd -> format.copy(
+                supportedBindingMethods = null,
+                supportedProofTypes = null,
+            )
+            is SupportedCredentialFormatW3cVcJwt -> format.copy(
+                supportedBindingMethods = null,
+                supportedProofTypes = null,
+            )
+            is SupportedCredentialFormatW3cVcJwtJsonLd -> format.copy(
+                supportedBindingMethods = null,
+                supportedProofTypes = null,
+            )
         }
     }.toMap()
 )

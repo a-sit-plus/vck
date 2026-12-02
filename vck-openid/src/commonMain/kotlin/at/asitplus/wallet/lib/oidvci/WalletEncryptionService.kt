@@ -61,8 +61,8 @@ class WalletEncryptionService @JvmOverloads constructor(
     internal suspend fun wrapCredentialRequest(
         input: CredentialRequestParameters,
         metadata: IssuerMetadata,
-        proofKeys: Set<CryptoPublicKey> = emptySet(),
-        holderBindingRequired: Boolean = true,
+        proofKeys: Set<CryptoPublicKey>,
+        holderBindingRequired: Boolean,
     ): KmmResult<OpenId4VciClient.CredentialRequest> = catching {
         if (metadata.shouldEncryptRequest(input)) {
             OpenId4VciClient.CredentialRequest.Encrypted(
