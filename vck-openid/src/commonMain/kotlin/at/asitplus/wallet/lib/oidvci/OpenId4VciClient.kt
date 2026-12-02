@@ -574,7 +574,12 @@ class OpenId4VciClient @JvmOverloads constructor(
                 clientId = clientId,
                 clientNonce = clientNonce,
             )
-            result.getOrNull()?.let { return it }
+            result.getOrNull()?.let { created ->
+                catching { created.requireSupportedSigningAlgorithms(credentialFormat) }
+                    .exceptionOrNull()
+                    ?.let { failures += it }
+                    ?: return created
+            }
             result.exceptionOrNull()?.let { failure ->
                 failure.getUserSignatureCancellationException()?.let { throw it }
                 failures += failure

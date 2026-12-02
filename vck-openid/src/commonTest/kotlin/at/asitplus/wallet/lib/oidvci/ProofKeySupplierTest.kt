@@ -8,9 +8,12 @@ import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.ProofTypes
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
+import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
+import at.asitplus.signum.supreme.sign.EphemeralKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -35,18 +38,24 @@ val ProofKeySupplierTest by matrixSuite {
     val issuer = "https://issuer.example.com"
     val withoutAttestation = SupportedCredentialFormatSdJwt(
         sdJwtVcType = "urn:example:credential",
-        supportedProofTypes = mapOf(ProofTypes.JWT to CredentialRequestProofSupported()),
+        supportedProofTypes = mapOf(
+            ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES256"))
+        ),
     )
     val jwtWithAttestation = SupportedCredentialFormatSdJwt(
         sdJwtVcType = "urn:example:credential",
         supportedProofTypes = mapOf(
-            ProofTypes.JWT to CredentialRequestProofSupported(keyAttestationRequired = KeyAttestationRequired())
+            ProofTypes.JWT to CredentialRequestProofSupported(
+                supportedSigningAlgorithms = listOf("ES256"), keyAttestationRequired = KeyAttestationRequired()
+            )
         ),
     )
     val attestationProof = SupportedCredentialFormatSdJwt(
         sdJwtVcType = "urn:example:credential",
         supportedProofTypes = mapOf(
-            ProofTypes.ATTESTATION to CredentialRequestProofSupported(keyAttestationRequired = KeyAttestationRequired())
+            ProofTypes.ATTESTATION to CredentialRequestProofSupported(
+                supportedSigningAlgorithms = listOf("ES256"), keyAttestationRequired = KeyAttestationRequired()
+            )
         ),
     )
 
@@ -81,6 +90,94 @@ val ProofKeySupplierTest by matrixSuite {
         created.key shouldBe key.publicKey
         JwsCompactTyped<JsonWebToken>(created.proofs.jwt.shouldNotBeNull().single().toString())
             .jws.jwsHeader.jsonWebKey shouldBe key.jsonWebKey
+    }
+
+    test("the key supplier receives issuer algorithms and the selected key must match one") {
+        val supplier = NewKeys()
+        val format = withoutAttestation.copy(supportedProofTypes = mapOf(
+            ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES256"))
+        ))
+
+        JwtProofCreator(keySupplier = supplier).createProof(issuer, format, "client", "nonce")
+            .getOrThrow().shouldNotBeNull()
+
+        supplier.requests.single().supportedSigningAlgorithms shouldBe listOf("ES256")
+
+        val incompatible = format.copy(supportedProofTypes = mapOf(
+            ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES384"))
+        ))
+        JwtProofCreator(keySupplier = NewKeys()).createProof(issuer, incompatible, "client", "nonce")
+            .isFailure shouldBe true
+    }
+
+    test("JWT proof creation fails when issuer algorithms are absent or empty") {
+        val supplier = NewKeys()
+        val creator = JwtProofCreator(keySupplier = supplier)
+
+        creator.createProof(
+            issuer,
+            withoutAttestation.copy(supportedProofTypes = mapOf(
+                ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = null)
+            )),
+            "client",
+            "nonce",
+        ).isFailure shouldBe true
+
+        supplier.requests.shouldBeEmpty()
+
+        creator.createProof(
+            issuer,
+            withoutAttestation.copy(supportedProofTypes = mapOf(
+                ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = emptyList())
+            )),
+            "client",
+            "nonce",
+        ).isFailure shouldBe true
+    }
+
+    test("attestation proof creation fails when issuer algorithms are absent or empty") {
+        val creator = AttestationProofCreator(
+            loadKeyAttestation = { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } },
+        )
+
+        listOf<Collection<String>?>(null, emptyList()).forEach { algorithms ->
+            val format = attestationProof.copy(supportedProofTypes = mapOf(
+                ProofTypes.ATTESTATION to CredentialRequestProofSupported(supportedSigningAlgorithms = algorithms)
+            ))
+            creator.createProof(issuer, format, "client", "nonce").isFailure shouldBe true
+        }
+    }
+
+    test("an attestation proof must use an issuer-supported attestation algorithm") {
+        val format = attestationProof.copy(supportedProofTypes = mapOf(
+            ProofTypes.ATTESTATION to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES384"))
+        ))
+
+        AttestationProofCreator(
+            loadKeyAttestation = { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } },
+        ).createProof(issuer, format, "client", "nonce").isFailure shouldBe true
+    }
+
+    test("an attestation proof of a key of an algorithm the issuer does not list for signing is created") {
+        // The issuer allows ES256 only, which constrains the key attestation, but not the attested key (F.3)
+        val es384Key = EphemeralKeyWithoutCert(
+            EphemeralKey {
+                ec {
+                    curve = ECCurve.SECP_384_R_1
+                    digests = setOf(Digest.SHA384)
+                }
+            }.getOrThrow()
+        )
+        val supplier = ProofKeySupplier { KmmResult.success(es384Key) }
+
+        val created = AttestationProofCreator(
+            loadKeyAttestation = { catching { keyAttestation(listOf(es384Key)) } },
+            keySupplier = supplier,
+        ).createProof(issuer, attestationProof, "client", "nonce").getOrThrow().shouldNotBeNull()
+
+        created.key shouldBe es384Key.publicKey
+        JwsCompactTyped<KeyAttestationJwt>(created.proofs.attestation.shouldNotBeNull().single().toString())
+            .jws.jwsHeader.algorithm.identifier shouldBe "ES256"
     }
 
     test("with key attestation, a JWT proof signed with the supplied key, attesting it") {
@@ -142,13 +239,17 @@ val ProofKeySupplierTest by matrixSuite {
         val jwtRequiring = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
             supportedProofTypes = mapOf(
-                ProofTypes.JWT to CredentialRequestProofSupported(keyAttestationRequired = required)
+                ProofTypes.JWT to CredentialRequestProofSupported(
+                    supportedSigningAlgorithms = listOf("ES256"), keyAttestationRequired = required
+                )
             ),
         )
         val attestationRequiring = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
             supportedProofTypes = mapOf(
-                ProofTypes.ATTESTATION to CredentialRequestProofSupported(keyAttestationRequired = required)
+                ProofTypes.ATTESTATION to CredentialRequestProofSupported(
+                    supportedSigningAlgorithms = listOf("ES256"), keyAttestationRequired = required
+                )
             ),
         )
         val supplier = NewKeys()
@@ -165,9 +266,11 @@ val ProofKeySupplierTest by matrixSuite {
         ).createProof(issuer, attestationRequiring, "client", "nonce").getOrThrow().shouldNotBeNull()
 
         supplier.requests shouldContainExactly listOf(
-            ProofKeyRequest(ProofTypes.JWT, keyAttestationRequired = null),
-            ProofKeyRequest(ProofTypes.JWT, required),
-            ProofKeyRequest(ProofTypes.ATTESTATION, required),
+            ProofKeyRequest(
+                ProofTypes.JWT, keyAttestationRequired = null, supportedSigningAlgorithms = listOf("ES256")
+            ),
+            ProofKeyRequest(ProofTypes.JWT, required, supportedSigningAlgorithms = listOf("ES256")),
+            ProofKeyRequest(ProofTypes.ATTESTATION, required, supportedSigningAlgorithms = listOf("ES256")),
         )
     }
 
@@ -229,7 +332,7 @@ val HolderBindingRequiredTest by matrixSuite {
         val format = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
             supportedBindingMethods = setOf("jwk"),
-            supportedProofTypes = mapOf(ProofTypes.JWT to CredentialRequestProofSupported()),
+            supportedProofTypes = mapOf(ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES256"))),
         )
 
         client.createCredential(metadata(format), "configuration", "nonce").getOrThrow()
@@ -250,7 +353,7 @@ val HolderBindingRequiredTest by matrixSuite {
     test("a configuration with proof types but without binding methods gets a proof and requires its key") {
         val format = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
-            supportedProofTypes = mapOf(ProofTypes.JWT to CredentialRequestProofSupported()),
+            supportedProofTypes = mapOf(ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES256"))),
         )
 
         val request = client.createCredential(metadata(format), "configuration", "nonce").getOrThrow()

@@ -258,6 +258,10 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
       KB-JWT, and presentation fails when its holder key cannot be read or resolved.
     - BREAKING: OpenID4VP rejects transaction data that references a DCQL query without required holder binding;
       `OpenId4VpRequestOptions` refuses to create such requests.
+    - OID4VCI proof creators sign proofs, and accept key attestations, only with an algorithm of the issuer's
+      `proof_signing_alg_values_supported` for the proof type (OpenID4VCI 1.0, F.1, F.3), and fail if it lists none.
+      `OpenId4VciClient` checks this for the proofs of custom `ProofCreator`s too. The attested key of an `attestation`
+      proof signs nothing, so it may use any algorithm. Add `ProofKeyRequest.supportedSigningAlgorithms`.
     - OID4VCI proof creators obtain a key for each request, and `ProofCreator.createProof` returns the proofs with that
       key. Received credentials are checked against their request's proof keys. Issuers that do not require binding can
       store only credentials without a holder key. Key attestations cover exactly the proof keys supplied to a request.

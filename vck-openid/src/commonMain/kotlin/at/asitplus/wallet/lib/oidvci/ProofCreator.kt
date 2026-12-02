@@ -10,10 +10,13 @@ import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.josef.JsonWebKey
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
+import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -99,7 +102,54 @@ fun interface ProofKeySupplier {
 data class ProofKeyRequest(
     val proofType: String,
     val keyAttestationRequired: KeyAttestationRequired?,
+    /**
+     * The issuer's case-sensitive `proof_signing_alg_values_supported` for this proof type. The key of a `jwt` proof
+     * signs it, so it has to use one of them (OpenID4VCI 1.0, F.1); the key of an `attestation` proof signs nothing,
+     * they constrain only the `alg` of its key attestation (OpenID4VCI 1.0, F.3).
+     */
+    val supportedSigningAlgorithms: Collection<String>? = null,
 )
+
+/** Fail closed when proof metadata does not advertise an algorithm. */
+private fun requireSupportedSigningAlgorithms(supportedAlgorithms: Collection<String>?): Collection<String> =
+    supportedAlgorithms?.takeIf { it.isNotEmpty() }
+        ?: throw IllegalArgumentException("Credential issuer did not advertise a proof signing algorithm")
+
+/** Fail before signing when the selected key cannot use an algorithm advertised for this proof type. */
+private fun KeyMaterial.requireSupportedSigningAlgorithm(supportedAlgorithms: Collection<String>) {
+    val algorithm = signatureAlgorithm.toJwsAlgorithm().getOrThrow().identifier
+    require(algorithm in supportedAlgorithms) {
+        "Proof signing algorithm $algorithm is not supported by the credential issuer"
+    }
+}
+
+private fun JwsCompactTyped<*>.requireSupportedSigningAlgorithm(supportedAlgorithms: Collection<String>) {
+    val algorithm = jws.jwsHeader.algorithm.identifier
+    require(algorithm in supportedAlgorithms) {
+        "Proof signing algorithm $algorithm is not supported by the credential issuer"
+    }
+}
+
+/** Validate even custom [ProofCreator] results before [OpenId4VciClient] selects the first successful one. */
+internal fun CreatedProof.requireSupportedSigningAlgorithms(credentialFormat: SupportedCredentialFormat) {
+    val jwtAlgorithms = credentialFormat.supportedProofTypes?.get(ProofTypes.JWT)
+        ?.supportedSigningAlgorithms?.takeIf { it.isNotEmpty() }
+    proofs.jwt.orEmpty().forEach { rawProof ->
+        val supportedAlgorithms = requireSupportedSigningAlgorithms(jwtAlgorithms)
+        val proof = rawProof.typed<JsonWebToken, JwsCompact>()
+        proof.requireSupportedSigningAlgorithm(supportedAlgorithms)
+        proof.jws.jwsHeader.keyAttestation?.let { rawAttestation ->
+            rawAttestation.typed<KeyAttestationJwt, JwsCompact>()
+                .requireSupportedSigningAlgorithm(supportedAlgorithms)
+        }
+    }
+    val attestationAlgorithms = credentialFormat.supportedProofTypes?.get(ProofTypes.ATTESTATION)
+        ?.supportedSigningAlgorithms?.takeIf { it.isNotEmpty() }
+    proofs.attestation.orEmpty().forEach { rawAttestation ->
+        rawAttestation.typed<KeyAttestationJwt, JwsCompact>()
+            .requireSupportedSigningAlgorithm(requireSupportedSigningAlgorithms(attestationAlgorithms))
+    }
+}
 
 /** Checks that [this] key attestation attests exactly [key] (TS3, 2.2.2.1); not retried with the same key. */
 private fun JwsCompactTyped<KeyAttestationJwt>.requireAttests(key: KeyMaterial) {
@@ -213,21 +263,26 @@ class JwtProofCreator(
         supportedAlgorithms: Collection<String>? = null,
         clientId: String,
     ): CreatedProof {
+        val advertisedAlgorithms = requireSupportedSigningAlgorithms(supportedAlgorithms)
         if (keyAttestationRequired != null && loadKeyAttestation == null) {
             throw IllegalArgumentException("Key attestation required, none provided")
         }
-        val key = keySupplier.key(ProofKeyRequest(ProofTypes.JWT, keyAttestationRequired)).getOrThrow()
+        val key = keySupplier.key(
+            ProofKeyRequest(ProofTypes.JWT, keyAttestationRequired, advertisedAlgorithms)
+        ).getOrThrow()
+        key.requireSupportedSigningAlgorithm(advertisedAlgorithms)
         val keyAttestation: JwsCompactTyped<KeyAttestationJwt>? = if (keyAttestationRequired != null) {
             loadKeyAttestation?.invoke(
                 KeyAttestationInput(
                     credentialIssuer = credentialIssuer,
                     clientNonce = clientNonce,
-                    supportedAlgorithms = supportedAlgorithms,
+                    supportedAlgorithms = advertisedAlgorithms,
                     requirements = keyAttestationRequired,
                     keys = listOf(key.publicKey),
                 )
             )?.getOrElse { throw IllegalArgumentException("Key attestation required, none provided", it) }
         } else null
+        keyAttestation?.requireSupportedSigningAlgorithm(advertisedAlgorithms)
         keyAttestation?.requireAttests(key)
 
         // To be refactored once signJwt is not passed in the constructor but to this function
@@ -334,16 +389,21 @@ class AttestationProofCreator(
         keyAttestationRequired: KeyAttestationRequired? = null,
         supportedAlgorithms: Collection<String>? = null,
     ): CreatedProof {
-        val key = keySupplier?.key(ProofKeyRequest(ProofTypes.ATTESTATION, keyAttestationRequired))?.getOrThrow()
+        val advertisedAlgorithms = requireSupportedSigningAlgorithms(supportedAlgorithms)
+        val key = keySupplier?.key(
+            ProofKeyRequest(ProofTypes.ATTESTATION, keyAttestationRequired, advertisedAlgorithms)
+        )?.getOrThrow()
+        // The attested key signs nothing here, only the key attestation has to use an advertised algorithm (F.3)
         val keyAttestation = loadKeyAttestation.invoke(
             KeyAttestationInput(
                 credentialIssuer = credentialIssuer,
                 clientNonce = clientNonce,
-                supportedAlgorithms = supportedAlgorithms,
+                supportedAlgorithms = advertisedAlgorithms,
                 requirements = keyAttestationRequired,
                 keys = listOfNotNull(key?.publicKey),
             )
         ).getOrThrow()
+        keyAttestation.requireSupportedSigningAlgorithm(advertisedAlgorithms)
         key?.let { keyAttestation.requireAttests(it) }
         return CreatedProof(
             proofs = CredentialRequestProofContainer(attestation = setOf(keyAttestation.jws)),
