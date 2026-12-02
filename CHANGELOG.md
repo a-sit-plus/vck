@@ -257,6 +257,9 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
     - Add `HolderAgent.storeCredentialBoundTo` and `prepareCredentialStorageBoundTo` with the keys a credential has to
       be bound to, e.g. its request's proof keys; deprecate `storeCredentialWithReport` and `prepareCredentialStorage`,
       which fail for a holder with a `HolderKeyResolver`. `PreparedCredentialStorage.holderKey` is public.
+    - BREAKING: Add `HolderBindingPolicy.RequireNoKey`, which accepts only credentials without holder binding, so
+      exhaustive `when` expressions over `HolderBindingPolicy` need a new branch. `HolderAgent` stores credentials
+      under it, e.g. from issuers that require no binding.
 - OpenID4VP holder binding:
     - An SD-JWT VC without `cnf` is presented without KB-JWT; one with `cnf` needs a KB-JWT with its holder key.
     - BREAKING: Wallets reject transaction data naming a DCQL query without holder binding, and
@@ -264,11 +267,18 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
 - OpenID4VCI proofs:
     - Proof creators get a key per request, and `ProofCreator.createProof` returns it; received credentials have to be
       bound to their request's proof keys. From issuers that require no binding, only credentials without holder key
-      can be stored. Key attestations attest exactly the supplied proof keys. Add `KeyAttestationInput.keys`; deprecate
+      can be stored. Add `KeyAttestationInput.keys`; deprecate
       `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`. New fields change `copy` and
       `componentN` of `CredentialValidationContext`, `ReceivedCredential.Decoded`,
       `OpenId4VciClient.CredentialRequest.Plain` / `.Encrypted`, and `KeyAttestationInput`.
-    - Proofs and key attestations use only an algorithm of `proof_signing_alg_values_supported`
+    - BREAKING: A key attestation has to attest exactly the proof key supplied to its request; 9.0.0 only required the
+      first of its `attested_keys` to be the signing key, so a loader attesting several keys now fails.
+    - BREAKING: A holder with a `HolderKeyResolver` fails preparing a credential, and with it its batch, if the proof
+      key of its request is unknown, e.g. with `AttestationProofCreator` without key supplier or a `ProofCreator`
+      implementing only `invoke`.
+    - BREAKING: Issuance fails if the issuer lists `cryptographic_binding_methods_supported` but no proof can be
+      created, also if it lists no `proof_types_supported` (OpenID4VCI 1.0, 12.2.4).
+    - BREAKING: Proofs and key attestations use only an algorithm of `proof_signing_alg_values_supported`
       (OpenID4VCI 1.0, F.1, F.3), also those of custom `ProofCreator`s; creation fails if the issuer lists none. The
       attested key of an `attestation` proof may use any algorithm. Add `ProofKeyRequest.supportedSigningAlgorithms`.
 - Credential issuer:
