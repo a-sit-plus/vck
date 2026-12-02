@@ -5,6 +5,7 @@ import at.asitplus.catching
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.QesApprovalRequest
 import at.asitplus.openid.TransactionDataBase64Url
+import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLIsoMdocZkCredentialQuery
@@ -58,34 +59,77 @@ internal class PresentationResponseCreator(
                     "Credential query ${query.id} does not allow multiple submission, but ${submissions.size} were provided."
                 )
             }
-            submissions.mapIndexed { submissionIndex, it ->
-                val credential = it.credential
-                if (credential is StoreEntry.Vc && !query.requireCryptographicHolderBinding) {
-                    // presented as a whole, its claims are not selectively disclosable (OpenID4VP 1.0, 6.4.1)
-                    CreatePresentationResult.VcJws(credential.vcSerialized)
-                } else {
-                    // Presented without KB-JWT by the factory, so transaction data of other queries have nowhere to
-                    // go; the factory rejects those naming this query
-                    val unbound = credential is StoreEntry.SdJwt && !credential.isHolderBound()
-                    verifiablePresentationFactory.createVerifiablePresentation(
-                        request = request.copy(
-                            transactionData = if (unbound) request.transactionData.namingQuery(queryId)
-                            else request.transactionData,
-                            qesApprovalTransactionData = listOfNotNull(approvals[queryId to submissionIndex]),
-                        ),
-                        credential = credential,
-                        disclosedAttributes = it.matchingResult,
-                        zkMetadata = when (query) {
-                            is DCQLIsoMdocZkCredentialQuery -> ZkMetadata.IsoMdocZk(query.meta.zkSystemType.toZkRequest())
-                            else -> null
+            submissions.mapIndexed { submissionIndex, submission ->
+                val credential = submission.credential
+                val zkMetadata = when (query) {
+                    is DCQLIsoMdocZkCredentialQuery -> ZkMetadata.IsoMdocZk(query.meta.zkSystemType.toZkRequest())
+                    else -> null
+                }
+
+                val qesApprovalTransactionData = listOfNotNull(approvals[queryId to submissionIndex])
+
+                when (credential) {
+                    is StoreEntry.Vc -> if (!query.requireCryptographicHolderBinding) {
+                        // Presented as a whole, its claims are not selectively disclosable (OpenID4VP 1.0, 6.4.1).
+                        CreatePresentationResult.VcJws(credential.vcSerialized)
+                    } else {
+                        createWithFactory(
+                            request = request,
+                            credential = credential,
+                            disclosedAttributes = submission.matchingResult,
+                            qesApprovalTransactionData = qesApprovalTransactionData,
+                            zkMetadata = zkMetadata,
+                        )
+                    }
+
+                    is StoreEntry.SdJwt -> {
+                        // Without a KB-JWT, the factory rejects transaction data naming this query. Keep only the
+                        // transaction data relevant to this unbound credential.
+                        val transactionData = if (credential.isHolderBound()) {
+                            request.transactionData
+                        } else {
+                            request.transactionData.namingQuery(queryId)
                         }
-                    ).getOrThrow()
+                        createWithFactory(
+                            request = request,
+                            credential = credential,
+                            disclosedAttributes = submission.matchingResult,
+                            qesApprovalTransactionData = qesApprovalTransactionData,
+                            zkMetadata = zkMetadata,
+                            transactionData = transactionData,
+                        )
+                    }
+
+                    is StoreEntry.Iso -> createWithFactory(
+                        request = request,
+                        credential = credential,
+                        disclosedAttributes = submission.matchingResult,
+                        qesApprovalTransactionData = qesApprovalTransactionData,
+                        zkMetadata = zkMetadata,
+                    )
                 }
             }
         }
 
         return PresentationResponseParameters.DCQLParameters(presentations)
     }
+
+    private suspend fun createWithFactory(
+        request: PresentationRequestParameters,
+        credential: StoreEntry,
+        disclosedAttributes: DCQLCredentialQueryMatchingResult,
+        qesApprovalTransactionData: List<TransactionDataBase64Url>,
+        zkMetadata: ZkMetadata?,
+        transactionData: List<TransactionDataBase64Url>? = request.transactionData,
+    ): CreatePresentationResult = verifiablePresentationFactory.createVerifiablePresentation(
+        request = request.copy(
+            transactionData = transactionData,
+            qesApprovalTransactionData = qesApprovalTransactionData,
+        ),
+        credential = credential,
+        disclosedAttributes = disclosedAttributes,
+        zkMetadata = zkMetadata,
+    ).getOrThrow()
 
     /**
      * OpenID4VP 1.0 section 5.1 requires one authorizing credential per transaction, even when credential_ids
