@@ -52,6 +52,38 @@ val OpenId4VpRequestOptionsTest by matrixSuite {
         if (requireBinding) shouldNotThrowAny { create() } else shouldThrowAny { create() }
     }
 
+    test("transaction data checks holder binding only for referenced queries") {
+        val boundQuery = DCQLSdJwtCredentialQuery(
+            id = DCQLCredentialQueryIdentifier("bound"),
+            format = CredentialFormatEnum.DC_SD_JWT,
+            meta = DCQLSdJwtCredentialMetadataAndValidityConstraints(
+                vctValues = listOf(ConstantIndex.AtomicAttribute2023.sdJwtType)
+            ),
+            requireCryptographicHolderBinding = true,
+        )
+        val unboundQuery = DCQLSdJwtCredentialQuery(
+            id = DCQLCredentialQueryIdentifier("unbound"),
+            format = CredentialFormatEnum.DC_SD_JWT,
+            meta = DCQLSdJwtCredentialMetadataAndValidityConstraints(
+                vctValues = listOf(ConstantIndex.AtomicAttribute2023.sdJwtType)
+            ),
+            requireCryptographicHolderBinding = false,
+        )
+        val request = CredentialPresentationRequest.DCQLRequest(
+            DCQLQuery(credentials = DCQLCredentialQueryList(boundQuery, unboundQuery))
+        )
+        val transactionData = QCertCreationAcceptance(
+            qcTermsConditionsUri = "https://example.com/terms",
+            qcHash = byteArrayOf(1, 2, 3),
+            qcHashAlgorithmOid = ObjectIdentifier("1.2.3.4"),
+            credentialIds = setOf("bound"),
+        )
+
+        shouldNotThrowAny {
+            OpenId4VpRequestOptions(presentationRequest = request, transactionData = listOf(transactionData))
+        }
+    }
+
     test("transaction data requires matching credential ids") {
         val credential = RequestedCredential.VcJwt(
             scheme = ConstantIndex.AtomicAttribute2023,
