@@ -41,7 +41,6 @@ import at.asitplus.wallet.lib.validation.IssuerMetadataValidation
 import at.asitplus.wallet.lib.validation.IssuerMetadataValidator
 import at.asitplus.wallet.lib.validation.ValidatedCredentialIssuer
 import at.asitplus.wallet.lib.validation.ValidationPolicy
-import io.github.aakira.napier.Napier
 import io.ktor.http.*
 import kotlinx.serialization.Serializable
 import kotlin.jvm.JvmOverloads
@@ -52,7 +51,7 @@ import kotlin.jvm.JvmOverloads
  * 1.0 from 2025-09-16, without sending any HTTP request itself: every call returns an [HttpExchange], whose requests
  * the caller sends with any HTTP stack. The KDoc of each method lists the [ProtocolRequest]s its exchange sends.
  *
- * The caller runs the exchanges of a flow in order, using [oauth2Client] for the authorization server, and
+ * The caller runs the exchanges of a flow in order, using [oauth2ProtocolClient] for the authorization server, and
  * [vciClient] for the credential requests:
  *
  *  * Credential offer, if any: [loadCredentialOffer], then the pre-authorized code or authorization code flow for it.
@@ -66,22 +65,48 @@ import kotlin.jvm.JvmOverloads
  *  * Refreshing a credential: [OAuth2ProtocolClient.requestTokenWithRefreshToken], then the same as for the
  *    pre-authorized code from [prepareCredentialRequests] on.
  *
- * DPoP proofs and nonces for the credential issuer are handled by [oauth2Client].
+ * DPoP proofs and nonces for the credential issuer are handled by [oauth2ProtocolClient].
  */
 class OpenId4VciProtocolClient @JvmOverloads constructor(
+    /** Implements OAuth 2.0 with the authorization server, and authenticates requests to the credential issuer. */
+    val oauth2ProtocolClient: OAuth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client()),
     /**
      * Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the credential key
      * material, and parses the credential responses.
      */
-    val vciClient: OpenId4VciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert()))),
-    /** Implements OAuth 2.0 with the authorization server, and authenticates requests to the credential issuer. */
-    val oauth2Client: OAuth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client()),
+    val vciClient: OpenId4VciClient = OpenId4VciClient(
+        proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2ProtocolClient.oAuth2Client.clientId))
+    ),
     /**
      * Validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the anchors of the WRPAC
      * providers, and of the WRPRC providers.
      */
     private val issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
 ) {
+
+    @Deprecated("Use the other constructor with re-ordered arguments")
+    constructor(
+        /**
+         * Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the credential key
+         * material, and parses the credential responses.
+         */
+        vciClient: OpenId4VciClient,
+        /** Implements OAuth 2.0 with the authorization server, and authenticates requests to the credential issuer. */
+        oauth2Client: OAuth2ProtocolClient,
+
+        /**
+         * Validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the anchors of the WRPAC
+         * providers, and of the WRPRC providers.
+         */
+        issuerMetadataValidator: IssuerMetadataValidator,
+    ) : this(
+        oauth2ProtocolClient = oauth2Client,
+        vciClient = vciClient,
+        issuerMetadataValidator = issuerMetadataValidator
+    )
+
+    @Deprecated("Renamed to oauth2ProtocolClient")
+    val oauth2Client: OAuth2ProtocolClient = oauth2ProtocolClient
 
     /**
      * Loads the [CredentialOffer] from [input], which is either a JSON-encoded credential offer, or a credential offer
@@ -263,7 +288,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
     /**
      * Requests a fresh `c_nonce` from [IssuerMetadata.nonceEndpointUrl], to be used in
      * [createCredential], or `null` if the credential issuer has no nonce endpoint.
-     * The `DPoP-Nonce` of the response, if any, is used by [oauth2Client] for the DPoP proofs of the following
+     * The `DPoP-Nonce` of the response, if any, is used by [oauth2ProtocolClient] for the DPoP proofs of the following
      * [credentialRequest]s.
      *
      * Sends `Nonce`.
@@ -275,16 +300,15 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
             candidates = listOf(ProtocolRequest.Nonce(PreparedHttpRequest(url = url, method = HttpMethod.Post))),
             parse = { joseCompliantSerializer.decodeFromString<ClientNonceResponse>(it.body).clientNonce },
             onResponse = { requestUrl, response ->
-                oauth2Client.recordResourceServerResponse(requestUrl, response.headers)
+                oauth2ProtocolClient.recordResourceServerResponse(requestUrl, response.headers)
             },
         )
     }
 
     /**
-     * Creates the credential requests for [tokenResponse] with [OpenId4VciClient.createCredential], whose proof JWTs
-     * name the `client_id` of [oauth2Client] as the issuer, as
-     * [OID4VCI 1.0 Appendix F.1](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#appendix-F.1)
-     * requires. Send each one with [credentialRequest].
+     * Creates the credential requests for [tokenResponse] with [OpenId4VciClient.createCredential],
+     * whose proof creators implement the actual proof generation.
+     * Send each one with [credentialRequest].
      */
     suspend fun createCredential(
         tokenResponse: TokenResponseParameters,
@@ -298,13 +322,12 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         credentialFormat = credentialFormat,
         clientNonce = clientNonce,
         previouslyRequestedScope = previouslyRequestedScope,
-        clientId = oauth2Client.oAuth2Client.clientId,
     )
 
     /**
      * Creates the credential request for [request], prepared with [prepareCredentialRequests], with
-     * [OpenId4VciClient.createCredential], whose proof JWT names the `client_id` of [oauth2Client] as the issuer
-     * (OID4VCI 1.0, Appendix F.1). Create it right before sending it with [credentialRequest], with a fresh
+     * [OpenId4VciClient.createCredential], whose proof creators implement the actual proof generation.
+     * Create it right before sending it with [credentialRequest], with a fresh
      * [clientNonce] from [nonceRequest], as the credential issuer may accept each `c_nonce` only once (13.8).
      */
     suspend fun createCredential(
@@ -315,12 +338,12 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         request = request,
         metadata = metadata,
         clientNonce = clientNonce,
-        clientId = oauth2Client.oAuth2Client.clientId
     )
 
     /**
-     * Creates the credential request for exactly one credential with [OpenId4VciClient.createCredential], whose proof
-     * JWT names the `client_id` of [oauth2Client] as the issuer. Send it with [credentialRequest].
+     * Creates the credential request for exactly one credential with [OpenId4VciClient.createCredential],
+     * whose proof creators implement the actual proof generation.
+     * Send it with [credentialRequest].
      */
     suspend fun createCredential(
         metadata: IssuerMetadata,
@@ -330,7 +353,6 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         metadata = metadata,
         credentialConfigurationId = credentialConfigurationId,
         clientNonce = clientNonce,
-        clientId = oauth2Client.oAuth2Client.clientId,
     )
 
     /**
@@ -366,7 +388,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         issuerMetadata: IssuerMetadata,
         tokenResponse: TokenResponseParameters,
         credentialFormat: SupportedCredentialFormat,
-    ): HttpExchange<List<ReceivedCredential>> = oauth2Client.accessTokenRequest(
+    ): HttpExchange<List<ReceivedCredential>> = oauth2ProtocolClient.accessTokenRequest(
         unauthenticatedRequest = when (request) {
             is OpenId4VciClient.CredentialRequest.Encrypted -> PreparedHttpRequest(
                 url = issuerMetadata.credentialEndpointUrl,

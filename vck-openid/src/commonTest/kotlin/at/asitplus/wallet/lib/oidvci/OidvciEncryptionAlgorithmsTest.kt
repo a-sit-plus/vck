@@ -68,6 +68,7 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
                 ),
             )
             val state = uuid4().toString()
+
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
             val holder = HolderAgent(holderKey)
@@ -77,7 +78,7 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
                     requireRequestEncryption = true, // this is important
                     fallbackJweEncryptionAlgorithm = walletEnc
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
             val oauth2Client = OAuth2Client()
             val integrityOnly = ValidationPolicy(

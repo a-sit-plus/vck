@@ -43,7 +43,6 @@ interface ProofCreator {
      * @param credentialIssuer the Credential Issuer Identifier, i.e. the audience of the proof (8.2)
      * @param credentialFormat the configuration of the requested credential, whose
      * [SupportedCredentialFormat.supportedProofTypes] lists the proof types the issuer accepts for it
-     * @param clientId the `client_id` of the OAuth 2.0 client requesting the credential
      * @param clientNonce the `c_nonce` from the Nonce Endpoint of the issuer (7.2), if it has one
      * @return `null` if the issuer does not accept the proof type of this creator for [credentialFormat], or a failure
      * if the proof can not be created, e.g. without a key attestation the issuer requires; either way, the next creator
@@ -52,7 +51,6 @@ interface ProofCreator {
     suspend fun invoke(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CredentialRequestProofContainer?>
 
@@ -67,9 +65,8 @@ interface ProofCreator {
     suspend fun createProof(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
-    ): KmmResult<CreatedProof?> = invoke(credentialIssuer, credentialFormat, clientId, clientNonce)
+    ): KmmResult<CreatedProof?> = invoke(credentialIssuer, credentialFormat, clientNonce)
         .map { proofs -> proofs?.let { CreatedProof(it, key = null) } }
 }
 
@@ -184,6 +181,8 @@ private val JsonWebKey.jwkThumbprintPlain: String
 class JwtProofCreator(
     /** Supplies the holder key of each request, see [ProofKeySupplier]. */
     private val keySupplier: ProofKeySupplier,
+    /** The client identifier to use for proof generation, which needs to align with the OAuth2 client identifier. */
+    private val clientId: String,
     /** Optionally load key attestation when the issuer metadata requires it. */
     private val loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>)? = null,
     /**
@@ -225,6 +224,8 @@ class JwtProofCreator(
     constructor(
         /** Used to prove possession of the key material for [CredentialRequestProofContainer], i.e., the holder key. */
         keyMaterial: KeyMaterial,
+        /** The client identifier to use for proof generation, which needs to align with the OAuth2 client identifier. */
+        clientId: String,
         /** Optionally load key attestation when the issuer metadata requires it. */
         loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>)? = null,
         /** See the primary constructor. */
@@ -233,27 +234,24 @@ class JwtProofCreator(
         },
         /** Clock to use for proof generation. */
         clock: Clock = Clock.System,
-    ) : this(ProofKeySupplier.single(keyMaterial), loadKeyAttestation, selectProofJwtKeyBinding, clock)
+    ) : this(ProofKeySupplier.single(keyMaterial), clientId, loadKeyAttestation, selectProofJwtKeyBinding, clock)
 
     override suspend fun invoke(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CredentialRequestProofContainer?> =
-        createProof(credentialIssuer, credentialFormat, clientId, clientNonce).map { it?.proofs }
+        createProof(credentialIssuer, credentialFormat, clientNonce).map { it?.proofs }
 
     override suspend fun createProof(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CreatedProof?> = catching {
         credentialFormat.supportedProofTypes?.get(ProofTypes.JWT)?.let { type ->
             createCredentialRequestProofJwt(
                 clientNonce = clientNonce,
                 credentialIssuer = credentialIssuer,
-                clientId = clientId,
                 proofType = type,
             )
         }
@@ -263,7 +261,6 @@ class JwtProofCreator(
         clientNonce: String?,
         credentialIssuer: String?,
         proofType: CredentialRequestProofSupported,
-        clientId: String,
     ): CreatedProof {
         val keyAttestationRequired = proofType.keyAttestationRequired
         val advertisedAlgorithms = requireSupportedSigningAlgorithms(proofType.supportedSigningAlgorithms)
@@ -367,15 +364,13 @@ class AttestationProofCreator(
     override suspend fun invoke(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CredentialRequestProofContainer?> =
-        createProof(credentialIssuer, credentialFormat, clientId, clientNonce).map { it?.proofs }
+        createProof(credentialIssuer, credentialFormat, clientNonce).map { it?.proofs }
 
     override suspend fun createProof(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CreatedProof?> = catching {
         credentialFormat.supportedProofTypes?.get(ProofTypes.ATTESTATION)?.let { type ->

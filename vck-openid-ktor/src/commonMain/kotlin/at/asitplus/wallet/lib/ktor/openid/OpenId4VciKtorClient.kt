@@ -5,25 +5,16 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.data.NonEmptyList
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
-import at.asitplus.iso.IssuerSigned
 import at.asitplus.openid.CredentialOffer
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.SupportedCredentialFormat
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.agent.CredentialRenewalInfo
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.data.CredentialScheme
-import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
-import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
-import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
-import at.asitplus.wallet.lib.data.VerifiableCredentialJws
-import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.oauth2.ClientAttestation
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.TokenResponseWithDpopNonce
@@ -33,14 +24,12 @@ import at.asitplus.wallet.lib.oidvci.LoadedIssuerMetadata
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient
 import at.asitplus.wallet.lib.oidvci.OpenId4VciProtocolClient
 import at.asitplus.wallet.lib.oidvci.ReceivedCredential
-import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import at.asitplus.wallet.lib.validation.IssuerMetadataValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import com.benasher44.uuid.uuid4
 import io.github.aakira.napier.Napier
 import io.ktor.client.*
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromByteArray
 import kotlin.coroutines.cancellation.CancellationException
 
 
@@ -88,7 +77,9 @@ class OpenId4VciKtorClient private constructor(
     constructor(
         httpClient: HttpClient,
         oauth2Client: OAuth2Client,
-        vciClient: OpenId4VciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert()))),
+        vciClient: OpenId4VciClient = OpenId4VciClient(
+            proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+        ),
         clientAttestation: ClientAttestation? = null,
         dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
         issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
@@ -105,8 +96,8 @@ class OpenId4VciKtorClient private constructor(
 
     /** Shares the DPoP nonces of [oauth2Client], which sends all requests. */
     private val vci = OpenId4VciProtocolClient(
+        oauth2ProtocolClient = oauth2Client.protocolClient,
         vciClient = oid4vciClient,
-        oauth2Client = oauth2Client.protocolClient,
         issuerMetadataValidator = issuerMetadataValidator,
     )
 
@@ -274,7 +265,7 @@ class OpenId4VciKtorClient private constructor(
 
     /**
      * Call to refresh a credential with a stored refresh token (that was received when issuing the credential
-     * for the first time, as returned in [CredentialIssuanceResult.Success.refreshToken]).
+     * for the first time, as returned in [IssuedCredentials.refreshToken]).
      *
      * Will request a new access token, and use that token to request the same credential again and store it.
      *
@@ -591,27 +582,3 @@ data class IssuedCredentials(
     val refreshToken: CredentialRenewalInfo?,
 )
 
-/** Decodes the credential without validating it, see [CredentialIssuanceResult.Success.credentials]. */
-@Throws(Throwable::class)
-private fun ReceivedCredential.toStoreCredentialInput(scheme: CredentialScheme): Holder.StoreCredentialInput =
-    when (this) {
-        is ReceivedCredential.Undecodable -> throw cause
-        is ReceivedCredential.Decoded -> when (val input = input) {
-            is CredentialValidationInput.VcJwt -> Holder.StoreCredentialInput.Vc(
-                signedVcJws = JwsCompactTyped<VerifiableCredentialJws>(input.compact),
-                vcJws = input.compact,
-                scheme = scheme as VcJwtCredentialScheme,
-            )
-
-            is CredentialValidationInput.SdJwtVc -> Holder.StoreCredentialInput.SdJwt(
-                signedSdJwtVc = SdJwtSigned.parseCatching(input.compact).getOrThrow(),
-                vcSdJwt = input.compact,
-                scheme = scheme as SdJwtCredentialScheme,
-            )
-
-            is CredentialValidationInput.IsoMdoc -> Holder.StoreCredentialInput.Iso(
-                issuerSigned = coseCompliantSerializer.decodeFromByteArray<IssuerSigned>(input.issuerSignedCbor),
-                scheme = scheme as IsoMdocCredentialScheme,
-            )
-        }
-    }
