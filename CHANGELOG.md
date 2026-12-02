@@ -412,6 +412,7 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - In the constructor for `OpenId4VciClient` remove the parameter `clientId`, which moves to `JwtProofCreator`
     - Several methods in `OpenId4VciClient` lose the parameter `clientId`, as it moves to `JwtProofCreator`
     - Constructor of `JwtProofCreator` needs a `clientId` to generate the proof JWT correctly
+    - In `OpenId4VciClient` move method `selectSupportedCredentialFormat` into the companion object
 
 - Holder keys:
     - Add `HolderKeyResolver` for resolving a credential's key, `HolderKeyResolver.single` for one-key holders, and

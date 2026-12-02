@@ -250,34 +250,17 @@ class OpenId4VciClient @JvmOverloads constructor(
         )
     }.toSet()
 
-    /**
-     * Extract [SupportedCredentialFormat] from [metadata] by filtering according to [requestOptions].
-     */
+    @Deprecated(
+        "Moved to companion object",
+        ReplaceWith(
+            "Companion.selectSupportedCredentialFormat(requestOptions, metadata)",
+            "at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion"
+        )
+    )
     fun selectSupportedCredentialFormat(
         requestOptions: RequestOptions,
         metadata: IssuerMetadata,
-    ): SupportedCredentialFormat? = metadata.supportedCredentialConfigurations.values.filter {
-        it.format.toRepresentation() == requestOptions.representation
-    }.firstOrNull {
-        when (requestOptions.representation) {
-            PLAIN_JWT -> when (it) {
-                is SupportedCredentialFormatW3cVcJwt -> it.credentialDefinition.types
-                is SupportedCredentialFormatW3cVcJwtJsonLd -> it.credentialDefinition.type
-                is SupportedCredentialFormatW3cVcJsonLd -> it.credentialDefinition.type
-                else -> listOf()
-            }.contains(requestOptions.credentialScheme.vcType!!)
-
-            SD_JWT -> when (it) {
-                is SupportedCredentialFormatSdJwt -> it.sdJwtVcType
-                else -> null
-            } == requestOptions.credentialScheme.sdJwtType!!
-
-            ISO_MDOC -> when (it) {
-                is SupportedCredentialFormatIsoMdoc -> it.docType
-                else -> null
-            } == requestOptions.credentialScheme.isoDocType!!
-        }
-    }
+    ): SupportedCredentialFormat? = Companion.selectSupportedCredentialFormat(requestOptions, metadata)
 
     /**
      * Prepared credential request from [prepareCredentialRequests], to be put one-by-one into [createCredential]
@@ -712,5 +695,33 @@ class OpenId4VciClient @JvmOverloads constructor(
             SD_JWT -> CredentialValidationInput.SdJwtVc(this)
             ISO_MDOC -> CredentialValidationInput.IsoMdoc(decodeToByteArray(Base64UrlStrict))
         }
+
+    companion object {
+        fun selectSupportedCredentialFormat(
+            requestOptions: RequestOptions,
+            metadata: IssuerMetadata,
+        ): SupportedCredentialFormat? = metadata.supportedCredentialConfigurations.values.filter {
+            it.format.toRepresentation() == requestOptions.representation
+        }.firstOrNull {
+            when (requestOptions.representation) {
+                PLAIN_JWT -> when (it) {
+                    is SupportedCredentialFormatW3cVcJwt -> it.credentialDefinition.types
+                    is SupportedCredentialFormatW3cVcJwtJsonLd -> it.credentialDefinition.type
+                    is SupportedCredentialFormatW3cVcJsonLd -> it.credentialDefinition.type
+                    else -> listOf()
+                }.contains(requestOptions.credentialScheme.vcType!!)
+
+                SD_JWT -> when (it) {
+                    is SupportedCredentialFormatSdJwt -> it.sdJwtVcType
+                    else -> null
+                } == requestOptions.credentialScheme.sdJwtType!!
+
+                ISO_MDOC -> when (it) {
+                    is SupportedCredentialFormatIsoMdoc -> it.docType
+                    else -> null
+                } == requestOptions.credentialScheme.isoDocType!!
+            }
+        }
+    }
 
 }

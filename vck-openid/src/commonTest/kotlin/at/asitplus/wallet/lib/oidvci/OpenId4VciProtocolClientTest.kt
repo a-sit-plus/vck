@@ -29,6 +29,7 @@ import at.asitplus.wallet.lib.oauth2.kinds
 import at.asitplus.wallet.lib.oauth2.path
 import at.asitplus.wallet.lib.oauth2.scripted
 import at.asitplus.wallet.lib.oauth2.toRequestInfo
+import at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion
 import at.asitplus.wallet.lib.openid.DummyUserProvider
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import com.benasher44.uuid.uuid4
@@ -49,10 +50,10 @@ val OpenId4VciProtocolClientTest by matrixSuite {
     fun AuthorizationServerFixture.vciClient() = OpenId4VciProtocolClient(oauth2ProtocolClient = client)
 
     /** The SD-JWT format of [AtomicAttribute2023], which [at.asitplus.wallet.lib.openid.DummyOAuth2IssuerCredentialDataProvider] issues. */
-    fun OpenId4VciProtocolClient.selectFormat(fixture: AuthorizationServerFixture): SupportedCredentialFormat =
-        vciClient.selectSupportedCredentialFormat(
+    fun selectFormat(fixture: AuthorizationServerFixture): SupportedCredentialFormat =
+        Companion.selectSupportedCredentialFormat(
             OpenId4VciClient.RequestOptions(AtomicAttribute2023, SD_JWT),
-            fixture.openId4VciServer.metadata,
+            fixture.openId4VciServer.metadata
         ).shouldNotBeNull()
 
     /** Requests a token with a pre-authorized code, as issued by the fixture's authorization server. */
@@ -204,7 +205,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
     test("credential request retries once with the DPoP nonce, then fails") {
         with(AuthorizationServerFixture(requirePAR = false)) {
             val vci = vciClient()
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             val token = TokenResponseParameters(
                 accessToken = uuid4().toString(),
                 tokenType = TOKEN_TYPE_DPOP,
@@ -252,7 +253,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
                     proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), client.oAuth2Client.clientId))
                 ),
             )
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             val token = TokenResponseParameters(
                 accessToken = uuid4().toString(),
                 tokenType = TOKEN_TYPE_DPOP,
@@ -277,7 +278,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
         with(AuthorizationServerFixture(requirePAR = false)) {
             val vci = vciClient()
             val issuerMetadata = http.execute(vci.loadIssuerMetadata(openId4VciServer.metadata.credentialIssuer))
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             http.execute(
                 client.loadAuthorizationServerMetadata(
                     vci.selectAuthorizationServer(issuerMetadata, issuerMetadata.credentialIssuer)
@@ -306,7 +307,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
     test("authorization code flow with PAR, DPoP and client attestation") {
         with(AuthorizationServerFixture(requirePAR = true)) {
             val vci = vciClient()
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             val authorization = http.execute(
                 client.startAuthorization(
                     oauthMetadata = metadata(),
@@ -350,7 +351,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
         with(AuthorizationServerFixture(requirePAR = false)) {
             val oauth2Client = OAuth2ProtocolClient(oAuth2Client = OAuth2Client(clientId = clientId))
             val vci = OpenId4VciProtocolClient(oauth2ProtocolClient = oauth2Client)
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             val issuerMetadata = openId4VciServer.metadata
             val origin = Url(issuerMetadata.credentialEndpointUrl).let { "${it.protocol.name}://${it.host}" }
             val oauthMetadata = OAuth2AuthorizationServerMetadata(
@@ -415,7 +416,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
             )
         ) {
             val vci = vciClient()
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             val token = preAuthorizedToken(format)
             token.dpopNonce.shouldNotBeNull()
             // a nonce endpoint would supply the credential issuer's own DPoP nonce
@@ -437,7 +438,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
     test("credential request retries with the DPoP nonce of a 401 with WWW-Authenticate") {
         with(AuthorizationServerFixture(requirePAR = false)) {
             val vci = vciClient()
-            val format = vci.selectFormat(this)
+            val format = selectFormat(this)
             val token = preAuthorizedToken(format)
             // the c_nonce without a response of the nonce endpoint, so the client has no DPoP nonce of the issuer
             val clientNonce = openId4VciServer.nonceWithDpopNonce().getOrThrow().response.clientNonce

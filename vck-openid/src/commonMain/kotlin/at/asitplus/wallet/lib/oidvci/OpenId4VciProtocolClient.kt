@@ -8,6 +8,7 @@ import at.asitplus.openid.ClientNonceResponse
 import at.asitplus.openid.CredentialOffer
 import at.asitplus.openid.CredentialOfferUrlParameters
 import at.asitplus.openid.IssuerMetadata
+import at.asitplus.openid.OpenIdAuthorizationDetails
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.WellKnownPaths
 import at.asitplus.openid.SupportedCredentialFormat
@@ -69,12 +70,12 @@ import kotlin.jvm.JvmOverloads
  */
 class OpenId4VciProtocolClient @JvmOverloads constructor(
     /** Implements OAuth 2.0 with the authorization server, and authenticates requests to the credential issuer. */
-    val oauth2ProtocolClient: OAuth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client()),
+    private val oauth2ProtocolClient: OAuth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client()),
     /**
      * Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the credential key
      * material, and parses the credential responses.
      */
-    val vciClient: OpenId4VciClient = OpenId4VciClient(
+    private val vciClient: OpenId4VciClient = OpenId4VciClient(
         proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2ProtocolClient.oAuth2Client.clientId))
     ),
     /**
@@ -284,6 +285,38 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         is SupportedCredentialFormatW3cVcJwtJsonLd ->
             AttributeIndex.resolveIdentifierPlainJwt(credentialFormat.credentialDefinition.type)
     }
+
+    /**
+     * Build authorization details for use in [OAuth2Client.createAuthRequest].
+     *
+     * @param credentialConfigurationIds which credentials to request, i.e.
+     * filtered keys from [IssuerMetadata.supportedCredentialConfigurations],
+     * or from [CredentialOffer.configurationIds]
+     * @param authorizationServers from [IssuerMetadata.authorizationServers]
+     */
+    fun buildAuthorizationDetails(
+        credentialConfigurationIds: Set<String>,
+        authorizationServers: Set<String>? = null,
+    ): Set<OpenIdAuthorizationDetails> = vciClient.buildAuthorizationDetails(
+        credentialConfigurationIds = credentialConfigurationIds,
+        authorizationServers = authorizationServers,
+    )
+
+    /**
+     * Build authorization details for use in [OAuth2Client.createAuthRequest].
+     *
+     * @param credentialConfigurationId which credentials to request, i.e.
+     * one of the keys from [IssuerMetadata.supportedCredentialConfigurations],
+     * or from [CredentialOffer.configurationIds]
+     * @param authorizationServers from [IssuerMetadata.authorizationServers]
+     */
+    fun buildAuthorizationDetails(
+        credentialConfigurationId: String,
+        authorizationServers: Set<String>? = null,
+    ): Set<OpenIdAuthorizationDetails> = vciClient.buildAuthorizationDetails(
+        credentialConfigurationIds = setOf(credentialConfigurationId),
+        authorizationServers = authorizationServers,
+    )
 
     /**
      * Requests a fresh `c_nonce` from [IssuerMetadata.nonceEndpointUrl], to be used in
