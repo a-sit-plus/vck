@@ -57,8 +57,8 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.JsonElement
+import kotlin.time.Duration.Companion.minutes
 
 val OidvciEncryptionTest by matrixSuite {
 
@@ -90,7 +90,7 @@ val OidvciEncryptionTest by matrixSuite {
                     requestResponseEncryption = true, // this is important
                     requireRequestEncryption = true, // this is important
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
 
             // The issuer has no certificate, and its status list is not published in this test
@@ -274,7 +274,7 @@ val OidvciEncryptionTest by matrixSuite {
                     requestResponseEncryption = true, // this is important
                     requireRequestEncryption = false, // this is important
                 ),
-                proofCreators = listOf(JwtProofCreator(it.holderKey))
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
             )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
             val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
@@ -309,7 +309,9 @@ val OidvciEncryptionTest by matrixSuite {
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
                 encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(it.holderKey))) // wants nothing
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
+            ) // wants nothing
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
             val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
@@ -341,7 +343,9 @@ val OidvciEncryptionTest by matrixSuite {
                 encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
             )
             // wants nothing, so it creates a plain request for us to tamper with
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(it.holderKey)))
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
+            )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
             val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
@@ -408,7 +412,7 @@ val OidvciEncryptionTest by matrixSuite {
             // another wallet, which never announced that key, must not be able to read the credential
             OpenId4VciClient(
                 encryptionService = WalletEncryptionService(requestResponseEncryption = true),
-                proofCreators = listOf(JwtProofCreator(it.holderKey))
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
             ).decodeCredentialResponse(response, request, PLAIN_JWT)
                 .isFailure shouldBe true
         }
@@ -451,14 +455,14 @@ val OidvciEncryptionTest by matrixSuite {
                     requestResponseEncryption = true,
                     ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(keyStore),
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
             val responseClient = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
                     requestResponseEncryption = true,
                     ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(keyStore),
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
             val credentialFormat = requestClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)

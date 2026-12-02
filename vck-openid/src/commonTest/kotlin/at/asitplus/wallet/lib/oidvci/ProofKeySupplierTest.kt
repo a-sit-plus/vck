@@ -84,8 +84,8 @@ val ProofKeySupplierTest by matrixSuite {
     test("without key attestation, a JWT proof of the supplied key") {
         val supplier = NewKeys()
 
-        val created = JwtProofCreator(keySupplier = supplier)
-            .createProof(issuer, withoutAttestation, "client", "nonce").getOrThrow().shouldNotBeNull()
+        val created = JwtProofCreator(keySupplier = supplier, clientId = "client")
+            .createProof(issuer, withoutAttestation, "nonce").getOrThrow().shouldNotBeNull()
 
         val key = supplier.supplied.single()
         created.key shouldBe key.publicKey
@@ -99,7 +99,7 @@ val ProofKeySupplierTest by matrixSuite {
             ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES256"))
         ))
 
-        JwtProofCreator(keySupplier = supplier).createProof(issuer, format, "client", "nonce")
+        JwtProofCreator(keySupplier = supplier, clientId = "client").createProof(issuer, format, "nonce")
             .getOrThrow().shouldNotBeNull()
 
         supplier.requests.single().supportedSigningAlgorithms shouldBe setOf(SignatureAlgorithm.ECDSAwithSHA256)
@@ -107,7 +107,7 @@ val ProofKeySupplierTest by matrixSuite {
         val incompatible = format.copy(supportedProofTypes = mapOf(
             ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES384"))
         ))
-        JwtProofCreator(keySupplier = NewKeys()).createProof(issuer, incompatible, "client", "nonce")
+        JwtProofCreator(keySupplier = NewKeys(), clientId = "client").createProof(issuer, incompatible, "nonce")
             .isFailure shouldBe true
     }
 
@@ -123,12 +123,12 @@ val ProofKeySupplierTest by matrixSuite {
             )
         ))
 
-        JwtProofCreator(keySupplier = supplier).createProof(issuer, jwt, "client", "nonce")
+        JwtProofCreator(keySupplier = supplier, clientId = "client").createProof(issuer, jwt, "nonce")
             .getOrThrow().shouldNotBeNull()
         AttestationProofCreator(
             loadKeyAttestation = { catching { keyAttestation(supplier.supplied.takeLast(1)) } },
             keySupplier = supplier,
-        ).createProof(issuer, attestation, "client", "nonce").getOrThrow().shouldNotBeNull()
+        ).createProof(issuer, attestation, "nonce").getOrThrow().shouldNotBeNull()
 
         // "-35" is the COSE identifier of ES384, tolerated; "es512" is no JWS name, as they are case-sensitive
         supplier.requests.map { it.supportedSigningAlgorithms } shouldBe List(2) {
@@ -142,14 +142,13 @@ val ProofKeySupplierTest by matrixSuite {
 
     test("JWT proof creation fails when issuer algorithms are absent or empty") {
         val supplier = NewKeys()
-        val creator = JwtProofCreator(keySupplier = supplier)
+        val creator = JwtProofCreator(keySupplier = supplier, clientId = "client")
 
         creator.createProof(
             issuer,
             withoutAttestation.copy(supportedProofTypes = mapOf(
                 ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = null)
             )),
-            "client",
             "nonce",
         ).isFailure shouldBe true
 
@@ -160,7 +159,6 @@ val ProofKeySupplierTest by matrixSuite {
             withoutAttestation.copy(supportedProofTypes = mapOf(
                 ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = emptyList())
             )),
-            "client",
             "nonce",
         ).isFailure shouldBe true
     }
@@ -174,7 +172,7 @@ val ProofKeySupplierTest by matrixSuite {
             val format = attestationProof.copy(supportedProofTypes = mapOf(
                 ProofTypes.ATTESTATION to CredentialRequestProofSupported(supportedSigningAlgorithms = algorithms)
             ))
-            creator.createProof(issuer, format, "client", "nonce").isFailure shouldBe true
+            creator.createProof(issuer, format, "nonce").isFailure shouldBe true
         }
     }
 
@@ -185,7 +183,7 @@ val ProofKeySupplierTest by matrixSuite {
 
         AttestationProofCreator(
             loadKeyAttestation = { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } },
-        ).createProof(issuer, format, "client", "nonce").isFailure shouldBe true
+        ).createProof(issuer, format, "nonce").isFailure shouldBe true
     }
 
     test("an attestation proof of a key of an algorithm the issuer does not list for signing is created") {
@@ -203,7 +201,7 @@ val ProofKeySupplierTest by matrixSuite {
         val created = AttestationProofCreator(
             loadKeyAttestation = { catching { keyAttestation(listOf(es384Key)) } },
             keySupplier = supplier,
-        ).createProof(issuer, attestationProof, "client", "nonce").getOrThrow().shouldNotBeNull()
+        ).createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
 
         created.key shouldBe es384Key.publicKey
         JwsCompactTyped<KeyAttestationJwt>(created.proofs.attestation.shouldNotBeNull().single().toString())
@@ -216,8 +214,9 @@ val ProofKeySupplierTest by matrixSuite {
 
         val created = JwtProofCreator(
             keySupplier = supplier,
+            clientId = "client",
             loadKeyAttestation = { input = it; catching { keyAttestation(supplier.supplied) } },
-        ).createProof(issuer, jwtWithAttestation, "client", "nonce").getOrThrow().shouldNotBeNull()
+        ).createProof(issuer, jwtWithAttestation, "nonce").getOrThrow().shouldNotBeNull()
 
         val key = supplier.supplied.single()
         input.shouldNotBeNull().keys shouldContainExactly listOf(key.publicKey)
@@ -231,22 +230,25 @@ val ProofKeySupplierTest by matrixSuite {
 
         JwtProofCreator(
             keySupplier = supplier,
+            clientId = "client",
             loadKeyAttestation = { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } },
-        ).createProof(issuer, jwtWithAttestation, "client", "nonce").isFailure shouldBe true
+        ).createProof(issuer, jwtWithAttestation, "nonce").isFailure shouldBe true
 
         JwtProofCreator(
             keySupplier = supplier,
+            clientId = "client",
             loadKeyAttestation = {
                 catching { keyAttestation(listOf(supplier.supplied.last(), EphemeralKeyWithoutCert())) }
             },
-        ).createProof(issuer, jwtWithAttestation, "client", "nonce").isFailure shouldBe true
+        ).createProof(issuer, jwtWithAttestation, "nonce").isFailure shouldBe true
 
         JwtProofCreator(
             keySupplier = supplier,
+            clientId = "client",
             loadKeyAttestation = {
                 catching { keyAttestation(listOf(EphemeralKeyWithoutCert(), supplier.supplied.last())) }
             },
-        ).createProof(issuer, jwtWithAttestation, "client", "nonce").isFailure shouldBe true
+        ).createProof(issuer, jwtWithAttestation, "nonce").isFailure shouldBe true
     }
 
     test("an attestation proof attests the supplied key") {
@@ -256,7 +258,7 @@ val ProofKeySupplierTest by matrixSuite {
         val created = AttestationProofCreator(
             loadKeyAttestation = { input = it; catching { keyAttestation(supplier.supplied) } },
             keySupplier = supplier,
-        ).createProof(issuer, attestationProof, "client", "nonce").getOrThrow().shouldNotBeNull()
+        ).createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
 
         val key = supplier.supplied.single().publicKey
         input.shouldNotBeNull().keys shouldContainExactly listOf(key)
@@ -285,16 +287,17 @@ val ProofKeySupplierTest by matrixSuite {
         )
         val supplier = NewKeys()
 
-        JwtProofCreator(keySupplier = supplier)
-            .createProof(issuer, withoutAttestation, "client", "nonce").getOrThrow().shouldNotBeNull()
+        JwtProofCreator(keySupplier = supplier, clientId = "client")
+            .createProof(issuer, withoutAttestation, "nonce").getOrThrow().shouldNotBeNull()
         JwtProofCreator(
             keySupplier = supplier,
+            clientId = "client",
             loadKeyAttestation = { catching { keyAttestation(supplier.supplied.takeLast(1)) } },
-        ).createProof(issuer, jwtRequiring, "client", "nonce").getOrThrow().shouldNotBeNull()
+        ).createProof(issuer, jwtRequiring, "nonce").getOrThrow().shouldNotBeNull()
         AttestationProofCreator(
             loadKeyAttestation = { catching { keyAttestation(supplier.supplied.takeLast(1)) } },
             keySupplier = supplier,
-        ).createProof(issuer, attestationRequiring, "client", "nonce").getOrThrow().shouldNotBeNull()
+        ).createProof(issuer, attestationRequiring, "nonce").getOrThrow().shouldNotBeNull()
 
         supplier.requests shouldContainExactly listOf(
             ProofKeyRequest(ProofTypes.JWT, keyAttestationRequired = null, supportedSigningAlgorithms = es256),
@@ -309,28 +312,28 @@ val ProofKeySupplierTest by matrixSuite {
         AttestationProofCreator(
             loadKeyAttestation = { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } },
             keySupplier = supplier,
-        ).createProof(issuer, attestationProof, "client", "nonce").isFailure shouldBe true
+        ).createProof(issuer, attestationProof, "nonce").isFailure shouldBe true
     }
 
     test("an attestation proof without key supplier reports no key, as before") {
         AttestationProofCreator { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } }
-            .createProof(issuer, attestationProof, "client", "nonce").getOrThrow().shouldNotBeNull()
+            .createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
             .key shouldBe null
     }
 
     test("a single key is proven in every request") {
         val key = EphemeralKeyWithoutCert()
-        val creator = JwtProofCreator(key)
+        val creator = JwtProofCreator(key, "client")
 
-        creator.createProof(issuer, withoutAttestation, "client", "nonce").getOrThrow().shouldNotBeNull()
+        creator.createProof(issuer, withoutAttestation, "nonce").getOrThrow().shouldNotBeNull()
             .key shouldBe key.publicKey
-        creator.createProof(issuer, withoutAttestation, "client", "new nonce").getOrThrow().shouldNotBeNull()
+        creator.createProof(issuer, withoutAttestation, "new nonce").getOrThrow().shouldNotBeNull()
             .key shouldBe key.publicKey
     }
 
     test("every credential request gets a fresh key, and records it") {
         val supplier = NewKeys()
-        val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(keySupplier = supplier)))
+        val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(keySupplier = supplier, clientId = "client")))
         val metadata = IssuerMetadata(
             credentialIssuer = issuer,
             credentialEndpointUrl = "$issuer/credential",
@@ -355,7 +358,7 @@ val HolderBindingRequiredTest by matrixSuite {
         credentialEndpointUrl = "https://issuer.example.com/credential",
         supportedCredentialConfigurations = mapOf("configuration" to format),
     )
-    val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
+    val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "client")))
 
     test("a configuration with cryptographic_binding_methods_supported requires holder binding") {
         val format = SupportedCredentialFormatSdJwt(

@@ -178,7 +178,11 @@ val OidvciAttestationTest by matrixSuite {
             var client = OpenId4VciClient(
                 proofCreators = listOf(
                     AttestationProofCreator(loadKeyAttestation),
-                    JwtProofCreator(clientKeyMaterial, loadKeyAttestation),
+                    JwtProofCreator(
+                        keyMaterial = clientKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
+                        loadKeyAttestation = loadKeyAttestation
+                    ),
                 ),
             )
 
@@ -485,7 +489,9 @@ val OidvciAttestationTest by matrixSuite {
         }
 
         test("require key attestation for proof, but do not provide one") {
-            it.client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(it.clientKeyMaterial)))
+            it.client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(it.clientKeyMaterial, "https://wallet.a-sit.plus/app"))
+            )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
             val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
@@ -506,7 +512,13 @@ val OidvciAttestationTest by matrixSuite {
 
         test("reject key attestation if jwt proof signing key is not attested at index zero") {
             it.client = OpenId4VciClient(
-                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), it.client::loadTestKeyAttestation)),
+                proofCreators = listOf(
+                    JwtProofCreator(
+                        keyMaterial = EphemeralKeyWithoutCert(),
+                        clientId = "https://wallet.a-sit.plus/app",
+                        loadKeyAttestation = it.client::loadTestKeyAttestation
+                    )
+                ),
             )
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
             val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
@@ -517,7 +529,6 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce,
-                    clientId = "https://wallet.a-sit.plus/app"
                 )
             }
         }
@@ -531,7 +542,6 @@ val OidvciAttestationTest by matrixSuite {
                 metadata = it.issuer.metadata,
                 credentialFormat = credentialFormat,
                 clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce,
-                clientId = "https://wallet.a-sit.plus/app"
             )?.proofs.shouldNotBeNull()
 
             proof.attestation.shouldNotBeNull().shouldNotBeEmpty()
@@ -555,6 +565,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = EphemeralKeyWithoutCert(),
+                        clientId = "https://wallet.a-sit.plus/app",
                         loadKeyAttestation = { catchingUnwrapped { TODO() }.wrap() })
                 ),
             )
@@ -666,9 +677,9 @@ val OidvciAttestationTest by matrixSuite {
             val validator = ProofValidator()
             val nonce = validator.nonce().clientNonce
             val holderKey = EphemeralKeyWithSelfSignedCert()
-            val proof = SignJwt<JsonWebToken>(holderKey, { header: JwsHeader, key: KeyMaterial ->
+            val proof = SignJwt<JsonWebToken>(holderKey) { header: JwsHeader, key: KeyMaterial ->
                 header.copy(jsonWebKey = key.jsonWebKey, certificateChain = listOf(key.getCertificate()!!))
-            })(
+            }(
                 OpenIdConstants.PROOF_JWT_TYPE,
                 JsonWebToken(audience = PUBLIC_CONTEXT, issuedAt = System.now(), nonce = nonce),
                 JsonWebToken.serializer(),
@@ -698,11 +709,10 @@ val OidvciAttestationTest by matrixSuite {
             ).jws.withHeaderAlg(JwsAlgorithm.Signature.RS256)
 
             val jwtProof = SignJwt<JsonWebToken>(
-                it.clientKeyMaterial,
-                { header: JwsHeader, key: KeyMaterial ->
-                    header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
-                }
-            ).invoke(
+                it.clientKeyMaterial
+            ) { header: JwsHeader, key: KeyMaterial ->
+                header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
+            }.invoke(
                 OpenIdConstants.PROOF_JWT_TYPE,
                 JsonWebToken(
                     audience = "https://wallet.a-sit.at/credential-issuer",
@@ -769,6 +779,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = it.clientKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
                         selectProofJwtKeyBinding = { key ->
                             Pair(key.jsonWebKey, "did:example:123#key-1") // both non-null → conflict
                         },
@@ -785,7 +796,6 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = "nonce-abc",
-                    clientId = "https://wallet.a-sit.plus/app"
                 )
             }
         }
@@ -798,6 +808,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = it.clientKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
                         selectProofJwtKeyBinding = { _ ->
                             Pair(null, null) // neither set → missing binding
                         },
@@ -815,7 +826,6 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = "nonce-abc",
-                    clientId = "https://wallet.a-sit.plus/app"
                 )
             }
         }
@@ -831,6 +841,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = didKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
                         selectProofJwtKeyBinding = { _ ->
                             Pair(null, didUrl) // kid only
                         },
@@ -858,7 +869,6 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce,
-                    clientId = "https://wallet.a-sit.plus/app"
                 )?.proofs
             }.shouldNotBeNull()
 
@@ -945,9 +955,9 @@ private val strictPolicy = ValidationPolicy(
 private suspend fun KeyMaterial.jwtProof(nonce: String, keyAttestation: JwsCompact) = CredentialRequestParameters(
     proofs = CredentialRequestProofContainer(
         jwt = setOf(
-            SignJwt<JsonWebToken>(this, { header: JwsHeader, key: KeyMaterial ->
+            SignJwt<JsonWebToken>(this) { header: JwsHeader, key: KeyMaterial ->
                 header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
-            })(
+            }(
                 OpenIdConstants.PROOF_JWT_TYPE,
                 JsonWebToken(audience = PUBLIC_CONTEXT, issuedAt = System.now(), nonce = nonce),
                 JsonWebToken.serializer(),

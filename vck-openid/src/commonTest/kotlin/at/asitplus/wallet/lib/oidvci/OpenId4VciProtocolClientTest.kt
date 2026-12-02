@@ -46,7 +46,7 @@ import kotlinx.serialization.SerializationException
 
 val OpenId4VciProtocolClientTest by matrixSuite {
 
-    fun AuthorizationServerFixture.vciClient() = OpenId4VciProtocolClient(oauth2Client = client)
+    fun AuthorizationServerFixture.vciClient() = OpenId4VciProtocolClient(oauth2ProtocolClient = client)
 
     /** The SD-JWT format of [AtomicAttribute2023], which [at.asitplus.wallet.lib.openid.DummyOAuth2IssuerCredentialDataProvider] issues. */
     fun OpenId4VciProtocolClient.selectFormat(fixture: AuthorizationServerFixture): SupportedCredentialFormat =
@@ -98,7 +98,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
     val offerByReference = "haip-vci://?credential_offer_uri=https://issuer.example.org/offer"
 
     fun offerClient() = OpenId4VciProtocolClient(
-        oauth2Client = OAuth2ProtocolClient(oAuth2Client = OAuth2Client()),
+        oauth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client()),
     )
 
     test("credential offer passed by value sends no request") {
@@ -247,9 +247,10 @@ val OpenId4VciProtocolClientTest by matrixSuite {
         with(AuthorizationServerFixture(requirePAR = false)) {
             // OpenId4VciClient keeps its default client ID, which differs from the one of the OAuth 2.0 client
             val vci = OpenId4VciProtocolClient(
+                oauth2ProtocolClient = client,
                 vciClient = OpenId4VciClient(
-                    proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert()))
-                ), oauth2Client = client
+                    proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), client.oAuth2Client.clientId))
+                ),
             )
             val format = vci.selectFormat(this)
             val token = TokenResponseParameters(
@@ -348,7 +349,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
     test("nonces of the authorization server and the credential issuer are kept apart on the same origin") {
         with(AuthorizationServerFixture(requirePAR = false)) {
             val oauth2Client = OAuth2ProtocolClient(oAuth2Client = OAuth2Client(clientId = clientId))
-            val vci = OpenId4VciProtocolClient(oauth2Client = oauth2Client)
+            val vci = OpenId4VciProtocolClient(oauth2ProtocolClient = oauth2Client)
             val format = vci.selectFormat(this)
             val issuerMetadata = openId4VciServer.metadata
             val origin = Url(issuerMetadata.credentialEndpointUrl).let { "${it.protocol.name}://${it.host}" }

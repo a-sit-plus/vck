@@ -48,8 +48,10 @@ val OidvciOfferCodeTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = mapper,
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
             val oauth2Client = OAuth2Client()
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+            )
             val state = uuid4().toString()
 
             suspend fun getToken(

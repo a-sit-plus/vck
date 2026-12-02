@@ -68,7 +68,9 @@ val OidvciProofsTest by matrixSuite {
                 return authorizationService.token(tokenRequest, null).getOrThrow()
             }
 
-            var client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
+            var client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+            )
         }
     } - {
         test("Do not send any proof when Issuer doesn't support any types") {

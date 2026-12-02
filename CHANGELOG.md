@@ -403,6 +403,12 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see
       `toPlainJwtSupportedCredentialFormat`
+- OpenID for Verifiable Credential Issuance client:
+    - For `OpenId4VciProtocolClient` switch position of constructor arguments `vciClient` and `oauth2Client` which is
+      renamed to `oauth2ProtocolClient` deprecating the old constructor
+    - In the constructor for `OpenId4VciClient` remove the parameter `clientId`, which moves to `JwtProofCreator`
+    - Several methods in `OpenId4VciClient` lose the parameter `clientId`, as it moves to `JwtProofCreator`
+    - Constructor of `JwtProofCreator` needs a `clientId` to generate the proof JWT correctly
 
 - Holder keys:
     - Add `HolderKeyResolver` for resolving a credential's key, `HolderKeyResolver.single` for one-key holders, and
