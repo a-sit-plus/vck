@@ -227,7 +227,7 @@ class HolderAgent private constructor(
         val validation = credentialValidator.validate(
             input = input,
             policy = policy.boundToHolder(),
-            context = context(scheme.credentialIdentifier(input), expectedHolderKeys)
+            context = CredentialValidationContext(scheme.credentialIdentifier(input), expectedHolderKeys)
         )
         PreparedCredentialStorage(
             credential = validation.unacceptedCredential?.let { input.toStoreCredentialInput(it, scheme) },
@@ -368,37 +368,26 @@ class HolderAgent private constructor(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
         expectedHolderKeys: Set<CryptoPublicKey>,
-    ): CredentialValidationResult {
-        val bound = policy.boundToHolder()
-        return when (credential) {
-            is Holder.StoreCredentialInput.Vc -> credentialValidator.validate(
-                input = CredentialValidationInput.VcJwt(credential.vcJws),
-                policy = bound,
-                context = context(credential.scheme.vcType, expectedHolderKeys)
-            )
+    ): CredentialValidationResult = when (credential) {
+        is Holder.StoreCredentialInput.Vc -> credentialValidator.validate(
+            input = CredentialValidationInput.VcJwt(credential.vcJws),
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(credential.scheme.vcType, expectedHolderKeys)
+        )
 
-            is Holder.StoreCredentialInput.SdJwt -> credentialValidator.validate(
-                input = CredentialValidationInput.SdJwtVc(credential.vcSdJwt),
-                policy = bound,
-                context = context(credential.scheme.sdJwtType, expectedHolderKeys),
-            )
+        is Holder.StoreCredentialInput.SdJwt -> credentialValidator.validate(
+            input = CredentialValidationInput.SdJwtVc(credential.vcSdJwt),
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(credential.scheme.sdJwtType, expectedHolderKeys),
+        )
 
-            // Validates the encoding, which is what presentations of the credential carry
-            is Holder.StoreCredentialInput.Iso -> credentialValidator.validate(
-                input = CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(credential.issuerSigned)),
-                policy = bound,
-                context = context(credential.scheme.isoDocType, expectedHolderKeys),
-            )
-        }
+        // Validates the encoding, which is what presentations of the credential carry
+        is Holder.StoreCredentialInput.Iso -> credentialValidator.validate(
+            input = CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(credential.issuerSigned)),
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(credential.scheme.isoDocType, expectedHolderKeys),
+        )
     }
-
-    private fun context(
-        credentialIdentifier: String,
-        expectedHolderKeys: Set<CryptoPublicKey>,
-    ) = CredentialValidationContext(
-        expectedCredentialIdentifier = credentialIdentifier,
-        expectedHolderKeys = expectedHolderKeys,
-    )
 
     /**
      * The key a credential has to be bound to if the caller gives none: the key of a holder with one key. A holder with
@@ -415,8 +404,10 @@ class HolderAgent private constructor(
 
     /** A stored credential is bound to a key of this holder, or to none under [HolderBindingPolicy.RequireNoKey]. */
     private fun ValidationPolicy.boundToHolder() = copy(
-        holderBinding = if (holderBinding == HolderBindingPolicy.RequireNoKey) HolderBindingPolicy.RequireNoKey
-        else HolderBindingPolicy.RequireExpectedKey
+        holderBinding = if (holderBinding == HolderBindingPolicy.RequireNoKey)
+            HolderBindingPolicy.RequireNoKey
+        else
+            HolderBindingPolicy.RequireExpectedKey
     )
 
     private fun CredentialScheme.credentialIdentifier(input: CredentialValidationInput): String = when (input) {
@@ -569,9 +560,7 @@ class HolderAgent private constructor(
         val credentials = getValidCredentialsByPriority(filterByIds)
             ?: throw PresentationException("Credentials could not be retrieved from the store")
         HolderDCQLQueryMatchingResult(
-            dcqlQueryMatchingResult = DCQLQueryAdapter(dcqlQuery).select(
-                credentials = credentials
-            ),
+            dcqlQueryMatchingResult = DCQLQueryAdapter(dcqlQuery).select(credentials),
             credentials = credentials,
             dcqlQuery = dcqlQuery,
         )
