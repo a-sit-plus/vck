@@ -118,6 +118,17 @@ data class OpenId4VpRequestOptions(
             require(credentialIds.containsAll(transactionIds)) {
                 "credential_ids of transaction data reference no credential query: ${transactionIds - credentialIds}"
             }
+            // OpenID4VP 1.0, IETF SD-JWT VC, "Transaction Data": Wallets MUST reject transaction data whose
+            // referenced credential query does not require cryptographic holder binding.
+            if (presentationRequest is DCQLRequest) {
+                val queriesById = presentationRequest.dcqlQuery.credentials.associateBy { it.id.string }
+                val unboundQueryIds = transactionData.flatMap { data ->
+                    data.credentialIds.filter { id -> !queriesById.getValue(id).requireCryptographicHolderBinding }
+                }.toSet()
+                require(unboundQueryIds.isEmpty()) {
+                    "Transaction data reference credential queries that do not require cryptographic holder binding: $unboundQueryIds"
+                }
+            }
         }
         // OpenID4VP 1.0, 5.1: credential_ids of verifier_info, if present, are "A non-empty array of strings each
         // referencing a Credential requested by the Verifier for which the attestation is relevant"

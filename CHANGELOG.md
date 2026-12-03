@@ -247,20 +247,47 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
     - Add `HolderKeyResolver` for resolving a credential's key, `HolderKeyResolver.single` for one-key holders, and
       `StoreEntry.holderKey()` / `isHolderBound()` for identifying credential key binding. Keys come from an SD-JWT VC's
       `cnf`, an mdoc's `deviceKey`, or a VC-JWT's `did:key` in `sub`.
-    - BREAKING: DCQL no longer treats a VC-JWT `sub` such as a JWK thumbprint as holder binding. VCDM 1.1 defines `sub`
-      as the credential subject identifier; VC-K derives a key from it only when it is a `did:key`.
-    - `HolderAgent` and `VerifiablePresentationFactory` resolve and use the key bound to each credential. Add
+    - BREAKING: A VC-JWT is holder-bound only through a `did:key` in `sub` (VCDM 1.1 defines `sub` as the subject's
+      identifier), in `CredentialValidator` and DCQL matching. Stored VC-JWTs with another `sub`, e.g. a JWK
+      thumbprint, no longer match holder-bound queries.
+    - `HolderAgent` and `VerifiablePresentationFactory` sign with the key each credential is bound to. Add
       `holderKeyResolver` constructors; deprecate `Holder.keyMaterial`, the single-key `HolderAgent` constructor, and
-      the fixed-key `VerifiablePresentationFactory` constructor. Presentations fail if the holder lacks a credential's
-      key or a VC-JWT presentation combines different keys.
-    - OID4VCI proof creators obtain a key for each request, and `ProofCreator.createProof` returns the proofs with that
-      key. Received credentials are checked against their request's proof keys. Deprecate
-      `CredentialValidationContext.expectedHolderKey` in favor of `expectedHolderKeys`; add `KeyAttestationInput.keys`.
-      New fields change `copy` and `componentN` for `CredentialValidationContext`, `ReceivedCredential.Decoded`,
+      the fixed-key `VerifiablePresentationFactory` constructor. Presenting fails without a credential's key, or for a
+      VC-JWT presentation of credentials bound to different keys.
+    - Add `HolderAgent.storeCredentialBoundTo` and `prepareCredentialStorageBoundTo` with the keys a credential has to
+      be bound to, e.g. its request's proof keys; deprecate `storeCredentialWithReport` and `prepareCredentialStorage`,
+      which fail for a holder with a `HolderKeyResolver`. `PreparedCredentialStorage.holderKey` is public.
+    - BREAKING: Add `HolderBindingPolicy.RequireNoKey`, which accepts only credentials without holder binding, so
+      exhaustive `when` expressions over `HolderBindingPolicy` need a new branch. `HolderAgent` stores credentials
+      under it, e.g. from issuers that require no binding.
+- OpenID4VP holder binding:
+    - An SD-JWT VC without `cnf` is presented without KB-JWT; one with `cnf` needs a KB-JWT with its holder key.
+    - BREAKING: Wallets reject transaction data naming a DCQL query without holder binding, and
+      `OpenId4VpRequestOptions` refuses to create such requests (OpenID4VP 1.0, B.3.3).
+- OpenID4VCI proofs:
+    - Proof creators get a key per request, and `ProofCreator.createProof` returns it; received credentials have to be
+      bound to their request's proof keys. From issuers that require no binding, only credentials without holder key
+      can be stored. Add `KeyAttestationInput.keys`; deprecate
+      `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`. New fields change `copy` and
+      `componentN` of `CredentialValidationContext`, `ReceivedCredential.Decoded`,
       `OpenId4VciClient.CredentialRequest.Plain` / `.Encrypted`, and `KeyAttestationInput`.
-    - `HolderAgent.storeCredentialWithReport` and `prepareCredentialStorage` of a `StoreCredentialInput` take
-      `expectedHolderKeys`, as the overload of an encoded credential does. Without them, a holder with a
-      `HolderKeyResolver` rejects the credential, as `storeCredential` does.
+    - BREAKING: A key attestation has to attest exactly the proof key supplied to its request; 9.0.0 only required the
+      first of its `attested_keys` to be the signing key, so a loader attesting several keys now fails.
+    - BREAKING: A holder with a `HolderKeyResolver` fails preparing a credential, and with it its batch, if the proof
+      key of its request is unknown, e.g. with `AttestationProofCreator` without key supplier or a `ProofCreator`
+      implementing only `invoke`.
+    - BREAKING: Issuance fails if the issuer lists `cryptographic_binding_methods_supported` but no proof can be
+      created, also if it lists no `proof_types_supported` (OpenID4VCI 1.0, 12.2.4).
+    - BREAKING: Proofs and key attestations use only an algorithm of `proof_signing_alg_values_supported`
+      (OpenID4VCI 1.0, F.1, F.3), also those of custom `ProofCreator`s; creation fails if the issuer lists none. The
+      attested key of an `attestation` proof may use any algorithm. Add `ProofKeyRequest.supportedSigningAlgorithms`,
+      as `SignatureAlgorithm`s, see `CredentialRequestProofSupported.supportedSigningAlgorithmsParsed`.
+- Credential issuer:
+    - Reject requests with more than one proof type with `invalid_credential_request` (OpenID4VCI 1.0, 8.2).
+    - Publish and enforce key storage requirements: `ProofValidator.keyAttestationRequirements` is published as
+      `key_attestations_required`, and `KeyAttestationValidator.validate(requirements)` checks `key_storage` and
+      `user_authentication` against it (`invalid_proof` otherwise).
+    - BREAKING: `KeyAttestationChecks` has the new parameter `keyStorage`, changing `copy` and `componentN`.
 
 Release 9.0.0:
 
