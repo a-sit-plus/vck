@@ -53,7 +53,7 @@ import kotlin.jvm.JvmOverloads
  * the caller sends with any HTTP stack. The KDoc of each method lists the [ProtocolRequest]s its exchange sends.
  *
  * The caller runs the exchanges of a flow in order, using [oauth2ProtocolClient] for the authorization server, and
- * [vciClient] for the credential requests:
+ * [openId4VciClient] for the credential requests:
  *
  *  * Credential offer, if any: [loadCredentialOffer], then the pre-authorized code or authorization code flow for it.
  *  * Pre-authorized code: [loadIssuerMetadata], [parseCredentialMetadata], [OAuth2ProtocolClient.loadAuthorizationServerMetadata]
@@ -75,7 +75,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
      * Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the credential key
      * material, and parses the credential responses.
      */
-    private val vciClient: OpenId4VciClient = OpenId4VciClient(
+    private val openId4VciClient: OpenId4VciClient = OpenId4VciClient(
         proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2ProtocolClient.oAuth2Client.clientId))
     ),
     /**
@@ -94,7 +94,6 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         vciClient: OpenId4VciClient,
         /** Implements OAuth 2.0 with the authorization server, and authenticates requests to the credential issuer. */
         oauth2Client: OAuth2ProtocolClient,
-
         /**
          * Validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the anchors of the WRPAC
          * providers, and of the WRPRC providers.
@@ -102,12 +101,15 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         issuerMetadataValidator: IssuerMetadataValidator,
     ) : this(
         oauth2ProtocolClient = oauth2Client,
-        vciClient = vciClient,
+        openId4VciClient = vciClient,
         issuerMetadataValidator = issuerMetadataValidator
     )
 
-    @Deprecated("Renamed to oauth2ProtocolClient")
-    val oauth2Client: OAuth2ProtocolClient = oauth2ProtocolClient
+    @Deprecated("Renamed to oauth2ProtocolClient, and made private")
+    val oauth2Client: OAuth2ProtocolClient get() = oauth2ProtocolClient
+
+    @Deprecated("Renamed to openId4VciClient, and made private")
+    val vciClient: OpenId4VciClient get() = openId4VciClient
 
     /**
      * Loads the [CredentialOffer] from [input], which is either a JSON-encoded credential offer, or a credential offer
@@ -120,13 +122,13 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
     fun loadCredentialOffer(
         input: String
     ): HttpExchange<CredentialOffer> = LazyExchange {
-        when (val parsed = vciClient.parseCredentialOfferInput(input)) {
+        when (val parsed = openId4VciClient.parseCredentialOfferInput(input)) {
             is OpenId4VciClient.CredentialOfferInput.ByValue -> ValueExchange(parsed.offer)
             is OpenId4VciClient.CredentialOfferInput.ByReference -> PlainExchange(
                 candidates = listOf(
                     ProtocolRequest.CredentialOffer(PreparedHttpRequest(url = parsed.uri, method = HttpMethod.Get))
                 ),
-                parse = { with(vciClient) { it.body.decodeCredentialOffer() } },
+                parse = { with(openId4VciClient) { it.body.decodeCredentialOffer() } },
             )
         }
     }
@@ -297,7 +299,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
     fun buildAuthorizationDetails(
         credentialConfigurationIds: Set<String>,
         authorizationServers: Set<String>? = null,
-    ): Set<OpenIdAuthorizationDetails> = vciClient.buildAuthorizationDetails(
+    ): Set<OpenIdAuthorizationDetails> = openId4VciClient.buildAuthorizationDetails(
         credentialConfigurationIds = credentialConfigurationIds,
         authorizationServers = authorizationServers,
     )
@@ -313,7 +315,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
     fun buildAuthorizationDetails(
         credentialConfigurationId: String,
         authorizationServers: Set<String>? = null,
-    ): Set<OpenIdAuthorizationDetails> = vciClient.buildAuthorizationDetails(
+    ): Set<OpenIdAuthorizationDetails> = openId4VciClient.buildAuthorizationDetails(
         credentialConfigurationIds = setOf(credentialConfigurationId),
         authorizationServers = authorizationServers,
     )
@@ -349,7 +351,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         credentialFormat: SupportedCredentialFormat,
         clientNonce: String? = null,
         previouslyRequestedScope: String? = null,
-    ): KmmResult<Collection<OpenId4VciClient.CredentialRequest>> = vciClient.createCredential(
+    ): KmmResult<Collection<OpenId4VciClient.CredentialRequest>> = openId4VciClient.createCredential(
         tokenResponse = tokenResponse,
         metadata = metadata,
         credentialFormat = credentialFormat,
@@ -367,7 +369,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         request: PreparedCredentialRequest,
         metadata: IssuerMetadata,
         clientNonce: String? = null,
-    ): KmmResult<OpenId4VciClient.CredentialRequest> = vciClient.createCredential(
+    ): KmmResult<OpenId4VciClient.CredentialRequest> = openId4VciClient.createCredential(
         request = request,
         metadata = metadata,
         clientNonce = clientNonce,
@@ -382,7 +384,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         metadata: IssuerMetadata,
         credentialConfigurationId: String,
         clientNonce: String? = null,
-    ): KmmResult<OpenId4VciClient.CredentialRequest> = vciClient.createCredential(
+    ): KmmResult<OpenId4VciClient.CredentialRequest> = openId4VciClient.createCredential(
         metadata = metadata,
         credentialConfigurationId = credentialConfigurationId,
         clientNonce = clientNonce,
@@ -401,7 +403,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         tokenResponse: TokenResponseParameters,
         credentialFormats: Set<SupportedCredentialFormat>,
         previouslyRequestedScope: String? = null,
-    ): KmmResult<Collection<PreparedCredentialRequest>> = vciClient.prepareCredentialRequests(
+    ): KmmResult<Collection<PreparedCredentialRequest>> = openId4VciClient.prepareCredentialRequests(
         metadata = metadata,
         tokenResponse = tokenResponse,
         previouslyRequestedScope = previouslyRequestedScope,
@@ -438,7 +440,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
         tokenResponse = tokenResponse,
         toProtocolRequest = ProtocolRequest::Credential,
         parse = { response ->
-            vciClient.decodeCredentialResponse(
+            openId4VciClient.decodeCredentialResponse(
                 response = response.body,
                 isEncrypted = response.headers.isJwt(),
                 request = request,

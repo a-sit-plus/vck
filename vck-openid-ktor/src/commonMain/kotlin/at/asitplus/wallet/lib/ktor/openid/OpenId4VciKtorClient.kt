@@ -67,7 +67,7 @@ class OpenId4VciKtorClient private constructor(
         oauth2KtorClient = oauth2KtorClient,
         vciProtocolClient = OpenId4VciProtocolClient(
             oauth2ProtocolClient = oauth2KtorClient.protocolClient,
-            vciClient = vciClient,
+            openId4VciClient = vciClient,
             issuerMetadataValidator = issuerMetadataValidator,
         )
     )

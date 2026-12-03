@@ -351,7 +351,7 @@ With Ktor, load the offer (or, without one, start with `loadIssuerMetadata(issue
 val client = OpenId4VciKtorClient(
     httpClient = httpClient, // your app's Ktor HttpClient, ideally with a persistent cookie storage
     oauth2Client = OAuth2Client(clientId = walletClientId, redirectUrl = walletRedirectUrl),
-    vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial))),
+    vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial, walletClientId))),
     // Optional: attestation-based client authentication, e.g. with a WIA; its key is also the DPoP key
     clientAttestation = ClientAttestation(attestedKeyMaterial) { loadWalletInstanceAttestation(it) },
     // Anchors of the providers of access certificates (WRPAC) and registration certificates (WRPRC)
@@ -402,9 +402,8 @@ suspend fun <T> execute(exchange: HttpExchange<T>): T {
 }
 
 val vci = OpenId4VciProtocolClient(
-    vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial))),
-    oauth2Client = OAuth2ProtocolClient(oAuth2Client = OAuth2Client(clientId = walletClientId)),
-    issuerMetadataValidator = issuerMetadataValidator,
+    oauth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client(clientId = walletClientId)),
+    openId4VciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial, walletClientId))),
 )
 val offer = execute(vci.loadCredentialOffer(credentialOfferUrl))
 val issuerMetadata = execute(vci.loadIssuerMetadata(offer.credentialIssuer, policy))
