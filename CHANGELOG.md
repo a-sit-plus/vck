@@ -402,6 +402,18 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       `AllClaimsMatchingResult` instead of `ClaimsQueryResults`, so a wallet asking for consent shows that every claim
       is disclosed
     - Add `VcDataModelConstants.CREDENTIAL_SUBJECT`
+    - BREAKING: `CredentialPresentation.DCQLPresentation.credentialQuerySubmissions` and
+      `IsoDeviceRetrievalPresentation.docRequestSubmissions` are no longer nullable, so a presentation always carries
+      the holder's choice, and the holder no longer derives a default submission while creating the response. Build
+      one with the new `CredentialMatchingResult.toDefaultCredentialPresentation()`, which fails if no stored
+      credential satisfies the request. Deprecate `CredentialPresentationRequest.toCredentialPresentation()` without
+      submissions (level `ERROR`); `IsoDeviceRetrieval.toCredentialPresentation(docRequestSubmissions)` has no default
+    - `Holder.createDefaultPresentation` builds its submission with `toDefaultCredentialPresentation`, as do
+      `OpenId4VpHolder.createAuthnResponse` and `finalizeAuthorizationResponse` without a `credentialPresentation`
+      (also through `DcApiHolder` and `OpenId4VpKtorHolder`), from `getMatchingCredentials`: over the DC API only from
+      the credentials in `credentialIds`, which the default ignored before. A request without matching credentials is
+      answered with `access_denied` (OpenID4VP 1.0, 8.5), one without a DCQL query with `invalid_request`, instead of
+      a response without `vp_token`
 - OpenID4VCI:
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see

@@ -35,6 +35,7 @@ import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DCQLParameter
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DeviceRetrievalParameters
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -42,6 +43,7 @@ import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
+import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidRequest
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
@@ -231,6 +233,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
         val preparationState = startAuthorizationResponsePreparation(request).getOrThrow()
         finalizeAuthorizationResponseParameters(
             state = preparationState,
+            credentialPresentation = null
         ).getOrElse {
             it.getUserSignatureCancellationException()?.let {
                 throw it // DON'T create error response for user initiated signature cancellation, just expose it
@@ -322,22 +325,22 @@ class OpenId4VpHolder @JvmOverloads constructor(
      */
     private suspend fun finalizeAuthorizationResponseParameters(
         state: AuthorizationResponsePreparationState,
-        credentialPresentation: CredentialPresentation? = null,
+        credentialPresentation: CredentialPresentation?,
     ): KmmResult<AuthenticationResponse> = catching {
         with(state) {
-            val presentation = credentialPresentation ?: credentialPresentationRequest?.toCredentialPresentation()
-            val resultContainer = presentation?.let {
-                presentationFactory.createPresentation(
-                    state = state,
-                    holder = holder,
-                    credentialPresentation = presentation
-                ).getOrThrow()
-            }
+            val resultContainer = presentationFactory.createPresentation(
+                state = state,
+                holder = holder,
+                credentialPresentation = credentialPresentation
+                    ?: getMatchingCredentials(state).getOrThrow()
+                        .toDefaultCredentialPresentation().getOrElse {
+                            throw AccessDenied("No stored credentials satisfy the request", it)
+                        }
+            ).getOrThrow()
 
             val parameters = AuthenticationResponseParameters(
                 state = request.parameters.state,
                 vpToken = when (resultContainer) {
-                    null -> null
                     is DCQLParameters -> resultContainer.vpToken
                     is DeviceRetrievalParameters ->
                         throw InvalidRequest("ISO Device Retrieval responses are not OpenID4VP presentations")

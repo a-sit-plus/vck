@@ -1,5 +1,8 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.KmmResult
+import at.asitplus.catching
+import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 
 /**
@@ -23,3 +26,16 @@ data class IsoDeviceRetrievalMatchingResult<Credential : Any>(
     override val presentationRequest: CredentialPresentationRequest.IsoDeviceRetrieval,
     override val matchingResult: HolderIsoDeviceRetrievalQueryMatchingResult<Credential>,
 ) : CredentialMatchingResult<Credential>
+
+fun CredentialMatchingResult<SubjectCredentialStore.StoreEntry>.toDefaultCredentialPresentation(
+): KmmResult<CredentialPresentation> = catching {
+    when (this) {
+        is DCQLMatchingResult -> presentationRequest.toCredentialPresentation(
+            matchingResult.toDefaultSubmission().getOrThrow()
+        )
+
+        is IsoDeviceRetrievalMatchingResult -> presentationRequest.toCredentialPresentation(
+            matchingResult.toDefaultSubmission().getOrThrow()
+        )
+    }
+}

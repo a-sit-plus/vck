@@ -65,7 +65,7 @@ interface Holder {
     /**
      * Creates [PresentationResponseParameters] as specified using the parameter [credentialPresentation]
      *
-     * Fails in case the submission is not a valid submission.
+     * Fails in case the submission in [credentialPresentation] is not a valid submission.
      */
     suspend fun createPresentation(
         request: PresentationRequestParameters,

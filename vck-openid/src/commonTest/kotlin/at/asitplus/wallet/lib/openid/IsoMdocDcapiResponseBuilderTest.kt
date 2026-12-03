@@ -32,9 +32,11 @@ import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.IssuerAgent
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.agent.validation.relyingParty.MissingRegistrationCertificateException
 import at.asitplus.wallet.lib.agent.validation.relyingParty.UnsupportedWrpRequestException
@@ -58,10 +60,10 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.serialization.encodeToByteArray
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.encodeToByteArray
 
 @OptIn(SecretExposure::class)
 val IsoMdocDcapiResponseBuilderTest by matrixSuite {
@@ -166,10 +168,10 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
                 .getOrThrow()
                 .toStoreCredentialInput()
         ).getOrThrow()
+        val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = IsoMdocDcapiResponseBuilder.buildEncryptedResponse(
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation() as CredentialPresentation.IsoDeviceRetrievalPresentation,
+            credentialPresentation = presentation,
             isoMdocWalletRequest = fixture.walletRequest,
             holder = holderAgent,
         )
@@ -217,10 +219,10 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
                 issuer.issueCredential(credential).getOrThrow().toStoreCredentialInput()
             ).getOrThrow()
         }
+        val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = IsoMdocDcapiResponseBuilder.buildEncryptedResponse(
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation() as CredentialPresentation.IsoDeviceRetrievalPresentation,
+            credentialPresentation = presentation,
             isoMdocWalletRequest = fixture.walletRequest,
             holder = holderAgent,
         )
@@ -255,14 +257,14 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
                 .getOrThrow()
                 .toStoreCredentialInput()
         ).getOrThrow()
+        val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = Iso180137AnnexCHolder(
             keyMaterial = holderKey,
             holder = holderAgent,
         ).finalizeResponse(
             request = fixture.walletRequest,
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation() as CredentialPresentation.IsoDeviceRetrievalPresentation,
+            credentialPresentation = presentation,
         ).getOrThrow()
 
         fixture.verifier.validateAuthnResponse(
@@ -294,12 +296,12 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             .getOrThrow()
             .shouldBeInstanceOf<DcApiPreparationState.Iso180137AnnexC>()
         state.presentationRequest.shouldBeInstanceOf<CredentialPresentationRequest.IsoDeviceRetrieval>()
-        dcApiHolder.getMatchingCredentials(state).getOrThrow()
-            .shouldBeInstanceOf<IsoDeviceRetrievalMatchingResult<*>>()
+        val matchingResult = dcApiHolder.getMatchingCredentials(state).getOrThrow()
+        matchingResult.shouldBeInstanceOf<IsoDeviceRetrievalMatchingResult<*>>()
+        val presentation = matchingResult.toDefaultCredentialPresentation().getOrThrow()
         val response = dcApiHolder.finalizeAuthorizationResponse(
             state = state,
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation(),
+            credentialPresentation = presentation,
         ).getOrThrow().shouldBeInstanceOf<IsoMdocResponse>()
 
         fixture.verifier.validateAuthnResponse(
@@ -474,6 +476,12 @@ private suspend fun dcapiFixture(
         )
     )
 }
+
+/** What [holder] presents for the request of [DcapiFixture.presentationRequestBuilder] without asking the user. */
+private suspend fun DcapiFixture.defaultPresentation(holder: Holder) = holder
+    .matchPresentationRequestAgainstCredentialStore(presentationRequestBuilder.toIsoDeviceRetrievalRequest())
+    .getOrThrow()
+    .toDefaultCredentialPresentation().getOrThrow() as CredentialPresentation.IsoDeviceRetrievalPresentation
 
 private fun isoCredential(
     subjectPublicKey: CryptoPublicKey,
