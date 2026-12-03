@@ -21,7 +21,6 @@ import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialChecks
 import at.asitplus.wallet.lib.validation.CredentialStorageResult
-import at.asitplus.wallet.lib.validation.CredentialTrustAnchors
 import at.asitplus.wallet.lib.validation.CredentialValidationContext
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
@@ -32,7 +31,6 @@ import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.firstRejection
-import at.asitplus.wallet.lib.validation.sameForAllTypes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -503,8 +501,14 @@ class HolderAgent private constructor(
     override suspend fun createDefaultPresentation(
         request: PresentationRequestParameters,
         credentialPresentationRequest: CredentialPresentationRequest,
-    ): KmmResult<PresentationResponseParameters> =
-        createPresentation(request, credentialPresentationRequest.toCredentialPresentation())
+    ): KmmResult<PresentationResponseParameters> = catching {
+        createPresentation(
+            request = request,
+            credentialPresentation = matchPresentationRequestAgainstCredentialStore(credentialPresentationRequest).getOrThrow()
+                .toDefaultCredentialPresentation().getOrThrow()
+        ).getOrThrow()
+    }
+
 
     /** Matches any supported presentation request while preserving its request-specific result type. */
     override suspend fun matchPresentationRequestAgainstCredentialStore(
@@ -536,8 +540,6 @@ class HolderAgent private constructor(
     ): KmmResult<PresentationResponseParameters> = presentationResponseCreator.create(
         request = request,
         credentialPresentation = credentialPresentation,
-        matchDCQLQuery = { matchDCQLQueryAgainstCredentialStoreV2(it) },
-        matchDeviceRequest = { matchDeviceRetrievalAgainstCredentialStore(it) },
     )
 
     suspend fun matchDeviceRetrievalAgainstCredentialStore(
@@ -568,17 +570,3 @@ class HolderAgent private constructor(
 
 }
 
-/** The validator the deprecated [HolderAgent] constructor uses: [trustedIssuers] for every credential type. */
-private fun credentialValidator(
-    trustedIssuers: TrustedCertificates?,
-    credentialValidator: CredentialValidator?,
-): CredentialValidator {
-    require(trustedIssuers == null || credentialValidator == null) {
-        "Set either trustedIssuers or credentialValidator, not both"
-    }
-    return credentialValidator ?: CredentialValidator(
-        trustAnchors = trustedIssuers?.let {
-            CredentialTrustAnchors.sameForAllTypes(issuance = it, status = null, source = "trustedIssuers")
-        }
-    )
-}

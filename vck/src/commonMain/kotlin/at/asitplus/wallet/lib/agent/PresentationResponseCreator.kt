@@ -2,7 +2,6 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.QesApprovalRequest
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
@@ -25,26 +24,22 @@ internal class PresentationResponseCreator(
     suspend fun create(
         request: PresentationRequestParameters,
         credentialPresentation: CredentialPresentation,
-        matchDCQLQuery: suspend (DCQLQuery) -> KmmResult<HolderDCQLQueryMatchingResult<StoreEntry>>,
-        matchDeviceRequest: suspend (DeviceRequest) -> KmmResult<HolderIsoDeviceRetrievalQueryMatchingResult<StoreEntry>>,
     ): KmmResult<PresentationResponseParameters> = catching {
         when (credentialPresentation) {
             is CredentialPresentation.DCQLPresentation ->
-                createDcqlResponse(request, credentialPresentation, matchDCQLQuery)
+                createDcqlResponse(request, credentialPresentation)
 
             is CredentialPresentation.IsoDeviceRetrievalPresentation ->
-                createDeviceResponse(request, credentialPresentation, matchDeviceRequest)
+                createDeviceResponse(request, credentialPresentation)
         }
     }
 
     private suspend fun createDcqlResponse(
         request: PresentationRequestParameters,
         presentation: CredentialPresentation.DCQLPresentation,
-        matchDCQLQuery: suspend (DCQLQuery) -> KmmResult<HolderDCQLQueryMatchingResult<StoreEntry>>,
     ): PresentationResponseParameters.DCQLParameters {
         val dcqlQuery = presentation.presentationRequest.dcqlQuery
         val credentialSubmissions = presentation.credentialQuerySubmissions
-            ?: matchDCQLQuery(dcqlQuery).getOrThrow().toDefaultSubmission().getOrThrow()
 
         DCQLQuery.Procedures.checkCredentialSetQueryRequirements(
             credentialSubmissions = credentialSubmissions.keys,
@@ -224,11 +219,9 @@ internal class PresentationResponseCreator(
     private suspend fun createDeviceResponse(
         request: PresentationRequestParameters,
         presentation: CredentialPresentation.IsoDeviceRetrievalPresentation,
-        matchDeviceRequest: suspend (DeviceRequest) -> KmmResult<HolderIsoDeviceRetrievalQueryMatchingResult<StoreEntry>>,
     ): PresentationResponseParameters.DeviceRetrievalParameters {
         val deviceRequest = presentation.presentationRequest.deviceRequest
         val submissions = presentation.docRequestSubmissions
-            ?: matchDeviceRequest(deviceRequest).getOrThrow().toDefaultSubmission().getOrThrow()
         val selectedCredentials =
             DeviceRequestAdapter(deviceRequest).createPresentationParameters(submissions).getOrThrow()
         val result = verifiablePresentationFactory.createVerifiablePresentation(
