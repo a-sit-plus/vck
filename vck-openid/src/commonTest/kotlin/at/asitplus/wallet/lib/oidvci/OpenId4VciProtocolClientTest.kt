@@ -249,7 +249,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
             // OpenId4VciClient keeps its default client ID, which differs from the one of the OAuth 2.0 client
             val vci = OpenId4VciProtocolClient(
                 oauth2ProtocolClient = client,
-                vciClient = OpenId4VciClient(
+                openId4VciClient = OpenId4VciClient(
                     proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), client.oAuth2Client.clientId))
                 ),
             )
