@@ -280,7 +280,8 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
       created, also if it lists no `proof_types_supported` (OpenID4VCI 1.0, 12.2.4).
     - BREAKING: Proofs and key attestations use only an algorithm of `proof_signing_alg_values_supported`
       (OpenID4VCI 1.0, F.1, F.3), also those of custom `ProofCreator`s; creation fails if the issuer lists none. The
-      attested key of an `attestation` proof may use any algorithm. Add `ProofKeyRequest.supportedSigningAlgorithms`.
+      attested key of an `attestation` proof may use any algorithm. Add `ProofKeyRequest.supportedSigningAlgorithms`,
+      as `SignatureAlgorithm`s, see `CredentialRequestProofSupported.supportedSigningAlgorithmsParsed`.
 - Credential issuer:
     - Reject requests with more than one proof type with `invalid_credential_request` (OpenID4VCI 1.0, 8.2).
     - Publish and enforce key storage requirements: `ProofValidator.keyAttestationRequirements` is published as

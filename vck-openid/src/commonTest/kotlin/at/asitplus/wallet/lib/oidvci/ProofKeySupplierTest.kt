@@ -10,6 +10,7 @@ import at.asitplus.openid.OpenIdConstants.ProofTypes
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
 import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.ECCurve
+import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
@@ -101,13 +102,42 @@ val ProofKeySupplierTest by matrixSuite {
         JwtProofCreator(keySupplier = supplier).createProof(issuer, format, "client", "nonce")
             .getOrThrow().shouldNotBeNull()
 
-        supplier.requests.single().supportedSigningAlgorithms shouldBe listOf("ES256")
+        supplier.requests.single().supportedSigningAlgorithms shouldBe setOf(SignatureAlgorithm.ECDSAwithSHA256)
 
         val incompatible = format.copy(supportedProofTypes = mapOf(
             ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES384"))
         ))
         JwtProofCreator(keySupplier = NewKeys()).createProof(issuer, incompatible, "client", "nonce")
             .isFailure shouldBe true
+    }
+
+    test("the key supplier receives the issuer algorithms as supportedSigningAlgorithmsParsed parses them") {
+        val supplier = NewKeys()
+        val algorithms = listOf("ES256", "-35", "es512", "PS256", "unknown")
+        val jwt = withoutAttestation.copy(supportedProofTypes = mapOf(
+            ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = algorithms)
+        ))
+        val attestation = attestationProof.copy(supportedProofTypes = mapOf(
+            ProofTypes.ATTESTATION to CredentialRequestProofSupported(
+                supportedSigningAlgorithms = algorithms, keyAttestationRequired = KeyAttestationRequired()
+            )
+        ))
+
+        JwtProofCreator(keySupplier = supplier).createProof(issuer, jwt, "client", "nonce")
+            .getOrThrow().shouldNotBeNull()
+        AttestationProofCreator(
+            loadKeyAttestation = { catching { keyAttestation(supplier.supplied.takeLast(1)) } },
+            keySupplier = supplier,
+        ).createProof(issuer, attestation, "client", "nonce").getOrThrow().shouldNotBeNull()
+
+        // "-35" is the COSE identifier of ES384, tolerated; "es512" is no JWS name, as they are case-sensitive
+        supplier.requests.map { it.supportedSigningAlgorithms } shouldBe List(2) {
+            setOf(
+                SignatureAlgorithm.ECDSAwithSHA256,
+                SignatureAlgorithm.ECDSAwithSHA384,
+                SignatureAlgorithm.RSAwithSHA256andPSSPadding,
+            )
+        }
     }
 
     test("JWT proof creation fails when issuer algorithms are absent or empty") {
@@ -236,6 +266,7 @@ val ProofKeySupplierTest by matrixSuite {
 
     test("the key supplier gets the proof type and the key attestation requirements of the request") {
         val required = KeyAttestationRequired(keyStorage = listOf("iso_18045_high"))
+        val es256 = setOf(SignatureAlgorithm.ECDSAwithSHA256)
         val jwtRequiring = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
             supportedProofTypes = mapOf(
@@ -266,11 +297,9 @@ val ProofKeySupplierTest by matrixSuite {
         ).createProof(issuer, attestationRequiring, "client", "nonce").getOrThrow().shouldNotBeNull()
 
         supplier.requests shouldContainExactly listOf(
-            ProofKeyRequest(
-                ProofTypes.JWT, keyAttestationRequired = null, supportedSigningAlgorithms = listOf("ES256")
-            ),
-            ProofKeyRequest(ProofTypes.JWT, required, supportedSigningAlgorithms = listOf("ES256")),
-            ProofKeyRequest(ProofTypes.ATTESTATION, required, supportedSigningAlgorithms = listOf("ES256")),
+            ProofKeyRequest(ProofTypes.JWT, keyAttestationRequired = null, supportedSigningAlgorithms = es256),
+            ProofKeyRequest(ProofTypes.JWT, required, supportedSigningAlgorithms = es256),
+            ProofKeyRequest(ProofTypes.ATTESTATION, required, supportedSigningAlgorithms = es256),
         )
     }
 
