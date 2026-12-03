@@ -27,11 +27,15 @@ val xcframeworkName = "VckIos"
 val disableAppleTargets by envExtra
 if ("true" != disableAppleTargets) {
     val exportedDependencies = listOf(
+        project(":openid-data-classes"),
+        project(":csc-data-classes"),
+        project(":etsi-data-classes"),
         project(":vck"),
         project(":vck-openid"),
         project(":vck-openid-ktor"),
-        project(":openid-data-classes"),
-        project(":csc-data-classes"),
+        project(":rfc3986-uri-syntax"),
+        project(":sd-jwt-type-metadata"),
+        project(":vck-longfellow"),
         "at.asitplus.signum:indispensable:${VcLibVersions.signum}",
         "at.asitplus.signum:indispensable-josef:${VcLibVersions.signum}",
         "at.asitplus.signum:indispensable-cosef:${VcLibVersions.signum}",
