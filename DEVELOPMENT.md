@@ -27,11 +27,11 @@ The agents work in a dedicated clone, described below, and can change every file
 `initializeCommand` there on every start and apply its mounts. So always start the container of an agent
 clone with the configuration of your primary checkout. From the root of the primary checkout, with Docker
 running and Node.js and npm installed on the host, run the following commands for an agent clone in
-`../vck-agent`. The second command opens a shell in the container at `/workspaces/vck`.
+`~/agents/vck`. The second command opens a shell in the container at `/workspaces/vck`.
 
 ```sh
-npx --yes @devcontainers/cli@0.90.0 up --workspace-folder ../vck-agent --config .devcontainer/devcontainer.json
-npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder ../vck-agent --config .devcontainer/devcontainer.json bash
+npx --yes @devcontainers/cli@0.90.0 up --workspace-folder ~/agents/vck --config .devcontainer/devcontainer.json
+npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder ~/agents/vck --config .devcontainer/devcontainer.json bash
 ```
 
 In that shell, run `./gradlew :vck:jvmTest` or launch either coding agent. The container is the execution
@@ -62,7 +62,7 @@ the agents' work in one of these ways:
 
   IDEA reads the `devcontainer.json` of the clone it opens. Before you open the clone, compare its
   configuration with the one of your primary checkout, for example with
-  `diff -r .devcontainer ../vck-agent/.devcontainer` from the primary checkout, and open it only if both
+  `diff -r .devcontainer ~/agents/vck/.devcontainer` from the primary checkout, and open it only if both
   match.
 
   IDEA forwards your SSH agent into the container and asks on the host which key to use whenever a process
@@ -80,7 +80,7 @@ the agents' work in one of these ways:
   so that Magit runs Git in the container.
 
 To take agent work into your primary checkout, fetch it from there, for example
-`git fetch ../vck-agent <branch>`. Fetching runs nothing from the agent clone. Review the diff in your
+`git fetch ~/agents/vck <branch>`. Fetching runs nothing from the agent clone. Review the diff in your
 primary checkout before you build, especially changes to `*.gradle.kts`, `gradle/`, `gradle.properties`,
 `gradlew`, and `conventions-vclib/`. Diffs shown inside the container come from the agents' environment,
 so this host-side review is the one to rely on.
@@ -120,8 +120,15 @@ that it could not install one, add the package to the `sdkmanager` command in th
 [Dockerfile](.devcontainer/Dockerfile) and rebuild the container.
 
 The supplied configuration mounts no host home directory, SSH agent socket, or Docker socket; only IDEA
-adds the forwarding described above. The sibling Signum checkout is outside the mount, so the container uses
-the published Signum dependency by default.
+adds the forwarding described above.
+
+The container also mounts the directory `signum` beside the clone at `/workspaces/signum`, with write access,
+so the [Signum composite build](#signum-composite-build) works in the container. Without a Signum checkout
+there, the Dev Container tools create an empty directory before they start the container, and the build uses
+the published Signum dependency. The agents can change that Signum checkout just like their clone, and every
+host build of a VC-K checkout beside it includes it. So keep each agent clone and its own Signum clone
+together in a directory of their own, for example `~/agents/vck` and `~/agents/signum`, never beside your
+primary checkouts, and take Signum changes into your primary Signum checkout by fetching, as for VC-K.
 
 ## Signum composite build
 

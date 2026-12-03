@@ -6,10 +6,12 @@
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/vck,type=bind",
   "workspaceFolder": "/workspaces/vck",
+  "initializeCommand": ["mkdir", "-p", "${localWorkspaceFolder}/../signum"],
   "containerUser": "node",
   "remoteUser": "node",
   "updateRemoteUserUID": true,
   "mounts": [
+    "source=${localWorkspaceFolder}/../signum,target=/workspaces/signum,type=bind",
     "source=vck-gradle-${devcontainerId},target=/home/node/.gradle,type=volume",
     "source=gradle-ro-cache,target=/opt/gradle-ro-cache,type=volume,readonly",
     "source=vck-codex-${devcontainerId},target=/home/node/.codex,type=volume",
