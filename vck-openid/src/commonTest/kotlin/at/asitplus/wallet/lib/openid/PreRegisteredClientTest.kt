@@ -21,6 +21,7 @@ import at.asitplus.openid.decodeFromQuery
 import at.asitplus.openid.encodeToParameters
 import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -354,6 +355,25 @@ val PreRegisteredClientTest by matrixSuite {
                         }
                     }
                 }
+        }
+
+        "request object from request_uri names the client identifier as issuer" {
+            val requestUrl = "https://www.example.com/request/${uuid4()}"
+            val createdRequest = it.verifierOid4vp.createAuthnRequest(
+                requestOptionsAtomicAttribute(),
+                CreationOptions.SignedRequestByReference(it.walletUrl, requestUrl)
+            ).getOrThrow()
+            val loadRequestObject = createdRequest.loadRequestObject.shouldNotBeNull()
+            val endpoint = requestUriEndpoint(requestUrl) { parameters -> loadRequestObject(parameters).getOrThrow() }
+
+            val state = it.holderOid4vp.prepareAuthorizationResponse(createdRequest.url, endpoint).getOrThrow()
+
+            state.request.shouldBeInstanceOf<RequestParametersFrom.Jws<AuthenticationRequestParameters>>().apply {
+                jws.shouldBeInstanceOf<JwsCompact>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
+                parameters.issuer shouldBe it.clientId
+                parameters.audience shouldBe "https://self-issued.me/v2"
+                parameters.clientId shouldBe it.clientId
+            }
         }
 
         "test with request object from request_uri that can not be retrieved should fail" {
