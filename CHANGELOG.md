@@ -420,9 +420,10 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       `OpenId4VpHolder.getMatchingCredentials` and `finalizeAuthorizationResponse` without a `credentialPresentation`
       (also through `OpenId4VpKtorHolder` with an `AuthorizationResponsePreparationState`), and
       `Iso180137AnnexCHolder.getMatchingCredentials`, match all stored credentials, also for a DC API request.
-      Deprecate `Holder.matchPresentationRequestAgainstCredentialStore` with `filterByIds`, which `HolderAgent`
-      ignores, use the overload without it and `filterCredentials`. Remove `filterByIds` from
-      `HolderAgent.matchDeviceRetrievalAgainstCredentialStore`
+      Deprecate `Holder.matchPresentationRequestAgainstCredentialStore` with `filterByIds`, which still filters but
+      has no default for it any more, so a call without it is one of the new overload, which implementations of
+      `Holder` have to implement. Filter in `DcApiHolder.getMatchingCredentials`, or with the overload without it
+      and `filterCredentials`. Remove `filterByIds` from `HolderAgent.matchDeviceRetrievalAgainstCredentialStore`
 - OpenID4VCI:
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see

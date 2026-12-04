@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
+import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.data.CredentialPresentation
@@ -82,14 +83,26 @@ interface Holder {
         credentialPresentationRequest: CredentialPresentationRequest,
     ): KmmResult<PresentationResponseParameters>
 
+    /**
+     * Matches like the overload without [filterByIds], for the credentials whose DC API identifier is in
+     * [filterByIds] only, or for all of them without [filterByIds].
+     */
     @Deprecated(
-        "Use method without parameter filterByIds",
+        "Filter by the identifiers the platform selected in DcApiHolder.getMatchingCredentials, or use the overload " +
+                "without filterByIds and filterCredentials",
         ReplaceWith("matchPresentationRequestAgainstCredentialStore(presentationRequest)")
     )
     suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
-        filterByIds: Collection<String>? = null,
-    ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>>
+        filterByIds: Collection<String>?,
+    ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>> =
+        matchPresentationRequestAgainstCredentialStore(presentationRequest).map { matching ->
+            if (filterByIds == null) matching
+            else matching.filterCredentials { entry ->
+                @Suppress("DEPRECATION")
+                catchingUnwrapped { entry.getDcApiId() in filterByIds }.getOrDefault(false)
+            }
+        }
 
     /** Matches any supported presentation request while preserving its request-specific result type. */
     suspend fun matchPresentationRequestAgainstCredentialStore(
