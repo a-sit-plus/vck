@@ -56,8 +56,10 @@ val OidvciPreAuthTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = mapper,
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
             val oauth2Client = OAuth2Client()
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+            )
             val state = uuid4().toString()
 
             suspend fun getToken(
@@ -260,18 +262,17 @@ val OidvciPreAuthTest by matrixSuite {
                 .first().credentialIdentifiers.shouldNotBeNull().first()
 
             val clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce
+            val clientId = "https://wallet.a-sit.plus/app"
             val proof = it.client.createCredentialProof(
                 clientNonce = clientNonce,
                 metadata = it.issuer.metadata,
                 credentialFormat = it.issuer.metadata.supportedCredentialConfigurations[credentialIdentifier]!!,
-                clientId = "https://wallet.a-sit.plus/app"
             )?.proofs.shouldNotBeNull()
-            val differentProof = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
+            val differentProof = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), clientId)))
                 .createCredentialProof(
                     clientNonce = clientNonce,
                     metadata = it.issuer.metadata,
                     credentialFormat = it.issuer.metadata.supportedCredentialConfigurations[credentialIdentifier]!!,
-                    clientId = "https://wallet.a-sit.plus/app"
                 )?.proofs.shouldNotBeNull()
 
             val credentialRequest = CredentialRequestParameters(

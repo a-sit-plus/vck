@@ -240,7 +240,7 @@ val OpenId4VciKtorClientExternalAuthorizationServerTest by matrixSuite {
                     .also { Napier.w("NOT MATCHED ${request.url}") }
             }
         }
-        val walletClientId = "https://example.com/rp"
+        val clientId = "https://example.com/rp"
         openId4VciServer = OpenId4VciServer(
             authorizationService = RemoteOAuth2AuthorizationServerAdapter(
                 publicContext = authServerPublicContext,
@@ -274,13 +274,13 @@ val OpenId4VciKtorClientExternalAuthorizationServerTest by matrixSuite {
             externalAuthorizationServer = externalAuthorizationServer,
             client = OpenId4VciKtorClient(
                 httpClient = HttpClient(mockEngine),
-                oauth2Client = OAuth2Client(clientId = walletClientId),
-                vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(credentialKeyMaterial))),
+                oauth2Client = OAuth2Client(clientId = clientId),
+                vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(credentialKeyMaterial, clientId))),
                 clientAttestation = ClientAttestation(walletClientAuthKeyMaterial) {
                     catching {
                         BuildClientAttestationJwt(
                             walletProvider.signJwt,
-                            clientId = walletClientId,
+                            clientId = clientId,
                             clientKey = walletClientAuthKeyMaterial.jsonWebKey,
                             clientStatus = ClientStatus(buildJsonObject {  }, Clock.System.now().plus(5.minutes)),
                         )

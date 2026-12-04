@@ -99,7 +99,9 @@ val OidvciCodeFlowTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = mapper,
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.a-sit.plus/app"))
+            )
             val oauth2Client = OAuth2Client()
             val state = uuid4().toString()
 
@@ -286,15 +288,14 @@ val OidvciCodeFlowTest by matrixSuite {
                 clientNonce = clientNonce,
                 metadata = it.issuer.metadata,
                 credentialFormat = credentialFormat,
-                clientId = "https://wallet.a-sit.plus/app"
             )?.proofs.shouldNotBeNull()
-            val differentProof = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
-                .createCredentialProof(
-                    clientNonce = clientNonce,
-                    metadata = it.issuer.metadata,
-                    credentialFormat = credentialFormat,
-                    clientId = "https://wallet.a-sit.plus/app"
-                )?.proofs.shouldNotBeNull()
+            val differentProof = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.a-sit.plus/app"))
+            ).createCredentialProof(
+                clientNonce = clientNonce,
+                metadata = it.issuer.metadata,
+                credentialFormat = credentialFormat,
+            )?.proofs.shouldNotBeNull()
             val credentialRequest = CredentialRequestParameters(
                 credentialConfigurationId = scope,
                 proofs = CredentialRequestProofContainer(
@@ -720,7 +721,8 @@ val OidvciCodeFlowTest by matrixSuite {
             )
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKey)))
+            val client =
+                OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app")))
             val requestOptions = RequestOptions(AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC), ISO_MDOC)
             val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
