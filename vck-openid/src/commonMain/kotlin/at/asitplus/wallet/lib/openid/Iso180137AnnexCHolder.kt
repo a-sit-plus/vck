@@ -40,14 +40,15 @@ class Iso180137AnnexCHolder @JvmOverloads constructor(
         )
     }
 
-    /** Matches mdoc credentials, restricted to platform-selected credential IDs when supplied in [request]. */
+    /**
+     * Matches all stored credentials against the device request of [request], also those the platform did not
+     * select: use [DcApiHolder.getMatchingCredentials] to match only the credentials in its `credentialIds`.
+     */
     suspend fun getMatchingCredentials(
         request: RequestParametersFrom.IsoMdocDcApi,
     ): KmmResult<IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>> = catching {
-        holder.matchPresentationRequestAgainstCredentialStore(
-            presentationRequest = createPresentationRequest(request).getOrThrow(),
-            filterByIds = request.credentialIds,
-        ).getOrThrow() as? IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>
+        holder.matchPresentationRequestAgainstCredentialStore(createPresentationRequest(request).getOrThrow())
+            .getOrThrow() as? IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>
             ?: throw IllegalStateException("Holder did not match the device request as ISO device retrieval")
     }
 

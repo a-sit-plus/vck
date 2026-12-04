@@ -82,10 +82,18 @@ interface Holder {
         credentialPresentationRequest: CredentialPresentationRequest,
     ): KmmResult<PresentationResponseParameters>
 
-    /** Matches any supported presentation request while preserving its request-specific result type. */
+    @Deprecated(
+        "Use method without parameter filterByIds",
+        ReplaceWith("matchPresentationRequestAgainstCredentialStore(presentationRequest)")
+    )
     suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
         filterByIds: Collection<String>? = null,
+    ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>>
+
+    /** Matches any supported presentation request while preserving its request-specific result type. */
+    suspend fun matchPresentationRequestAgainstCredentialStore(
+        presentationRequest: CredentialPresentationRequest,
     ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>>
 
 }

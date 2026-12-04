@@ -406,15 +406,23 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       credential satisfies the request. Deprecate `CredentialPresentationRequest.toCredentialPresentation()` without
       submissions (level `ERROR`); `IsoDeviceRetrieval.toCredentialPresentation(docRequestSubmissions)` has no default
     - `Holder.createDefaultPresentation` builds its submission with `toDefaultCredentialPresentation`, as do
-      `OpenId4VpHolder.createAuthnResponse` and `finalizeAuthorizationResponse` without a `credentialPresentation`
-      (also through `DcApiHolder` and `OpenId4VpKtorHolder`), from `getMatchingCredentials`: over the DC API only from
-      the credentials in `credentialIds`, which the default ignored before. A request without matching credentials is
-      answered with `access_denied` (OpenID4VP 1.0, 8.5), one without a DCQL query with `invalid_request`, instead of
-      a response without `vp_token`
+      `OpenId4VpHolder.createAuthnResponse` and `finalizeAuthorizationResponse` without a `credentialPresentation`,
+      from `getMatchingCredentials`. `DcApiHolder.finalizeAuthorizationResponse` (also through `OpenId4VpKtorHolder`)
+      builds it from its own `getMatchingCredentials` and passes it on, so only from the credentials in
+      `credentialIds`, which the default ignored before, and does so for an ISO/IEC 18013-7 Annex C request too,
+      which required a presentation before. A request without matching credentials is answered with `access_denied`
+      (OpenID4VP 1.0, 8.5), one without a DCQL query with `invalid_request`, instead of a response without `vp_token`
     - `DcApiHolder.getMatchingCredentials` restricts the matches to the credentials the platform selected
       (`credentialIds`) with the new `filterCredentials(predicate)` of `CredentialMatchingResult`,
       `HolderDCQLQueryMatchingResult` and `HolderIsoDeviceRetrievalQueryMatchingResult`, which keeps each match with
       its credential. Deprecate `SubjectCredentialStore.StoreEntry.getDcApiId()`, use `calcDcApiId()` of `vck-openid`
+    - BREAKING: Only `DcApiHolder` restricts the matches to the credentials the platform selected:
+      `OpenId4VpHolder.getMatchingCredentials` and `finalizeAuthorizationResponse` without a `credentialPresentation`
+      (also through `OpenId4VpKtorHolder` with an `AuthorizationResponsePreparationState`), and
+      `Iso180137AnnexCHolder.getMatchingCredentials`, match all stored credentials, also for a DC API request.
+      Deprecate `Holder.matchPresentationRequestAgainstCredentialStore` with `filterByIds`, which `HolderAgent`
+      ignores, use the overload without it and `filterCredentials`. Remove `filterByIds` from
+      `HolderAgent.matchDeviceRetrievalAgainstCredentialStore`
 - OpenID4VCI:
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see
