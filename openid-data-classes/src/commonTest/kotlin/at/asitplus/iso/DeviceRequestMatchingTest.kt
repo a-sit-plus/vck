@@ -69,6 +69,9 @@ private fun deviceRequest(vararg docRequests: DocRequest, useCases: List<UseCase
 private fun useCase(mandatory: Boolean, vararg documentSets: List<Int>) =
     UseCase(mandatory = mandatory, documentSets = documentSets.map { set -> set.map { it.toUInt() } })
 
+/** The [documents] of a response, which the verifier [accepted] or not. */
+private class Response(val name: String, val documents: List<IsoMdocCredential>, val accepted: Boolean)
+
 private fun ids(vararg indices: Int) = indices.map { DocRequestId(it) }.toSet()
 
 private fun alternatives(requested: String, vararg sets: List<String>) = DocRequestInfo(
@@ -285,16 +288,24 @@ val DeviceRequestMatchingTest by matrixSuite {
             result.isSuccess shouldBe true
         }
 
-        test("only a document under a requested authority satisfies the request") {
+        "only a document under a requested authority satisfies the request" - {
             val deviceRequest = deviceRequest(DocRequest(ByteStringWrapper(request)))
-            val documents = listOf(
-                fullCredential(authorityKeyIdentifiers = listOf(Random.nextBytes(20))),
-                fullCredential(authorityKeyIdentifiers = listOf(authorityKeyIdentifier.copyOf())),
-            )
+            listOf(
+                Response(
+                    "a document under another authority fails",
+                    listOf(fullCredential(authorityKeyIdentifiers = listOf(Random.nextBytes(20)))),
+                    accepted = false,
+                ),
+                Response(
+                    "a document under a requested authority satisfies it",
+                    listOf(fullCredential(authorityKeyIdentifiers = listOf(authorityKeyIdentifier.copyOf()))),
+                    accepted = true,
+                ),
+            ).asData(nameFn = { it.name }) test { response ->
+                val result = deviceRequest.checkAcceptedDocuments(response.documents)
 
-            val results = documents.map { deviceRequest.checkAcceptedDocuments(listOf(it)) }
-
-            results.map { it.isSuccess } shouldBe listOf(false, true)
+                result.isSuccess shouldBe response.accepted
+            }
         }
     }
 
@@ -585,18 +596,23 @@ val DeviceRequestMatchingTest by matrixSuite {
             result.isSuccess shouldBe true
         }
 
-        test("documents satisfying several document sets of a use case fail") {
+        "exactly one document set of a use case is satisfied" - {
             val request = deviceRequest(
                 docRequest(GIVEN_NAME),
                 docRequest(GIVEN_NAME, docType = OTHER_DOC_TYPE),
                 useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
             )
-            val documents = listOf(credential(GIVEN_NAME), credential(GIVEN_NAME, docType = OTHER_DOC_TYPE))
+            val document = credential(GIVEN_NAME)
+            val otherDocument = credential(GIVEN_NAME, docType = OTHER_DOC_TYPE)
+            listOf(
+                Response("a document of the first document set satisfies it", listOf(document), accepted = true),
+                Response("a document of the second document set satisfies it", listOf(otherDocument), accepted = true),
+                Response("documents of both document sets fail", listOf(document, otherDocument), accepted = false),
+            ).asData(nameFn = { it.name }) test { response ->
+                val result = request.checkAcceptedDocuments(response.documents)
 
-            val results = listOf(documents.take(1), documents.drop(1), documents)
-                .map { request.checkAcceptedDocuments(it) }
-
-            results.map { it.isSuccess } shouldBe listOf(true, true, false)
+                result.isSuccess shouldBe response.accepted
+            }
         }
 
         test("a document beyond one document set per use case fails") {
