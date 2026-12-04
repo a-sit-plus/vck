@@ -101,7 +101,7 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
     /**
      * Whether the accepted [documents] of a response satisfy [deviceRequest], see
      * [DeviceRequest.checkAcceptedDocuments]: some document requests satisfy its use cases, each answered by its own
-     * document (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1).
+     * document, and every document answers one of them (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 steps 1 and 4).
      *
      * Only accepted documents count: a rejected one counts as if it had not been returned, so the response is only
      * rejected if the request can not be satisfied without it. Only issuer-signed data elements count, as only these

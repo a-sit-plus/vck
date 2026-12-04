@@ -308,11 +308,14 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - `DcApiVerifier` checks an Annex C response against the extended request (ISO/IEC DIS 18013-5:2026, 10.2.4,
       10.2.5) with the new `DeviceRequestAdapter.checkAcceptedDocuments` in `vck`, the counterpart of
       `DCQLQueryAdapter.checkAcceptedSubmissions`: the accepted documents answer document requests that satisfy the use
-      cases, exactly one document set of each satisfied one, every mandatory one and at least one; a document answers a
-      document request with each requested data element or all data elements of one of its alternative element sets,
-      and, with `issuerIdentifiers`, only if a certificate of its `ValidatedCredential.issuerChain` has one of them as
-      its authority key identifier. It adapts the accepted `ValidatedPresentation.MdocDocument`s to
-      `IsoMdocCredential`s and delegates to `DeviceRequest.checkAcceptedDocuments` in `openid-data-classes`
+      cases, exactly one document set of each satisfied one, every mandatory one and at least one, and each accepted
+      document answers its own one of these document requests, so that a response satisfying several document sets of
+      one use case, or with a document that answers none of them, fails (ISO/IEC DIS 18013-5:2026, 10.2.8 step 4); a
+      document answers a document request with each requested data element or all data elements of one of its
+      alternative element sets, and, with `issuerIdentifiers`, only if a certificate of its
+      `ValidatedCredential.issuerChain` has one of them as its authority key identifier. It adapts the accepted
+      `ValidatedPresentation.MdocDocument`s to `IsoMdocCredential`s and delegates to
+      `DeviceRequest.checkAcceptedDocuments` in `openid-data-classes`
     - Fix: `OpenId4VpRequestOptions` accepts transaction data whose `credential_ids` reference only some of the
       credential queries, e.g. not an optional one, as each of them only has to reference a requested credential
       "that can be used to authorize this transaction" (OpenID4VP 1.0, 5.1). It still rejects `credential_ids` that

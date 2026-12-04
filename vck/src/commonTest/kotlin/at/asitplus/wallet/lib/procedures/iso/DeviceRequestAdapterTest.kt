@@ -500,7 +500,7 @@ val DeviceRequestAdapterTest by matrixSuite {
             outcome shouldBe CheckOutcome.Passed
         }
 
-        "documents beyond a choice of exactly one document set per use case are ignored" {
+        "a document beyond one document set per use case fails" {
             val issuerSigned = issued()
             val request = deviceRequest(
                 docRequest(CLAIM_GIVEN_NAME),
@@ -517,7 +517,7 @@ val DeviceRequestAdapterTest by matrixSuite {
 
             val outcome = DeviceRequestAdapter(request).checkAcceptedDocuments(documents)
 
-            outcome shouldBe CheckOutcome.Passed
+            outcome.shouldBeInstanceOf<CheckOutcome.Failed>()
         }
 
         "use cases satisfiable only by several document sets of one of them are not satisfied" {

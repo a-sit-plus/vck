@@ -292,7 +292,7 @@ val DeviceRequestMatchingTest by matrixSuite {
                 fullCredential(authorityKeyIdentifiers = listOf(authorityKeyIdentifier.copyOf())),
             )
 
-            val results = listOf(documents.take(1), documents).map { deviceRequest.checkAcceptedDocuments(it) }
+            val results = documents.map { deviceRequest.checkAcceptedDocuments(listOf(it)) }
 
             results.map { it.isSuccess } shouldBe listOf(false, true)
         }
@@ -585,7 +585,21 @@ val DeviceRequestMatchingTest by matrixSuite {
             result.isSuccess shouldBe true
         }
 
-        test("documents beyond a choice of exactly one document set per use case are ignored") {
+        test("documents satisfying several document sets of a use case fail") {
+            val request = deviceRequest(
+                docRequest(GIVEN_NAME),
+                docRequest(GIVEN_NAME, docType = OTHER_DOC_TYPE),
+                useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+            )
+            val documents = listOf(credential(GIVEN_NAME), credential(GIVEN_NAME, docType = OTHER_DOC_TYPE))
+
+            val results = listOf(documents.take(1), documents.drop(1), documents)
+                .map { request.checkAcceptedDocuments(it) }
+
+            results.map { it.isSuccess } shouldBe listOf(true, true, false)
+        }
+
+        test("a document beyond one document set per use case fails") {
             val request = deviceRequest(
                 docRequest(GIVEN_NAME),
                 docRequest(BIRTH_DATE),
@@ -595,7 +609,25 @@ val DeviceRequestMatchingTest by matrixSuite {
 
             val result = request.checkAcceptedDocuments(documents)
 
-            result.isSuccess shouldBe true
+            result.isFailure shouldBe true
+        }
+
+        test("a second document of a requested docType fails") {
+            val request = deviceRequest(docRequest(GIVEN_NAME))
+            val documents = listOf(credential(GIVEN_NAME), credential(GIVEN_NAME))
+
+            val result = request.checkAcceptedDocuments(documents)
+
+            result.isFailure shouldBe true
+        }
+
+        test("a document answering no document request fails") {
+            val request = deviceRequest(docRequest(GIVEN_NAME))
+            val documents = listOf(credential(GIVEN_NAME), credential(FAMILY_NAME))
+
+            val result = request.checkAcceptedDocuments(documents)
+
+            result.isFailure shouldBe true
         }
 
         test("use cases satisfiable only by several document sets of one of them are not satisfied") {

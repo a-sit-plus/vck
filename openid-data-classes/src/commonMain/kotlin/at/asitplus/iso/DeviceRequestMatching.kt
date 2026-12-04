@@ -80,7 +80,7 @@ fun ItemsRequest.match(credential: IsoMdocCredential): KmmResult<DocRequestMatch
 fun DeviceRequest.checkUseCaseRequirements(submitted: Set<DocRequestId>): KmmResult<Unit> = catching {
     val unknown = submitted - docRequestIds.toSet()
     require(unknown.isEmpty()) { "There are no document requests $unknown" }
-    requireUseCasesSatisfied(requestedUseCases, submitted)
+    submitted.mustSatisfy(requestedUseCases)
 }
 
 /**
@@ -130,8 +130,11 @@ fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
  * wallet has to submit them, see [checkUseCaseRequirements], and each of them is answered by its own document, see
  * [ItemsRequest.isAnsweredBy] (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1).
  *
- * Further documents, e.g. a second one of a requested docType, are ignored. Documents are assigned regardless of their
- * order, each to one document request at most, so two requests of one docType need two documents.
+ * Every document has to answer one of these document requests, as the mdoc has to, "For each satisfied UseCase, return
+ * exactly one DocumentSet and for that DocumentSet return all the documents" (ibid., 10.2.8 step 4). So documents that
+ * satisfy several document sets of one use case fail, e.g. a PID and an mDL for a use case that accepts either, as do
+ * a second document of a requested docType and a document that answers no document request. Documents are assigned
+ * regardless of their order, each to one document request, so two requests of one docType need two documents.
  *
  * The search tries each choice of at most one document set per use case, at most the product of the number of
  * document sets plus one over the use cases, and for each the assignments of documents to its document requests;
@@ -143,17 +146,22 @@ fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): Km
         val itemsRequest = itemsRequest(id)
         documents.indices.filter { itemsRequest.isAnsweredBy(documents[it]) }
     }
+    // with as many submitted document requests as documents, assigning each its own document uses every document
     val satisfied = useCases.choices().any { submitted ->
-        catchingUnwrapped { requireUseCasesSatisfied(useCases, submitted) }.isSuccess &&
+        submitted.size == documents.size &&
+                catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
                 assignable(submitted.sortedBy { it.index }, answering, setOf())
     }
-    require(satisfied) { "No documents satisfy the use cases of ${describe()}, one document each" }
+    require(satisfied) {
+        "The ${documents.size} documents do not answer document requests that satisfy the use cases of " +
+                "${describe()}, one document each"
+    }
 }
 
 /** See [checkUseCaseRequirements]. */
-private fun requireUseCasesSatisfied(useCases: List<UseCase>, submitted: Set<DocRequestId>) {
+private fun Set<DocRequestId>.mustSatisfy(useCases: List<UseCase>) {
     val satisfiedSets = useCases.map { useCase ->
-        useCase.docRequestIdSets().filter { submitted.containsAll(it) }
+        useCase.docRequestIdSets().filter { containsAll(it) }
     }
     val ambiguous = satisfiedSets.indices.filter { satisfiedSets[it].size > 1 }
     require(ambiguous.isEmpty()) {
@@ -165,7 +173,7 @@ private fun requireUseCasesSatisfied(useCases: List<UseCase>, submitted: Set<Doc
         }
     }
     require(satisfiedSets.any { it.isNotEmpty() }) { "No use case is satisfied" }
-    val unreferenced = submitted - satisfiedSets.flatten().flatten().toSet()
+    val unreferenced = this - satisfiedSets.flatten().flatten().toSet()
     require(unreferenced.isEmpty()) {
         "The document requests $unreferenced are in no satisfied document set of a use case"
     }
