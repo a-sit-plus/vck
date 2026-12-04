@@ -298,7 +298,9 @@ class OpenId4VpHolder @JvmOverloads constructor(
 
     /**
      * Finalize the authorization response, given the [preparationState] from [startAuthorizationResponsePreparation],
-     * and the [credentialPresentation] selected by the user.
+     * and the [credentialPresentation] selected by the user. Without it, this presents the default submission of
+     * [getMatchingCredentials], i.e. of all stored credentials, also for a request through the Digital Credentials
+     * API: use [DcApiHolder.finalizeAuthorizationResponse] to present only the credentials the platform selected.
      */
     suspend fun finalizeAuthorizationResponse(
         preparationState: AuthorizationResponsePreparationState,
@@ -366,17 +368,15 @@ class OpenId4VpHolder @JvmOverloads constructor(
      * [finalizeAuthorizationResponse]. The returned subtype mirrors the request language so its selection rules stay
      * available to the caller.
      *
-     * Credentials preselected by a DC API request are applied as a store filter.
+     * This matches all stored credentials, also for a request through the Digital Credentials API: use
+     * [DcApiHolder.getMatchingCredentials] to match only the credentials the platform selected (`credentialIds`).
      */
     suspend fun getMatchingCredentials(
         preparationState: AuthorizationResponsePreparationState,
     ): KmmResult<HolderCredentialMatchingResult<SubjectCredentialStore.StoreEntry>> = catching {
         val presentationRequest = preparationState.credentialPresentationRequest
             ?: throw InvalidRequest("No credential presentation request is available")
-        holder.matchPresentationRequestAgainstCredentialStore(
-            presentationRequest = presentationRequest,
-            filterByIds = preparationState.request.credentialIds(),
-        ).getOrThrow()
+        holder.matchPresentationRequestAgainstCredentialStore(presentationRequest).getOrThrow()
     }
 
     /**
@@ -397,9 +397,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
                 ?.let { it.keyId ?: it.didEncoded ?: it.jwkThumbprint }
             ?: throw InvalidRequest("could not parse audience")
     }
-
-    private fun RequestParametersFrom<AuthenticationRequestParameters>.credentialIds() =
-        (this as? RequestParametersFrom.DcApiRequest)?.credentialIds
 
     private fun AuthenticationRequestParameters.loadCredentialRequest(): CredentialPresentationRequest? =
         if (responseType?.contains(VP_TOKEN) == true) {

@@ -17,8 +17,10 @@ import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.agent.filterCredentials
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
+import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
 import at.asitplus.wallet.lib.validation.RelyingPartyValidationResult
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
@@ -152,6 +154,10 @@ class DcApiHolder @JvmOverloads constructor(
      * `toIosIsoMdocResponseBytes()` on iOS. Annex C requires a
      * [CredentialPresentation.IsoDeviceRetrievalPresentation]; OpenID4VP uses the presentation type requested by
      * its [CredentialPresentationRequest].
+     *
+     * Without [credentialPresentation], presents the default submission of the credentials the platform selected, see
+     * [getMatchingCredentials]. An OpenID4VP request they can not satisfy is answered with `access_denied`
+     * (OpenID4VP 1.0, 8.5).
      */
     suspend fun finalizeAuthorizationResponse(
         state: DcApiPreparationState,
@@ -159,33 +165,49 @@ class DcApiHolder @JvmOverloads constructor(
     ): KmmResult<DigitalCredentialInterface> = catching {
         when (state) {
             is DcApiPreparationState.OpenId4Vp -> {
-                val result = openId4VpHolder.finalizeAuthorizationResponse(
+                val presentation = credentialPresentation ?: defaultPresentation(state).getOrElse {
+                    return@catching openId4VpHolder.createAuthnErrorResponse(it, state.state).getOrThrow()
+                        .toDigitalCredential()
+                }
+                openId4VpHolder.finalizeAuthorizationResponse(
                     preparationState = state.state,
-                    credentialPresentation = credentialPresentation,
-                ).getOrThrow()
-                require(result is AuthenticationResponseResult.DcApi) {
-                    "Expected OpenID4VP DC API response"
-                }
-                require(result.params is DigitalCredentialInterface) {
-                    "OpenID4VP DC API response is not a DigitalCredentialInterface"
-                }
-                result.params
+                    credentialPresentation = presentation,
+                ).getOrThrow().toDigitalCredential()
             }
 
             is DcApiPreparationState.Iso180137AnnexC -> {
-                require(credentialPresentation is CredentialPresentation.IsoDeviceRetrievalPresentation) {
+                val presentation = credentialPresentation ?: defaultPresentation(state).getOrThrow()
+                require(presentation is CredentialPresentation.IsoDeviceRetrievalPresentation) {
                     "ISO 18013-7 Annex C requires an ISO Device Retrieval presentation"
                 }
                 IsoMdocResponse(
                     DCAPIResponse(
                         iso180137AnnexCHolder.finalizeResponse(
                             request = state.request,
-                            credentialPresentation = credentialPresentation,
+                            credentialPresentation = presentation,
                         ).getOrThrow()
                     )
                 )
             }
         }
+    }
+
+    /**
+     * The default submission of the credentials the platform selected, see [getMatchingCredentials]. Fails with
+     * [AccessDenied] if they do not satisfy the request (OpenID4VP 1.0, 8.5: "The Wallet did not have the requested
+     * Credentials to satisfy the Authorization Request").
+     */
+    private suspend fun defaultPresentation(state: DcApiPreparationState): KmmResult<CredentialPresentation> =
+        catching {
+            getMatchingCredentials(state).getOrThrow().toDefaultCredentialPresentation().getOrElse {
+                throw AccessDenied("No selected credential satisfies the request", it)
+            }
+        }
+
+    private fun AuthenticationResponseResult.toDigitalCredential(): DigitalCredentialInterface {
+        require(this is AuthenticationResponseResult.DcApi) { "Expected OpenID4VP DC API response" }
+        require(params is DigitalCredentialInterface) { "OpenID4VP DC API response is not a DigitalCredentialInterface" }
+        return params
     }
 }
 

@@ -416,6 +416,34 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             }
         }
 
+        test("DC API holder presents by default only the credentials the platform selected") { f ->
+            // the request asks for the stored SD-JWT, but the platform selected the stored mdoc only,
+            // so "the Wallet did not have the requested Credentials" (OpenID4VP 1.0, 8.5)
+            val transactionId = uuid4().toString()
+            val authnRequest = f.createUnsignedAuthnRequest(
+                DcApiRequestOptions(
+                    presentationRequest = DcApiPresentationRequest.Raw(dcqlRequest),
+                    responseMode = OpenIdConstants.ResponseMode.DcApi,
+                    expectedOrigins = listOf(callingOrigin),
+                    state = transactionId,
+                )
+            )
+            val state = f.dcApiHolder.startAuthorizationResponsePreparation(
+                RequestParametersFrom.OpenId4VpDcApiUnsigned(
+                    parameters = authnRequest,
+                    jsonString = joseCompliantSerializer.encodeToString(authnRequest),
+                    credentialIds = listOf(f.mdocCredentialId),
+                    callingPackageName = callingPackageName,
+                    callingOrigin = callingOrigin,
+                )
+            ).getOrThrow()
+
+            val response = f.dcApiHolder.finalizeAuthorizationResponse(state).getOrThrow()
+
+            f.dcApiVerifier.validateAuthnResponse(response, transactionId, callingOrigin).getOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Error>().error shouldBe OAuth2Error(error = "access_denied")
+        }
+
         test("DC API unsigned: a request without matching credentials is answered with access_denied") { f ->
             // OpenID4VP 1.0, 8.5: "The Wallet did not have the requested Credentials to satisfy the Authorization
             // Request"

@@ -444,13 +444,13 @@ class HolderAgent private constructor(
         subjectCredentialStore.getCredentials().getOrNull()
 
     /**
-     * Gets a list of all stored credentials sorted by preference, possibly filtered by [filterByIds]: credentials that
-     * are verifiably expired, not yet valid, or of a status that is not accepted come last, see [hasVerifiedProblem].
+     * Gets a list of all stored credentials sorted by preference:
+     * credentials that are verifiably expired, not yet valid, or of a status that is not accepted come last,
+     * see [hasVerifiedProblem] and [orderingValidator].
      */
-    private suspend fun getValidCredentialsByPriority(filterByIds: Collection<String>? = null): List<StoreEntry>? {
+    private suspend fun getValidCredentialsByPriority(): List<StoreEntry>? {
         val availableCredentials = getCredentials() ?: return null
         val presortedCredentials = availableCredentials
-            .filter { filterByIds == null || filterByIds.contains(it.getDcApiId()) }
             .sortedBy { it.sortKey() }
         val demoted = coroutineScope {
             presortedCredentials.map { async { it.hasVerifiedProblem() } }.awaitAll()
@@ -510,17 +510,25 @@ class HolderAgent private constructor(
     }
 
 
-    /** Matches any supported presentation request while preserving its request-specific result type. */
+    @Deprecated(
+        "Use method without parameter filterByIds",
+        ReplaceWith("matchPresentationRequestAgainstCredentialStore(presentationRequest)")
+    )
     override suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
         filterByIds: Collection<String>?,
+    ): KmmResult<CredentialMatchingResult<StoreEntry>> =
+        matchPresentationRequestAgainstCredentialStore(presentationRequest)
+
+    /** Matches any supported presentation request while preserving its request-specific result type. */
+    override suspend fun matchPresentationRequestAgainstCredentialStore(
+        presentationRequest: CredentialPresentationRequest,
     ): KmmResult<CredentialMatchingResult<StoreEntry>> = catching {
         when (presentationRequest) {
             is CredentialPresentationRequest.DCQLRequest -> DCQLMatchingResult(
                 presentationRequest = presentationRequest,
-                matchingResult = matchDCQLQueryAgainstCredentialStoreV2(
+                matchingResult = matchDCQLQueryAgainstCredentialStore(
                     dcqlQuery = presentationRequest.dcqlQuery,
-                    filterByIds = filterByIds,
                 ).getOrThrow(),
             )
 
@@ -528,7 +536,6 @@ class HolderAgent private constructor(
                 presentationRequest = presentationRequest,
                 matchingResult = matchDeviceRetrievalAgainstCredentialStore(
                     deviceRequest = presentationRequest.deviceRequest,
-                    filterByIds = filterByIds,
                 ).getOrThrow(),
             )
         }
@@ -544,9 +551,8 @@ class HolderAgent private constructor(
 
     suspend fun matchDeviceRetrievalAgainstCredentialStore(
         deviceRequest: DeviceRequest,
-        filterByIds: Collection<String>? = null,
     ): KmmResult<HolderIsoDeviceRetrievalQueryMatchingResult<StoreEntry>> = catching {
-        val credentials = getValidCredentialsByPriority(filterByIds)
+        val credentials = getValidCredentialsByPriority()
             ?: throw PresentationException("Credentials could not be retrieved from the store")
         HolderIsoDeviceRetrievalQueryMatchingResult(
             deviceRequestMatchingResult = DeviceRequestAdapter(deviceRequest).select(credentials),
@@ -555,11 +561,10 @@ class HolderAgent private constructor(
         )
     }
 
-    private suspend fun matchDCQLQueryAgainstCredentialStoreV2(
+    private suspend fun matchDCQLQueryAgainstCredentialStore(
         dcqlQuery: DCQLQuery,
-        filterByIds: Collection<String>? = null,
     ): KmmResult<HolderDCQLQueryMatchingResult<StoreEntry>> = catching {
-        val credentials = getValidCredentialsByPriority(filterByIds)
+        val credentials = getValidCredentialsByPriority()
             ?: throw PresentationException("Credentials could not be retrieved from the store")
         HolderDCQLQueryMatchingResult(
             dcqlQueryMatchingResult = DCQLQueryAdapter(dcqlQuery).select(credentials),
