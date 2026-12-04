@@ -1,11 +1,14 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.KmmResult
 import at.asitplus.iso.AlternativeDataElementsSet
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceRequestInfo
+import at.asitplus.iso.DeviceRequestMatchingResult
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.DocRequestMatch
 import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.iso.ElementReference
 import at.asitplus.iso.IsoConstants
@@ -480,6 +483,31 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
             val result = it.present(request, *submissions)
 
             result.isFailure shouldBe true
+        }
+    }
+
+    test("filtering credentials keeps each match with its credential") {
+        val matching = HolderIsoDeviceRetrievalQueryMatchingResult(
+            deviceRequestMatchingResult = DeviceRequestMatchingResult(
+                mapOf(
+                    DocRequestId(0) to listOf(
+                        KmmResult.success(DocRequestMatch(mapOf())),
+                        KmmResult.failure(IllegalArgumentException("No match")),
+                        KmmResult.success(DocRequestMatch(mapOf())),
+                    )
+                )
+            ),
+            credentials = listOf("mdoc-a", "sd-jwt", "mdoc-b"),
+            deviceRequest = isoDeviceRequest(CLAIM_GIVEN_NAME),
+        )
+
+        val filtered = matching.filterCredentials { it != "mdoc-a" }
+
+        filtered.apply {
+            credentials shouldBe listOf("sd-jwt", "mdoc-b")
+            docRequestMatches[DocRequestId(0)].orEmpty().map { it.credential } shouldBe listOf("mdoc-b")
+            // one result per remaining credential, the failure of the SD-JWT included
+            deviceRequestMatchingResult.docRequestMatchingResults[DocRequestId(0)].shouldNotBeNull() shouldHaveSize 2
         }
     }
 }
