@@ -510,16 +510,6 @@ class HolderAgent private constructor(
     }
 
 
-    @Deprecated(
-        "Use method without parameter filterByIds",
-        ReplaceWith("matchPresentationRequestAgainstCredentialStore(presentationRequest)")
-    )
-    override suspend fun matchPresentationRequestAgainstCredentialStore(
-        presentationRequest: CredentialPresentationRequest,
-        filterByIds: Collection<String>?,
-    ): KmmResult<CredentialMatchingResult<StoreEntry>> =
-        matchPresentationRequestAgainstCredentialStore(presentationRequest)
-
     /** Matches any supported presentation request while preserving its request-specific result type. */
     override suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
