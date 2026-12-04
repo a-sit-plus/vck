@@ -1,12 +1,14 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.iso.IssuerSigned
+import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
+import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import kotlinx.serialization.json.JsonObject
 import kotlin.jvm.JvmOverloads
@@ -15,12 +17,26 @@ import kotlin.jvm.JvmOverloads
  * A credential that passed every check its validation policy requires.
  */
 sealed interface ValidatedCredential {
-    data class VcJwt(val credential: VerifiableCredentialJws) : ValidatedCredential
+    /**
+     * The certificates of the issuer that the validation vouches for, whose authority key identifiers DCQL
+     * `trusted_authorities` of type `aki` (OpenID4VP 1.0, 6.1.1) and ISO `issuerIdentifiers` (ISO/IEC DIS
+     * 18013-5:2026, 10.2.4) match: the path of the transported chain the issuer trust check authenticated, i.e. the
+     * signing certificate alone if it is listed itself, as the certificates transported with it are then not checked,
+     * see [TrustPolicy.RequireAuthorizedSigner]. Under [TrustPolicy.IntegrityOnly], the whole transported chain, as
+     * the issuer is not checked at all then. `null` without a chain.
+     */
+    val issuerChain: CertificateChain?
 
-    data class SdJwtVc(
+    data class VcJwt @JvmOverloads constructor(
+        val credential: VerifiableCredentialJws,
+        override val issuerChain: CertificateChain? = null,
+    ) : ValidatedCredential
+
+    data class SdJwtVc @JvmOverloads constructor(
         val credential: VerifiableCredentialSdJwt,
         /** The SD-JWT with every supplied disclosure applied. */
         val decoded: SdJwtDecoded,
+        override val issuerChain: CertificateChain? = null,
     ) : ValidatedCredential {
         @Deprecated("Read the SD-JWT from its decoded view", ReplaceWith("decoded.sdJwtSigned"))
         val sdJwtSigned: SdJwtSigned get() = decoded.sdJwtSigned
@@ -32,8 +48,22 @@ sealed interface ValidatedCredential {
         val disclosures: Map<String, SelectiveDisclosureItem> get() = decoded.validDisclosures
     }
 
-    data class IsoMdoc(val issuerSigned: IssuerSigned) : ValidatedCredential
+    data class IsoMdoc @JvmOverloads constructor(
+        val issuerSigned: IssuerSigned,
+        override val issuerChain: CertificateChain? = null,
+    ) : ValidatedCredential
 }
+
+/** This credential with [chain] as its [ValidatedCredential.issuerChain]. */
+internal fun ValidatedCredential.withIssuerChain(chain: CertificateChain?): ValidatedCredential = when (this) {
+    is ValidatedCredential.VcJwt -> copy(issuerChain = chain)
+    is ValidatedCredential.SdJwtVc -> copy(issuerChain = chain)
+    is ValidatedCredential.IsoMdoc -> copy(issuerChain = chain)
+}
+
+/** The authority key identifiers of the [ValidatedCredential.issuerChain] of this credential. */
+internal val ValidatedCredential.authorityKeyIdentifiers: List<ByteArray>
+    get() = issuerChain.orEmpty().mapNotNull { it.authorityKeyIdentifier }
 
 /** The representation of this credential. */
 val ValidatedCredential.representation: CredentialRepresentation

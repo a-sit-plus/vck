@@ -141,30 +141,54 @@ class CredentialValidator @JvmOverloads constructor(
         policy: ValidationPolicy,
         timeScope: TimeScope,
     ): CredentialValidationResult {
-        val checks = when (evaluation) {
-            is WithoutPrerequisites ->
-                credentialChecksWithoutPrerequisites(evaluation.parsing, evaluation.issuerSignature)
+        val evaluated = when (evaluation) {
+            is WithoutPrerequisites -> return CredentialValidationResult(
+                report = ValidationReport.credential(
+                    checks = credentialChecksWithoutPrerequisites(evaluation.parsing, evaluation.issuerSignature),
+                    policy = policy,
+                    evaluatedAt = timeScope.now,
+                ),
+                credential = null,
+            )
 
-            is Evaluated -> checks(evaluation, policy, timeScope)
+            is Evaluated -> evaluation
         }
+        val issuerTrust = issuerTrust(evaluated, policy, timeScope)
+        val checks = checks(evaluated, issuerTrust.result, policy, timeScope)
         val report = ValidationReport.credential(checks, policy, timeScope.now)
-        val unaccepted = (evaluation as? Evaluated)?.credential?.takeIf { report.isIntactCredential() }
+        // Without a trust check, the issuer is known by the chain it transports, see ValidatedCredential.issuerChain
+        val issuerChain = if (policy.trust == IntegrityOnly) evaluated.certificateChain else issuerTrust.path
+        val unaccepted = evaluated.credential.withIssuerChain(issuerChain).takeIf { report.isIntactCredential() }
         val credential = unaccepted?.takeIf { report.decision == ValidationDecision.ACCEPTED }
         return CredentialValidationResult(report, credential, unaccepted)
     }
 
+    /** The issuer trust of [evaluation], with the path of its chain it authenticated, see [AuthenticatedPath]. */
+    private suspend fun issuerTrust(
+        evaluation: Evaluated,
+        policy: ValidationPolicy,
+        timeScope: TimeScope,
+    ): AuthenticatedPath<TrustValidation> {
+        val identifier = evaluation.credentialIdentifier
+        return when (policy.trust) {
+            IntegrityOnly -> AuthenticatedPath(TrustValidation(NotApplicable, identifier))
+            RequireAuthorizedSigner -> identifier?.let {
+                trustAnchors.authenticateCredentialSigner(
+                    it, TrustPurpose.ISSUANCE, evaluation.certificateChain, timeScope
+                )
+            } ?: AuthenticatedPath(
+                TrustValidation(Blocked(IllegalArgumentException("The credential type is ambiguous")))
+            )
+        }
+    }
+
     private suspend fun checks(
         evaluation: Evaluated,
+        issuerTrust: TrustValidation,
         policy: ValidationPolicy,
         timeScope: TimeScope,
     ): CredentialChecks {
         val identifier = evaluation.credentialIdentifier
-        val issuerTrust = when (policy.trust) {
-            IntegrityOnly -> TrustValidation(NotApplicable, identifier)
-            RequireAuthorizedSigner -> identifier?.let {
-                trustAnchors.checkCredentialTrust(it, TrustPurpose.ISSUANCE, evaluation.certificateChain, timeScope)
-            } ?: TrustValidation(Blocked(IllegalArgumentException("The credential type is ambiguous")))
-        }
         val withoutStatus = CredentialChecks(
             parsing = CheckOutcome.Passed,
             issuerSignature = CheckOutcome.Passed,
