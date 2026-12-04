@@ -126,6 +126,21 @@ data class HolderIsoDeviceRetrievalQueryMatchingResult<Credential : Any>(
             ?: throw PresentationException("No selection of satisfiable document sets satisfies the use cases")
     }
 
+    /**
+     * This result for the [credentials] that satisfy [predicate] only, e.g. those the platform selected through the
+     * Digital Credentials API. The matching results of [deviceRequestMatchingResult] refer to the credentials by their
+     * position, so both drop the same positions.
+     */
+    fun filterCredentials(predicate: (Credential) -> Boolean): HolderIsoDeviceRetrievalQueryMatchingResult<Credential> {
+        val kept = credentials.indices.filter { predicate(credentials[it]) }
+        return copy(
+            deviceRequestMatchingResult = DeviceRequestMatchingResult(
+                deviceRequestMatchingResult.docRequestMatchingResults.mapValues { entry -> kept.map { entry.value[it] } }
+            ),
+            credentials = kept.map { credentials[it] },
+        )
+    }
+
     /** The selections [toDefaultSubmission] tries, in their order. */
     private fun defaultSelections(): Sequence<Map<HolderUseCase, HolderDocumentSet>> {
         val mandatory = useCases.filter { it.mandatory }

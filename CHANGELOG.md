@@ -414,6 +414,10 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       the credentials in `credentialIds`, which the default ignored before. A request without matching credentials is
       answered with `access_denied` (OpenID4VP 1.0, 8.5), one without a DCQL query with `invalid_request`, instead of
       a response without `vp_token`
+    - `DcApiHolder.getMatchingCredentials` restricts the matches to the credentials the platform selected
+      (`credentialIds`) with the new `filterCredentials(predicate)` of `CredentialMatchingResult`,
+      `HolderDCQLQueryMatchingResult` and `HolderIsoDeviceRetrievalQueryMatchingResult`, which keeps each match with
+      its credential. Deprecate `SubjectCredentialStore.StoreEntry.getDcApiId()`, use `calcDcApiId()` of `vck-openid`
 - OpenID4VCI:
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see

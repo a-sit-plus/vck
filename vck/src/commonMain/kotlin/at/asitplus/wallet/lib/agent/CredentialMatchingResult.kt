@@ -27,6 +27,18 @@ data class IsoDeviceRetrievalMatchingResult<Credential : Any>(
     override val matchingResult: HolderIsoDeviceRetrievalQueryMatchingResult<Credential>,
 ) : CredentialMatchingResult<Credential>
 
+/**
+ * This result for the credentials that satisfy [predicate] only, e.g. those the platform selected through the Digital
+ * Credentials API, see [HolderDCQLQueryMatchingResult.filterCredentials] and
+ * [HolderIsoDeviceRetrievalQueryMatchingResult.filterCredentials].
+ */
+fun <Credential : Any> CredentialMatchingResult<Credential>.filterCredentials(
+    predicate: (Credential) -> Boolean,
+): CredentialMatchingResult<Credential> = when (this) {
+    is DCQLMatchingResult -> copy(matchingResult = matchingResult.filterCredentials(predicate))
+    is IsoDeviceRetrievalMatchingResult -> copy(matchingResult = matchingResult.filterCredentials(predicate))
+}
+
 fun CredentialMatchingResult<SubjectCredentialStore.StoreEntry>.toDefaultCredentialPresentation(
 ): KmmResult<CredentialPresentation> = catching {
     when (this) {

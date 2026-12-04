@@ -25,6 +25,7 @@ import at.asitplus.signum.supreme.sign.InvalidSignature
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
+import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
@@ -33,6 +34,7 @@ import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -89,10 +91,13 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                 issueAndStoreSdJwt(agent, holderKeyMaterial)
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial)
             }
-            val dcApiIds = holderAgent.getCredentials()!!.map { it.getDcApiId() }
+            val storedCredentials = holderAgent.getCredentials().shouldNotBeNull()
             object {
                 /** The credentials the system selected through the DC API: all stored ones. */
-                val storedCredentialIds = dcApiIds
+                val storedCredentialIds = storedCredentials.map { it.calcDcApiId() }
+
+                /** The identifier of the stored mdoc, stored after the SD-JWT. */
+                val mdocCredentialId = storedCredentials.filterIsInstance<StoreEntry.Iso>().single().calcDcApiId()
                 val allowedOriginSchemes = OpenId4VpHolder.DEFAULT_ALLOWED_DC_API_ORIGIN_SCHEMES.toMutableSet()
                 val holderOid4vp: OpenId4VpHolder = OpenId4VpHolder(
                     holder = holderAgent,
@@ -384,6 +389,33 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             response.shouldBeInstanceOf<OpenId4VpResponseUnsigned>()
         }
 
+        test("DC API holder matches only the credentials the platform selected") { f ->
+            val authnRequest = f.createUnsignedAuthnRequest(
+                DcApiRequestOptions(
+                    presentationRequest = DcApiPresentationRequest.Raw(isoMdocDcqlRequest),
+                    responseMode = OpenIdConstants.ResponseMode.DcApi,
+                    expectedOrigins = listOf(callingOrigin),
+                )
+            )
+            val state = f.dcApiHolder.startAuthorizationResponsePreparation(
+                RequestParametersFrom.OpenId4VpDcApiUnsigned(
+                    parameters = authnRequest,
+                    jsonString = joseCompliantSerializer.encodeToString(authnRequest),
+                    credentialIds = listOf(f.mdocCredentialId),
+                    callingPackageName = callingPackageName,
+                    callingOrigin = callingOrigin,
+                )
+            ).getOrThrow()
+
+            val result = f.dcApiHolder.getMatchingCredentials(state).getOrThrow()
+
+            // the mdoc is the second stored credential, but the first and only one left after filtering
+            result.shouldBeInstanceOf<DCQLMatchingResult<StoreEntry>>().matchingResult.apply {
+                credentials.shouldBeSingleton().single().shouldBeInstanceOf<StoreEntry.Iso>()
+                credentialQueryMatches.values.flatten().map { it.credential } shouldBe credentials
+            }
+        }
+
         test("DC API unsigned: a request without matching credentials is answered with access_denied") { f ->
             // OpenID4VP 1.0, 8.5: "The Wallet did not have the requested Credentials to satisfy the Authorization
             // Request"
@@ -632,6 +664,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             ).getOrThrow().singleRequest<DigitalCredentialGetRequest.OpenId4VpUnsigned>().data
             val recipientKey = authnRequest.clientMetadata.shouldNotBeNull().jsonWebKeySet.shouldNotBeNull()
                 .keys.getEncryptionTargetKey().shouldNotBeNull()
+
             suspend fun encryptedError(keyId: String?) = EncryptJwe()(
                 header = JweHeader(algorithm = JweAlgorithm.ECDH_ES, encryption = JweEncryption.A128GCM, keyId = keyId),
                 payload = """{"error":"access_denied"}""",
