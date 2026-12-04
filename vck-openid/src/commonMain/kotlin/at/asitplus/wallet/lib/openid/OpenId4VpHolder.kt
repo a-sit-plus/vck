@@ -35,6 +35,7 @@ import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DCQLParameter
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DeviceRetrievalParameters
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -42,6 +43,7 @@ import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
+import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidRequest
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
@@ -231,6 +233,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
         val preparationState = startAuthorizationResponsePreparation(request).getOrThrow()
         finalizeAuthorizationResponseParameters(
             state = preparationState,
+            credentialPresentation = null
         ).getOrElse {
             it.getUserSignatureCancellationException()?.let {
                 throw it // DON'T create error response for user initiated signature cancellation, just expose it
@@ -295,7 +298,9 @@ class OpenId4VpHolder @JvmOverloads constructor(
 
     /**
      * Finalize the authorization response, given the [preparationState] from [startAuthorizationResponsePreparation],
-     * and the [credentialPresentation] selected by the user.
+     * and the [credentialPresentation] selected by the user. Without it, this presents the default submission of
+     * [getMatchingCredentials], i.e. of all stored credentials, also for a request through the Digital Credentials
+     * API: use [DcApiHolder.finalizeAuthorizationResponse] to present only the credentials the platform selected.
      */
     suspend fun finalizeAuthorizationResponse(
         preparationState: AuthorizationResponsePreparationState,
@@ -322,22 +327,22 @@ class OpenId4VpHolder @JvmOverloads constructor(
      */
     private suspend fun finalizeAuthorizationResponseParameters(
         state: AuthorizationResponsePreparationState,
-        credentialPresentation: CredentialPresentation? = null,
+        credentialPresentation: CredentialPresentation?,
     ): KmmResult<AuthenticationResponse> = catching {
         with(state) {
-            val presentation = credentialPresentation ?: credentialPresentationRequest?.toCredentialPresentation()
-            val resultContainer = presentation?.let {
-                presentationFactory.createPresentation(
-                    state = state,
-                    holder = holder,
-                    credentialPresentation = presentation
-                ).getOrThrow()
-            }
+            val resultContainer = presentationFactory.createPresentation(
+                state = state,
+                holder = holder,
+                credentialPresentation = credentialPresentation
+                    ?: getMatchingCredentials(state).getOrThrow()
+                        .toDefaultCredentialPresentation().getOrElse {
+                            throw AccessDenied("No stored credentials satisfy the request", it)
+                        }
+            ).getOrThrow()
 
             val parameters = AuthenticationResponseParameters(
                 state = request.parameters.state,
                 vpToken = when (resultContainer) {
-                    null -> null
                     is DCQLParameters -> resultContainer.vpToken
                     is DeviceRetrievalParameters ->
                         throw InvalidRequest("ISO Device Retrieval responses are not OpenID4VP presentations")
@@ -363,17 +368,15 @@ class OpenId4VpHolder @JvmOverloads constructor(
      * [finalizeAuthorizationResponse]. The returned subtype mirrors the request language so its selection rules stay
      * available to the caller.
      *
-     * Credentials preselected by a DC API request are applied as a store filter.
+     * This matches all stored credentials, also for a request through the Digital Credentials API: use
+     * [DcApiHolder.getMatchingCredentials] to match only the credentials the platform selected (`credentialIds`).
      */
     suspend fun getMatchingCredentials(
         preparationState: AuthorizationResponsePreparationState,
     ): KmmResult<HolderCredentialMatchingResult<SubjectCredentialStore.StoreEntry>> = catching {
         val presentationRequest = preparationState.credentialPresentationRequest
             ?: throw InvalidRequest("No credential presentation request is available")
-        holder.matchPresentationRequestAgainstCredentialStore(
-            presentationRequest = presentationRequest,
-            filterByIds = preparationState.request.credentialIds(),
-        ).getOrThrow()
+        holder.matchPresentationRequestAgainstCredentialStore(presentationRequest).getOrThrow()
     }
 
     /**
@@ -394,9 +397,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
                 ?.let { it.keyId ?: it.didEncoded ?: it.jwkThumbprint }
             ?: throw InvalidRequest("could not parse audience")
     }
-
-    private fun RequestParametersFrom<AuthenticationRequestParameters>.credentialIds() =
-        (this as? RequestParametersFrom.DcApiRequest)?.credentialIds
 
     private fun AuthenticationRequestParameters.loadCredentialRequest(): CredentialPresentationRequest? =
         if (responseType?.contains(VP_TOKEN) == true) {

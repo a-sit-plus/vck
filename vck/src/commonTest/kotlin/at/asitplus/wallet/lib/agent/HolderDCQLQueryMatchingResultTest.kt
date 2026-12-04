@@ -80,6 +80,46 @@ val HolderDCQLQueryMatchingResultTest by matrixSuite {
             .toDefaultSubmission().isFailure.shouldBeTrue()
     }
 
+    "filtering credentials" - {
+        // The SD-JWT queries match the SD-JWTs, the mdoc queries the mdoc, by the prefix of their identifiers
+        val credentials = listOf("sd-jwt-a", "mdoc", "sd-jwt-b")
+        val matching = HolderDCQLQueryMatchingResult(
+            dcqlQueryMatchingResult = DCQLQueryMatchingResult(
+                dcqlQuery.credentials.associate { query ->
+                    query.id to credentials.map {
+                        if (it.startsWith(query.id.string.substringBeforeLast("-"))) {
+                            KmmResult.success(DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult)
+                        } else {
+                            KmmResult.failure(IllegalArgumentException("No match"))
+                        }
+                    }
+                }
+            ),
+            credentials = credentials,
+            dcqlQuery = dcqlQuery,
+        )
+
+        test("keeps each match with its credential") {
+            val filtered = matching.filterCredentials { it != "sd-jwt-a" }
+
+            filtered.apply {
+                this.credentials shouldBe listOf("mdoc", "sd-jwt-b")
+                credentialQueryMatches[DCQLCredentialQueryIdentifier("sd-jwt-1")].orEmpty()
+                    .map { it.credential } shouldBe listOf("sd-jwt-b")
+                credentialQueryMatches[DCQLCredentialQueryIdentifier("mdoc-1")].orEmpty()
+                    .map { it.credential } shouldBe listOf("mdoc")
+                // one result per remaining credential, the failure of the mdoc for an SD-JWT query included
+                dcqlQueryMatchingResult.credentialMatchingResults.values.map { it.size }.toSet() shouldBe setOf(2)
+            }
+        }
+
+        test("leaves no option satisfiable without any credential") {
+            val filtered = matching.filterCredentials { false }
+
+            filtered.toDefaultSubmission().isFailure.shouldBeTrue()
+        }
+    }
+
     "credential sets" - {
         test("each option tells whether the holder can satisfy it, optional sets included") {
             val matching = matching(listOf("mdoc", "card"), setOf("pid-mdoc", "loyalty"), withOptionalSet)

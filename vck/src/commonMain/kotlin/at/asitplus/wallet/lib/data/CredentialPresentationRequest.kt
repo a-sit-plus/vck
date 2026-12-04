@@ -22,7 +22,10 @@ import kotlin.jvm.JvmInline
 @Serializable(with = CredentialPresentationRequestSerializer::class)
 sealed interface CredentialPresentationRequest {
 
-    /** Creates a presentation instruction that lets the holder derive a default submission. */
+    @Deprecated(
+        "Use CredentialMatchingResult.toDefaultCredentialPresentation as a parameter",
+        level = DeprecationLevel.ERROR
+    )
     fun toCredentialPresentation(): CredentialPresentation
 
     /** Credential requirements expressed as a DCQL query, as used by OpenID4VP. */
@@ -32,10 +35,14 @@ sealed interface CredentialPresentationRequest {
         @SerialName(SerialNames.DCQL_QUERY)
         val dcqlQuery: DCQLQuery
     ) : CredentialPresentationRequest {
-        override fun toCredentialPresentation() = toCredentialPresentation(null)
+        @Deprecated(
+            "Use CredentialMatchingResult.toDefaultCredentialPresentation as a parameter",
+            level = DeprecationLevel.ERROR
+        )
+        override fun toCredentialPresentation(): CredentialPresentation = throw NotImplementedError()
 
         fun toCredentialPresentation(
-            credentialQuerySubmissions: Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>>>?
+            credentialQuerySubmissions: Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>>>
         ): CredentialPresentation = CredentialPresentation.DCQLPresentation(
             presentationRequest = this,
             credentialQuerySubmissions = credentialQuerySubmissions
@@ -53,14 +60,18 @@ sealed interface CredentialPresentationRequest {
         @SerialName(SerialNames.DEVICE_REQUEST)
         val deviceRequest: DeviceRequest
     ) : CredentialPresentationRequest {
-        override fun toCredentialPresentation() = toCredentialPresentation(null)
+        @Deprecated(
+            "Use CredentialMatchingResult.toDefaultCredentialPresentation as a parameter",
+            level = DeprecationLevel.ERROR
+        )
+        override fun toCredentialPresentation(): CredentialPresentation = throw NotImplementedError()
 
         object SerialNames {
             const val DEVICE_REQUEST = "deviceRequest"
         }
 
         fun toCredentialPresentation(
-            docRequestSubmissions: Map<DocRequestId, List<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>>? = null,
+            docRequestSubmissions: Map<DocRequestId, List<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>>,
         ): CredentialPresentation = CredentialPresentation.IsoDeviceRetrievalPresentation(
             presentationRequest = this,
             docRequestSubmissions = docRequestSubmissions

@@ -125,7 +125,11 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
             val holderAgent = HolderAgent(holderKeyMaterial).also { agent ->
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial, issuer)
             }
+            val storedCredentials = holderAgent.getCredentials().shouldNotBeNull()
             object {
+                /** The identifier of the stored mdoc, as the platform passes it back when the user selects it. */
+                val mdocCredentialId = storedCredentials.single().calcDcApiId()
+                val dcApiHolder = DcApiHolder(holder = holderAgent)
                 val ephemeralKeyStore = DefaultMapStore<String, String>()
                 val stateToIsoMdocRequestStore = DefaultMapStore<String, IsoMdocRequest>()
                 val verifier = DcApiVerifier(
@@ -259,6 +263,29 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
             result.presentationValidations.shouldBeSingleton().first().presentation
                 .shouldBeInstanceOf<ValidatedPresentation.MdocDocument>()
                 .document.docType shouldBe AtomicAttribute2023.isoDocType
+        }
+
+        test("DC API holder presents by default the mdoc the platform selected") { f ->
+            val transactionId = uuid4().toString()
+            val isoMdocRequest = f.createIsoMdocRequest(transactionId)
+            val state = f.dcApiHolder.startAuthorizationResponsePreparation(
+                RequestParametersFrom.IsoMdocDcApi(
+                    parameters = RequestParametersFrom.IsoMdocDcApi.IsoMdocRequestWrapper(isoMdocRequest),
+                    jsonString = "",
+                    credentialIds = listOf(f.mdocCredentialId),
+                    callingOrigin = callingOrigin,
+                )
+            ).getOrThrow()
+
+            val response = f.dcApiHolder.finalizeAuthorizationResponse(state).getOrThrow()
+
+            f.verifier.validateAuthnResponse(response, transactionId, callingOrigin).getOrThrow()
+                .shouldBeInstanceOf<Iso180137AnnexCWrapper>().apply {
+                    validationReport.decision shouldBe ValidationDecision.ACCEPTED
+                    acceptedDocuments().shouldBeSingleton().first().issuerSignedItems
+                        .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
+                        .shouldNotBeNull().elementValue shouldBe "Susanne"
+                }
         }
 
         test("the report rejects a response without a requested document") { f ->

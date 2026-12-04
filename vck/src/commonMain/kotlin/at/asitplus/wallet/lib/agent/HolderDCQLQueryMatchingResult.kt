@@ -99,6 +99,21 @@ data class HolderDCQLQueryMatchingResult<Credential : Any>(
             toSubmission(selection).getOrThrow()
         }
 
+    /**
+     * This result for the [credentials] that satisfy [predicate] only, e.g. those the platform selected through the
+     * Digital Credentials API. The matching results of [dcqlQueryMatchingResult] refer to the credentials by their
+     * position, so both drop the same positions.
+     */
+    fun filterCredentials(predicate: (Credential) -> Boolean): HolderDCQLQueryMatchingResult<Credential> {
+        val kept = credentials.indices.filter { predicate(credentials[it]) }
+        return copy(
+            dcqlQueryMatchingResult = DCQLQueryMatchingResult(
+                dcqlQueryMatchingResult.credentialMatchingResults.mapValues { entry -> kept.map { entry.value[it] } }
+            ),
+            credentials = kept.map { credentials[it] },
+        )
+    }
+
     /** [toDefaultSubmission] for [dcqlQuery] instead of the query this result holds. */
     @Deprecated("The result holds the query it matches", ReplaceWith("toDefaultSubmission()"))
     fun toDefaultSubmission(

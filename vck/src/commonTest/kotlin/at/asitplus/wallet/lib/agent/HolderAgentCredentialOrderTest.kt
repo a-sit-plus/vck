@@ -10,13 +10,18 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
-import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.Issuance
 import at.asitplus.wallet.lib.validation.issuance
 import at.asitplus.wallet.lib.validation.scheme
 import at.asitplus.wallet.lib.validation.status
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 val HolderAgentCredentialOrderTest by matrixSuite {
 
@@ -24,59 +29,98 @@ val HolderAgentCredentialOrderTest by matrixSuite {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
             .asData(nameFn = { "$it" }) - { representation ->
 
-                "credentials with a valid status keep the order they are stored in" {
+                "credentials of the same age keep the order they are stored in" {
                     val issuance = issuance()
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val first = holder.store(issuance, representation)
                     val second = holder.store(issuance, representation)
 
-                    holder.orderedCredentials() shouldBe listOf(first, second)
+                    val ordered = holder.orderedCredentials()
+
+                    ordered shouldBe listOf(first, second)
                 }
 
-                "a revoked credential comes last" {
+                "the oldest credential comes first" {
+                    val issuance = issuance()
+                    val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+                    val newer = holder.store(issuance, representation)
+                    val older = holder.store(issuance, representation, issuedAgo = 1.hours)
+
+                    val ordered = holder.orderedCredentials()
+
+                    ordered shouldBe listOf(older, newer)
+                }
+
+                "an expired credential comes last, although it is the oldest" {
+                    val issuance = issuance()
+                    val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+                    val expired = holder.store(
+                        issuance,
+                        representation,
+                        issuedAgo = 2.days,
+                        expiration = Clock.System.now() - 1.days,
+                    )
+                    val valid = holder.store(issuance, representation)
+
+                    val ordered = holder.orderedCredentials()
+
+                    ordered shouldBe listOf(valid, expired)
+                }
+
+                "a revoked credential is not demoted, as the status is not checked for ordering" {
                     val issuance = issuance()
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val revoked = holder.store(issuance, representation) { issuance.revoke(it) }
                     val valid = holder.store(issuance, representation)
 
-                    holder.orderedCredentials() shouldBe listOf(valid, revoked)
-                }
+                    val ordered = holder.orderedCredentials()
 
-                "a status that can not be resolved does not demote a credential" {
-                    val issuance = issuance()
-                    val holder = HolderAgent(
-                        issuance.holderKey,
-                        credentialValidator = CredentialValidator(trustAnchors = issuance.trustAnchors),
-                    )
-                    val revoked = holder.store(issuance, representation) { issuance.revoke(it) }
-                    val valid = holder.store(issuance, representation)
-
-                    holder.orderedCredentials() shouldBe listOf(revoked, valid)
-                }
-
-                "the ordering validator orders credentials instead of the credential validator" {
-                    val issuance = issuance()
-                    val holder = HolderAgent(
-                        issuance.holderKey,
-                        credentialValidator = issuance.validator(),
-                        // e.g. a validator resolving cached status list tokens only, here none at all
-                        orderingValidator = CredentialValidator(trustAnchors = issuance.trustAnchors),
-                    )
-                    val revoked = holder.store(issuance, representation) { issuance.revoke(it) }
-                    val valid = holder.store(issuance, representation)
-
-                    holder.orderedCredentials() shouldBe listOf(revoked, valid)
+                    ordered shouldBe listOf(revoked, valid)
                 }
             }
+
+        "credentials of selectively disclosable types come before an older VC-JWT" {
+            val issuance = issuance()
+            val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+            val vcJwt = holder.store(issuance, CredentialRepresentation.PLAIN_JWT, issuedAgo = 1.hours)
+            val sdJwt = holder.store(issuance, CredentialRepresentation.SD_JWT)
+            val mdoc = holder.store(issuance, CredentialRepresentation.ISO_MDOC)
+
+            val ordered = holder.orderedCredentials()
+
+            ordered shouldBe listOf(sdJwt, mdoc, vcJwt)
+        }
+
+        "a valid VC-JWT comes before an expired SD-JWT" {
+            val issuance = issuance()
+            val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+            val expiredSdJwt = holder.store(
+                issuance,
+                CredentialRepresentation.SD_JWT,
+                issuedAgo = 2.days,
+                expiration = Clock.System.now() - 1.days,
+            )
+            val vcJwt = holder.store(issuance, CredentialRepresentation.PLAIN_JWT)
+
+            val ordered = holder.orderedCredentials()
+
+            ordered shouldBe listOf(vcJwt, expiredSdJwt)
+        }
     }
 }
 
+/**
+ * Stores a credential of [representation], issued [issuedAgo] before now, as [Issuance.issue] does by default, and
+ * valid until [expiration] if given.
+ */
 private suspend fun HolderAgent.store(
     issuance: Issuance,
     representation: CredentialRepresentation,
+    issuedAgo: Duration = 3.minutes,
+    expiration: Instant? = null,
     afterIssuance: (Issuer.IssuedCredential) -> Unit = {},
 ): SubjectCredentialStore.StoreEntry {
-    val issued = issuance.issue(representation)
+    val issued = issuance.issue(representation, issuedAgo, expiration)
     afterIssuance(issued)
     return storeCredential(issued.toStoreCredentialInput()).getOrThrow()
 }

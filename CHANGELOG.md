@@ -399,6 +399,31 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       `AllClaimsMatchingResult` instead of `ClaimsQueryResults`, so a wallet asking for consent shows that every claim
       is disclosed
     - Add `VcDataModelConstants.CREDENTIAL_SUBJECT`
+    - BREAKING: `CredentialPresentation.DCQLPresentation.credentialQuerySubmissions` and
+      `IsoDeviceRetrievalPresentation.docRequestSubmissions` are no longer nullable, so a presentation always carries
+      the holder's choice, and the holder no longer derives a default submission while creating the response. Build
+      one with the new `CredentialMatchingResult.toDefaultCredentialPresentation()`, which fails if no stored
+      credential satisfies the request. Deprecate `CredentialPresentationRequest.toCredentialPresentation()` without
+      submissions (level `ERROR`); `IsoDeviceRetrieval.toCredentialPresentation(docRequestSubmissions)` has no default
+    - `Holder.createDefaultPresentation` builds its submission with `toDefaultCredentialPresentation`, as do
+      `OpenId4VpHolder.createAuthnResponse` and `finalizeAuthorizationResponse` without a `credentialPresentation`,
+      from `getMatchingCredentials`. `DcApiHolder.finalizeAuthorizationResponse` (also through `OpenId4VpKtorHolder`)
+      builds it from its own `getMatchingCredentials` and passes it on, so only from the credentials in
+      `credentialIds`, which the default ignored before, and does so for an ISO/IEC 18013-7 Annex C request too,
+      which required a presentation before. A request without matching credentials is answered with `access_denied`
+      (OpenID4VP 1.0, 8.5), one without a DCQL query with `invalid_request`, instead of a response without `vp_token`
+    - `DcApiHolder.getMatchingCredentials` restricts the matches to the credentials the platform selected
+      (`credentialIds`) with the new `filterCredentials(predicate)` of `CredentialMatchingResult`,
+      `HolderDCQLQueryMatchingResult` and `HolderIsoDeviceRetrievalQueryMatchingResult`, which keeps each match with
+      its credential. Deprecate `SubjectCredentialStore.StoreEntry.getDcApiId()`, use `calcDcApiId()` of `vck-openid`
+    - BREAKING: Only `DcApiHolder` restricts the matches to the credentials the platform selected:
+      `OpenId4VpHolder.getMatchingCredentials` and `finalizeAuthorizationResponse` without a `credentialPresentation`
+      (also through `OpenId4VpKtorHolder` with an `AuthorizationResponsePreparationState`), and
+      `Iso180137AnnexCHolder.getMatchingCredentials`, match all stored credentials, also for a DC API request.
+      Deprecate `Holder.matchPresentationRequestAgainstCredentialStore` with `filterByIds`, which still filters but
+      has no default for it any more, so a call without it is one of the new overload, which implementations of
+      `Holder` have to implement. Filter in `DcApiHolder.getMatchingCredentials`, or with the overload without it
+      and `filterCredentials`. Remove `filterByIds` from `HolderAgent.matchDeviceRetrievalAgainstCredentialStore`
 - OpenID4VCI:
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see
@@ -430,6 +455,9 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - BREAKING: Add `HolderBindingPolicy.RequireNoKey`, which accepts only credentials without holder binding, so
       exhaustive `when` expressions over `HolderBindingPolicy` need a new branch. `HolderAgent` stores credentials
       under it, e.g. from issuers that require no binding.
+- Holder:
+    - BREAKING: In `HolderAgent` remove the constructor parameter `orderingValidator` as ordering of credentials for
+      default submissions for presentations relies on the timeliness validity and age from now on.
 - OpenID4VP holder binding:
     - An SD-JWT VC without `cnf` is presented without KB-JWT; one with `cnf` needs a KB-JWT with its holder key.
     - BREAKING: Wallets reject transaction data naming a DCQL query without holder binding, and

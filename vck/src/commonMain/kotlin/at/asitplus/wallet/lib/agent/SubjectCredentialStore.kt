@@ -218,6 +218,7 @@ interface SubjectCredentialStore {
             is Iso -> issuerSigned.issuerAuth.payload?.holderKey()
         }
 
+        @Deprecated("Has been renamed to calcDcApiId() and moved to DcApiHolder")
         @Throws(IllegalArgumentException::class)
         fun getDcApiId(): String = when (this) {
             is Vc -> vc.jwtId

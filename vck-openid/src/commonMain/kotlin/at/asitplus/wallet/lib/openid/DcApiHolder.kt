@@ -2,22 +2,30 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.catchingUnwrapped
 import at.asitplus.dcapi.DCAPIResponse
 import at.asitplus.dcapi.DigitalCredentialInterface
 import at.asitplus.dcapi.IsoMdocResponse
+import at.asitplus.iso.sha256
 import at.asitplus.openid.RequestParametersFrom.*
+import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.filterCredentials
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
+import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
 import at.asitplus.wallet.lib.validation.RelyingPartyValidationResult
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.ValidationReport
+import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
 
 /**
@@ -124,6 +132,19 @@ class DcApiHolder @JvmOverloads constructor(
         when (state) {
             is DcApiPreparationState.OpenId4Vp -> openId4VpHolder.getMatchingCredentials(state.state)
             is DcApiPreparationState.Iso180137AnnexC -> iso180137AnnexCHolder.getMatchingCredentials(state.request)
+        }.mapCatching { it.filterBySelectedIdentifiers(state.request.credentialIds) }
+
+    /**
+     * This result for the credentials the platform selected only, i.e. those whose [calcDcApiId] is in
+     * [credentialIds]; without [credentialIds], for all of them. A credential without an identifier, e.g. a VC-JWT,
+     * which is not registered with the platform, is not selected.
+     */
+    private fun CredentialMatchingResult<SubjectCredentialStore.StoreEntry>.filterBySelectedIdentifiers(
+        credentialIds: Collection<String>?,
+    ): CredentialMatchingResult<SubjectCredentialStore.StoreEntry> =
+        if (credentialIds == null) this
+        else filterCredentials { credential ->
+            catchingUnwrapped { credential.calcDcApiId() in credentialIds }.getOrDefault(false)
         }
 
     /**
@@ -133,6 +154,10 @@ class DcApiHolder @JvmOverloads constructor(
      * `toIosIsoMdocResponseBytes()` on iOS. Annex C requires a
      * [CredentialPresentation.IsoDeviceRetrievalPresentation]; OpenID4VP uses the presentation type requested by
      * its [CredentialPresentationRequest].
+     *
+     * Without [credentialPresentation], presents the default submission of the credentials the platform selected, see
+     * [getMatchingCredentials]. An OpenID4VP request they can not satisfy is answered with `access_denied`
+     * (OpenID4VP 1.0, 8.5).
      */
     suspend fun finalizeAuthorizationResponse(
         state: DcApiPreparationState,
@@ -140,33 +165,49 @@ class DcApiHolder @JvmOverloads constructor(
     ): KmmResult<DigitalCredentialInterface> = catching {
         when (state) {
             is DcApiPreparationState.OpenId4Vp -> {
-                val result = openId4VpHolder.finalizeAuthorizationResponse(
+                val presentation = credentialPresentation ?: defaultPresentation(state).getOrElse {
+                    return@catching openId4VpHolder.createAuthnErrorResponse(it, state.state).getOrThrow()
+                        .toDigitalCredential()
+                }
+                openId4VpHolder.finalizeAuthorizationResponse(
                     preparationState = state.state,
-                    credentialPresentation = credentialPresentation,
-                ).getOrThrow()
-                require(result is AuthenticationResponseResult.DcApi) {
-                    "Expected OpenID4VP DC API response"
-                }
-                require(result.params is DigitalCredentialInterface) {
-                    "OpenID4VP DC API response is not a DigitalCredentialInterface"
-                }
-                result.params
+                    credentialPresentation = presentation,
+                ).getOrThrow().toDigitalCredential()
             }
 
             is DcApiPreparationState.Iso180137AnnexC -> {
-                require(credentialPresentation is CredentialPresentation.IsoDeviceRetrievalPresentation) {
+                val presentation = credentialPresentation ?: defaultPresentation(state).getOrThrow()
+                require(presentation is CredentialPresentation.IsoDeviceRetrievalPresentation) {
                     "ISO 18013-7 Annex C requires an ISO Device Retrieval presentation"
                 }
                 IsoMdocResponse(
                     DCAPIResponse(
                         iso180137AnnexCHolder.finalizeResponse(
                             request = state.request,
-                            credentialPresentation = credentialPresentation,
+                            credentialPresentation = presentation,
                         ).getOrThrow()
                     )
                 )
             }
         }
+    }
+
+    /**
+     * The default submission of the credentials the platform selected, see [getMatchingCredentials]. Fails with
+     * [AccessDenied] if they do not satisfy the request (OpenID4VP 1.0, 8.5: "The Wallet did not have the requested
+     * Credentials to satisfy the Authorization Request").
+     */
+    private suspend fun defaultPresentation(state: DcApiPreparationState): KmmResult<CredentialPresentation> =
+        catching {
+            getMatchingCredentials(state).getOrThrow().toDefaultCredentialPresentation().getOrElse {
+                throw AccessDenied("No selected credential satisfies the request", it)
+            }
+        }
+
+    private fun AuthenticationResponseResult.toDigitalCredential(): DigitalCredentialInterface {
+        require(this is AuthenticationResponseResult.DcApi) { "Expected OpenID4VP DC API response" }
+        require(params is DigitalCredentialInterface) { "OpenID4VP DC API response is not a DigitalCredentialInterface" }
+        return params
     }
 }
 
@@ -218,4 +259,24 @@ data class DcApiRequestValidation(
                     relyingParty.report in validationReport.children
         ) { "The report of the relying party is the report of the request, or a child of it" }
     }
+}
+
+
+/**
+ * A stable identifier for registering the credential in the System's DC API picker,
+ * which will get passed back to us in [DcApiRequest.credentialIds] for the credentials the End-User selected there,
+ * to which [DcApiHolder.getMatchingCredentials] restricts the matches. It is the `jti` of a VC-JWT or an SD-JWT,
+ * or else the hex-encoded SHA-256 hash of the serialized SD-JWT, or of the `IssuerSigned` structure of an mdoc, so it
+ * stays the same as long as the credential is stored.
+ *
+ * @throws IllegalArgumentException if the credential can not be serialized
+ */
+@Throws(IllegalArgumentException::class)
+fun SubjectCredentialStore.StoreEntry.calcDcApiId(): String = when (this) {
+    is SubjectCredentialStore.StoreEntry.Vc -> vc.jwtId
+    is SubjectCredentialStore.StoreEntry.SdJwt -> sdJwt.jwtId
+        ?: joseCompliantSerializer.encodeToString(sdJwt).encodeToByteArray().sha256().toHexString()
+
+    is SubjectCredentialStore.StoreEntry.Iso -> coseCompliantSerializer.encodeToByteArray(issuerSigned).sha256()
+        .toHexString()
 }
