@@ -62,6 +62,7 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
+import at.asitplus.wallet.lib.validation.authorityKeyIdentifiers
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
@@ -176,8 +177,7 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
                 credential.decoded.reconstructedJsonObject
             ),
             satisfiesCryptographicHolderBinding = credential.credential.confirmationClaim != null,
-            authorityKeyIdentifiers = credential.decoded.sdJwtSigned.jws.jwsHeader.certificateChain
-                .toDCQLAuthorityKeyIdentifiers(),
+            authorityKeyIdentifiers = credential.authorityKeyIdentifiers.map { DCQLAuthorityKeyIdentifier(it) },
             type = credential.credential.verifiableCredentialType,
         )
 
@@ -222,7 +222,7 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
                 ),
                 documentType = document.docType,
                 satisfiesCryptographicHolderBinding = issuerAuth.payload?.deviceKeyInfo != null,
-                authorityKeyIdentifiers = issuerAuth.authorityKeyIdentifiers().map { DCQLAuthorityKeyIdentifier(it) },
+                authorityKeyIdentifiers = credential.authorityKeyIdentifiers.map { DCQLAuthorityKeyIdentifier(it) },
             )
         }
 

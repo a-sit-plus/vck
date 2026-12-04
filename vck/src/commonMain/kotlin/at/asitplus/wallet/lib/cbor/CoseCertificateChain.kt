@@ -28,8 +28,9 @@ internal fun CoseSigned<*>.certificateChain(): CertificateChain? {
 /**
  * The key identifiers of the authority key identifiers of the certificates in the [certificateChain] of this COSE
  * structure, e.g. of the `IssuerAuth` of an mdoc, which DCQL `trusted_authorities` of type `aki` (OpenID4VP 1.0,
- * 6.1.1) and ISO `issuerIdentifiers` (ISO/IEC DIS 18013-5:2026, 10.2.4) match. Empty without a chain, or if it can not
- * be read, so that nothing matches.
+ * 6.1.1) and ISO `issuerIdentifiers` (ISO/IEC DIS 18013-5:2026, 10.2.4) match in the wallet. Empty without a chain, or
+ * if it can not be read, so that nothing matches. Not authenticated, as the `x5chain` of an `IssuerAuth` is not signed:
+ * a verifier matches the [at.asitplus.wallet.lib.validation.ValidatedCredential.issuerChain] instead.
  */
 internal fun CoseSigned<*>.authorityKeyIdentifiers(): List<ByteArray> =
     catchingUnwrapped { certificateChain() }.getOrNull().orEmpty().mapNotNull { it.authorityKeyIdentifier }

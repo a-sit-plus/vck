@@ -120,6 +120,11 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
       the unprotected header: "An mdoc reader should support the presence of the x5chain element in the protected
       header" (ISO/IEC DIS 18013-5:2026, 12.3.4). The chain is read as signature validation reads it, from either
       header, and not at all if both headers carry different chains
+    - Fix: In the verifier's check (`DCQLQueryAdapter`), `trusted_authorities` of type `aki` match only the
+      certificates the validation vouches for, the new `ValidatedCredential.issuerChain`: the path of the transported
+      chain the issuer trust check authenticated, i.e. the signing certificate alone if it is listed itself, instead
+      of every transported certificate, which anyone can add to the unsigned `x5chain` of an mdoc. Under
+      `TrustPolicy.IntegrityOnly`, the whole transported chain
     - Fix: `DCQLQuery.toIso180137AnnexCDeviceRequest()` fails for what an ISO `DeviceRequest` can not express, instead
       of requesting more or other than the query: `credential_sets` that are all optional, a credential set with an
       option contained in another one, which ISO can not satisfy, as "Exactly one DocumentSet has to be satisfied",
