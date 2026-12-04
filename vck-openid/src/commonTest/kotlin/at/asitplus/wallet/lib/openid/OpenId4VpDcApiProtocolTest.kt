@@ -25,6 +25,8 @@ import at.asitplus.signum.supreme.sign.InvalidSignature
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
+import at.asitplus.wallet.lib.RequestedCredentialSet
+import at.asitplus.wallet.lib.RequestedPresentation
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -77,6 +79,21 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             AtomicAttribute2023,
             MdocClaimReference(AtomicAttribute2023, CLAIM_GIVEN_NAME),
         ),
+    ).toDCQLRequest()
+
+    // The credential as SD-JWT, or else as ISO mdoc, which the holder both stores
+    val sdJwtOrIsoMdocDcqlRequest = CredentialPresentationRequestBuilder(
+        RequestedPresentation(
+            RequestedCredentialSet.oneOf(
+                setOf(RequestedCredential.SdJwt(AtomicAttribute2023)),
+                setOf(
+                    RequestedCredential.Mdoc(
+                        AtomicAttribute2023,
+                        MdocClaimReference(AtomicAttribute2023, CLAIM_GIVEN_NAME),
+                    )
+                ),
+            )
+        )
     ).toDCQLRequest()
 
     fixture {
@@ -442,6 +459,36 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
 
             f.dcApiVerifier.validateAuthnResponse(response, transactionId, callingOrigin).getOrThrow()
                 .shouldBeInstanceOf<AuthnResponseResult.Error>().error shouldBe OAuth2Error(error = "access_denied")
+        }
+
+        test("DC API holder presents by default the option the credential the platform selected satisfies") { f ->
+            // the default submission takes the first satisfiable option, the SD-JWT, without the platform's selection
+            val transactionId = uuid4().toString()
+            val authnRequest = f.createUnsignedAuthnRequest(
+                DcApiRequestOptions(
+                    presentationRequest = DcApiPresentationRequest.Raw(sdJwtOrIsoMdocDcqlRequest),
+                    responseMode = OpenIdConstants.ResponseMode.DcApi,
+                    expectedOrigins = listOf(callingOrigin),
+                    state = transactionId,
+                )
+            )
+            val state = f.dcApiHolder.startAuthorizationResponsePreparation(
+                RequestParametersFrom.OpenId4VpDcApiUnsigned(
+                    parameters = authnRequest,
+                    jsonString = joseCompliantSerializer.encodeToString(authnRequest),
+                    credentialIds = listOf(f.mdocCredentialId),
+                    callingPackageName = callingPackageName,
+                    callingOrigin = callingOrigin,
+                )
+            ).getOrThrow()
+
+            val response = f.dcApiHolder.finalizeAuthorizationResponse(state).getOrThrow()
+
+            f.dcApiVerifier.validateAuthnResponse(response, transactionId, callingOrigin).getOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
+                .singleAcceptedPresentation().issuerSignedItems
+                .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
+                .shouldNotBeNull().elementValue shouldBe "Susanne"
         }
 
         test("DC API unsigned: a request without matching credentials is answered with access_denied") { f ->
