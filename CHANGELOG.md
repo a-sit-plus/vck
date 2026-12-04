@@ -458,6 +458,9 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - BREAKING: Add `HolderBindingPolicy.RequireNoKey`, which accepts only credentials without holder binding, so
       exhaustive `when` expressions over `HolderBindingPolicy` need a new branch. `HolderAgent` stores credentials
       under it, e.g. from issuers that require no binding.
+- Holder:
+    - BREAKING: In `HolderAgent` remove the constructor parameter `orderingValidator` as ordering of credentials for
+      default submissions for presentations relies on the timeliness validity and age from now on.
 - OpenID4VP holder binding:
     - An SD-JWT VC without `cnf` is presented without KB-JWT; one with `cnf` needs a KB-JWT with its holder key.
     - BREAKING: Wallets reject transaction data naming a DCQL query without holder binding, and

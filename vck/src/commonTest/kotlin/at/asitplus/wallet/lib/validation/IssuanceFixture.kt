@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
@@ -21,6 +22,8 @@ import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.matchers.nulls.shouldNotBeNull
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.JsonObject
 
@@ -75,6 +78,25 @@ internal class Issuance(
         DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, representation).getOrThrow()
     ).getOrThrow()
 
+    /**
+     * Issues like [issue] by the same issuer and status list, but issued [issuedAgo] before now, and valid until
+     * [expiration] if given, e.g. in the past for an expired credential.
+     */
+    suspend fun issue(
+        representation: CredentialRepresentation,
+        issuedAgo: Duration,
+        expiration: Instant? = null,
+    ): IssuedCredential = IssuerAgent(
+        keyMaterial = issuer.keyMaterial,
+        issuerCredentialStore = store,
+        issuanceOffset = -issuedAgo,
+        identifier = "https://issuer.example.com/".toUri(),
+        statusListAgent = statusListAgent,
+    ).issueCredential(
+        DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, representation).getOrThrow()
+            .let { if (expiration == null) it else it.withExpiration(expiration) }
+    ).getOrThrow()
+
     fun context(identifier: String? = null) = CredentialValidationContext(
         expectedHolderKeys = setOf(holderKey.publicKey),
         expectedCredentialIdentifier = identifier,
@@ -82,6 +104,12 @@ internal class Issuance(
 }
 
 internal suspend fun issuance() = Issuance(TestCertificateAuthority(), TestCertificateAuthority()).setUp()
+
+private fun CredentialToBeIssued.withExpiration(expiration: Instant): CredentialToBeIssued = when (this) {
+    is CredentialToBeIssued.VcJwt -> copy(expiration = expiration)
+    is CredentialToBeIssued.VcSd -> copy(expiration = expiration)
+    is CredentialToBeIssued.Iso -> copy(expiration = expiration)
+}
 
 internal fun IssuedCredential.input(): CredentialValidationInput = when (this) {
     is IssuedCredential.VcJwt -> CredentialValidationInput.VcJwt(signedVcJws.jws.toString())

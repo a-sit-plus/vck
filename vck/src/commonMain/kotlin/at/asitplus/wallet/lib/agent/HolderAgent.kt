@@ -2,13 +2,13 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
+import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -19,7 +19,6 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
 import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.validation.CheckOutcome
-import at.asitplus.wallet.lib.validation.CredentialChecks
 import at.asitplus.wallet.lib.validation.CredentialStorageResult
 import at.asitplus.wallet.lib.validation.CredentialValidationContext
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
@@ -30,13 +29,15 @@ import at.asitplus.wallet.lib.validation.StatusPolicy
 import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.ValidityPeriod
 import at.asitplus.wallet.lib.validation.firstRejection
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import at.asitplus.wallet.lib.validation.validityPeriod
 import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
+import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * An agent that only implements [Holder], i.e. it can receive credentials from other agents
@@ -52,25 +53,19 @@ class HolderAgent private constructor(
     private val subjectCredentialStore: SubjectCredentialStore,
     private val verifiablePresentationFactory: VerifiablePresentationFactory,
     private val credentialValidator: CredentialValidator,
-    private val orderingValidator: CredentialValidator,
 ) : Holder {
 
     /**
      * A holder whose credentials are all bound to [keyMaterial].
      *
-     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialWithReport], and
-     * orders stored credentials by their time and status, see [getValidCredentialsByPriority], unless
-     * [orderingValidator] is set. Configure it with the trust anchors per credential type and the status list token
-     * resolver; without trust anchors, [storeCredential] checks integrity only.
-     * @param orderingValidator Orders stored credentials by their time and status when matching them against a
-     * presentation request, see [getValidCredentialsByPriority]: e.g. with a status list token resolver that returns
-     * cached tokens only, so that matching, and creating a presentation, never waits for the network. A status that
-     * can not be resolved does not demote a credential. By default [credentialValidator].
+     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialWithReport].
+     * Configure it with the trust anchors per credential type and the status list token resolver;
+     * without trust anchors, [storeCredential] checks integrity only.
      */
+    @Suppress("UNUSED_PARAMETER")
     @Deprecated(
-        "Use the constructor taking a holderKeyResolver, e.g. HolderKeyResolver.single(keyMaterial), and store " +
-                "credentials with prepareCredentialStorageBoundTo or storeCredentialBoundTo and their expected " +
-                "holder keys: only this constructor expects its key by default"
+        "Use the constructor taking a holderKeyResolver, e.g. HolderKeyResolver.single(keyMaterial)," +
+                "and without orderingValidator"
     )
     @JvmOverloads
     constructor(
@@ -86,7 +81,6 @@ class HolderAgent private constructor(
         subjectCredentialStore = subjectCredentialStore,
         verifiablePresentationFactory = verifiablePresentationFactory,
         credentialValidator = credentialValidator,
-        orderingValidator = orderingValidator,
     )
 
     /**
@@ -94,8 +88,9 @@ class HolderAgent private constructor(
      * as a trailing lambda would also match this constructor. Storing a credential needs its expected keys, see
      * [prepareCredentialStorageBoundTo] and [storeCredentialBoundTo].
      *
-     * @param credentialValidator see the constructor taking a [KeyMaterial]
-     * @param orderingValidator see the constructor taking a [KeyMaterial]
+     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialWithReport].
+     * Configure it with the trust anchors per credential type and the status list token resolver;
+     * without trust anchors, [storeCredential] checks integrity only.
      */
     @JvmOverloads
     constructor(
@@ -104,14 +99,12 @@ class HolderAgent private constructor(
         verifiablePresentationFactory: VerifiablePresentationFactory =
             VerifiablePresentationFactory(holderKeyResolver = holderKeyResolver),
         credentialValidator: CredentialValidator = CredentialValidator(),
-        orderingValidator: CredentialValidator = credentialValidator,
     ) : this(
         singleKey = null,
         holderKeyResolver = holderKeyResolver,
         subjectCredentialStore = subjectCredentialStore,
         verifiablePresentationFactory = verifiablePresentationFactory,
         credentialValidator = credentialValidator,
-        orderingValidator = orderingValidator,
     )
 
     /** The one key of this holder. Fails for a holder with a [HolderKeyResolver]. */
@@ -444,59 +437,42 @@ class HolderAgent private constructor(
         subjectCredentialStore.getCredentials().getOrNull()
 
     /**
-     * Gets a list of all stored credentials sorted by preference:
-     * credentials that are verifiably expired, not yet valid, or of a status that is not accepted come last,
-     * see [hasVerifiedProblem] and [orderingValidator].
+     * All stored credentials by preference: those valid now first (not expired, and not before their validity), then
+     * those of selectively disclosable types, then the oldest first, in the order they are stored otherwise.
      */
     private suspend fun getValidCredentialsByPriority(): List<StoreEntry>? {
-        val availableCredentials = getCredentials() ?: return null
-        val presortedCredentials = availableCredentials
-            .sortedBy { it.sortKey() }
-        val demoted = coroutineScope {
-            presortedCredentials.map { async { it.hasVerifiedProblem() } }.awaitAll()
-        }
-        return presortedCredentials.indices
-            .sortedBy { if (demoted[it]) 1 else 0 }
-            .map { presortedCredentials[it] }
+        // Once for all credentials, as a comparator has to compare each pair alike throughout the sort
+        val timeScope = TimeScope(Clock.System.now(), Duration.ZERO)
+        return getCredentials()?.sortedWith(
+            compareBy<StoreEntry> { !it.isValidIn(timeScope) }
+                .thenBy { !it.isSelectivelyDisclosable() }
+                .thenBy { it.issuedAt() }
+        )
+    }
+
+    private fun StoreEntry.isSelectivelyDisclosable() = when (this) {
+        is StoreEntry.Vc -> false
+        is StoreEntry.SdJwt -> true
+        is StoreEntry.Iso -> true
+    }
+
+    private fun StoreEntry.issuedAt() = when (this) {
+        is StoreEntry.Vc -> this.vc.notBefore
+        is StoreEntry.SdJwt -> this.sdJwt.issuedAt ?: this.sdJwt.notBefore ?: Instant.DISTANT_FUTURE
+        is StoreEntry.Iso -> this.issuerSigned.issuerAuth
+            .payload?.validityInfo?.validFrom ?: Instant.DISTANT_FUTURE
     }
 
     /**
-     * The checks for ordering stored credentials, see [hasVerifiedProblem]: they have been validated when stored, so
-     * this checks time and status only, with status list signers trusted as when storing, see [compatibilityPolicy].
+     * Whether [TimeScope.now] is within the validity period of this credential, as the [credentialValidator] checks its
+     * timeliness, see [ValidityPeriod.check]. A credential that does not claim one, e.g. an mdoc whose MSO can not be
+     * read, counts as valid.
      */
-    private val orderingPolicy = ValidationPolicy(
-        trust = TrustPolicy.IntegrityOnly,
-        status = StatusPolicy.ValidateIfPresent(signerTrust = compatibilityPolicy.trust),
-        timeLeeway = compatibilityPolicy.timeLeeway,
-        requireTimeliness = true,
-    )
-
-    /**
-     * Whether this credential is verifiably expired or not yet valid, or has a verified status that is not accepted,
-     * or conflicting statuses. A status that could not be verified, e.g. because the status list token is not
-     * available, does not count, as it would demote every credential while offline.
-     */
-    private suspend fun StoreEntry.hasVerifiedProblem(): Boolean {
-        val input = when (this) {
-            is StoreEntry.Vc -> CredentialValidationInput.VcJwt(vcSerialized)
-            is StoreEntry.SdJwt -> CredentialValidationInput.SdJwtVc(vcSerialized)
-            is StoreEntry.Iso ->
-                CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(issuerSigned))
-        }
-        val checks = catchingUnwrapped {
-            orderingValidator.validate(input, orderingPolicy).report.checks
-        }.getOrNull() as? CredentialChecks ?: return false
-        return checks.timeliness.outcome is CheckOutcome.Failed ||
-                checks.status.mechanisms.any { it.outcome is CheckOutcome.Failed } ||
-                checks.status.agreement is CheckOutcome.Failed
-    }
-
-    /** Prefer credentials with support for selective disclosure. */
-    private fun StoreEntry.sortKey(): Int = when (this) {
-        is StoreEntry.Vc -> 2
-        is StoreEntry.SdJwt -> 1
-        is StoreEntry.Iso -> 1
-    }
+    private fun StoreEntry.isValidIn(timeScope: TimeScope): Boolean = when (this) {
+        is StoreEntry.Vc -> vc.validityPeriod
+        is StoreEntry.SdJwt -> sdJwt.validityPeriod
+        is StoreEntry.Iso -> issuerSigned.issuerAuth.payload?.validityPeriod ?: ValidityPeriod(null, null)
+    }.check(timeScope, "credential") is CheckOutcome.Passed
 
     override suspend fun createDefaultPresentation(
         request: PresentationRequestParameters,
