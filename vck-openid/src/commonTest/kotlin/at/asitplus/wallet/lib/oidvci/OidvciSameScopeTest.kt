@@ -61,7 +61,7 @@ val OidvciSameScopeTest by matrixSuite {
             val authorizationService = SimpleAuthorizationService(
                 requirePushedAuthorizationRequests = false,
                 strategy = CredentialAuthorizationServiceStrategy(
-                    credentialSchemes =  AttributeIndex.schemeSet,
+                    credentialSchemes = AttributeIndex.schemeSet,
                     mapper = mapper,
                 ),
             )
@@ -71,7 +71,7 @@ val OidvciSameScopeTest by matrixSuite {
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
-                credentialSchemes =  AttributeIndex.schemeSet,
+                credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = mapper,
             )
 
@@ -85,8 +85,12 @@ val OidvciSameScopeTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = SameScopeCredentialSchemeMapper(scope.dropLast(1)),
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
             val oauth2Client = OAuth2Client()
+            val client = OpenId4VciClient(
+                proofCreators = listOf(
+                    JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId)
+                )
+            )
             val state = uuid4().toString()
 
             suspend fun getToken(scope: String, setScopeInTokenRequest: Boolean = true): TokenResponseParameters {
@@ -263,6 +267,7 @@ val OidvciSameScopeTest by matrixSuite {
                 .getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .params?.code.shouldNotBeNull()
+
             @Suppress("DEPRECATION")
             val token = authorizationService.token(
                 request = it.oauth2Client.createTokenRequestParameters(

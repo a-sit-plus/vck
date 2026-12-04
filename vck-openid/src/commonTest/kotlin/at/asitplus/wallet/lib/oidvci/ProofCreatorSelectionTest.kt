@@ -53,7 +53,7 @@ val ProofCreatorSelectionTest by matrixSuite {
 
     suspend fun proofOf(format: SupportedCredentialFormat, vararg creators: ProofCreator) =
         OpenId4VciClient(proofCreators = creators.toList())
-            .createCredentialProof(metadata, format, "https://wallet.example.com", "nonce")?.proofs
+            .createCredentialProof(metadata, format, "nonce")?.proofs
 
     test("the first proof created is used") {
         val proof = CredentialRequestProofContainer()
@@ -67,7 +67,7 @@ val ProofCreatorSelectionTest by matrixSuite {
         val proof = CredentialRequestProofContainer()
 
         FakeProofCreator(KmmResult.success(proof))
-            .createProof(metadata.credentialIssuer, bothProofTypes, "https://wallet.example.com", "nonce")
+            .createProof(metadata.credentialIssuer, bothProofTypes, "nonce")
             .getOrThrow().shouldNotBeNull().apply {
                 proofs shouldBeSameInstanceAs proof
                 key.shouldBeNull()
@@ -113,7 +113,7 @@ val ProofCreatorSelectionTest by matrixSuite {
 
         proofOf(
             bothProofTypes,
-            JwtProofCreator(EphemeralKeyWithoutCert()),
+            JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com"),
             FakeProofCreator(KmmResult.success(proof)),
         ) shouldBeSameInstanceAs proof
     }
@@ -124,8 +124,8 @@ val ProofCreatorSelectionTest by matrixSuite {
         ))
         val nextProof = CredentialRequestProofContainer()
 
-        val incompatible = JwtProofCreator(EphemeralKeyWithoutCert())
-            .createProof(metadata.credentialIssuer, jwtProofType, "https://wallet.example.com", "nonce")
+        val incompatible = JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com")
+            .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
 
         proofOf(format, FixedCreatedProofCreator(incompatible), FakeProofCreator(KmmResult.success(nextProof)))
@@ -133,8 +133,8 @@ val ProofCreatorSelectionTest by matrixSuite {
     }
 
     test("an unparseable emitted proof leaves selection to the next creator") {
-        val valid = JwtProofCreator(EphemeralKeyWithoutCert())
-            .createProof(metadata.credentialIssuer, jwtProofType, "https://wallet.example.com", "nonce")
+        val valid = JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com")
+            .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
         val compactParts = valid.proofs.jwt!!.single().toString().split('.')
         val malformedJwt = JwsCompact("${compactParts[0]}.bm90LWpzb24.${compactParts[2]}")
@@ -146,8 +146,8 @@ val ProofCreatorSelectionTest by matrixSuite {
     }
 
     test("a custom proof creator cannot bypass missing algorithm metadata") {
-        val valid = JwtProofCreator(EphemeralKeyWithoutCert())
-            .createProof(metadata.credentialIssuer, jwtProofType, "https://wallet.example.com", "nonce")
+        val valid = JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com")
+            .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
         val format = jwtProofType.copy(supportedProofTypes = mapOf(
             ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = emptyList())
@@ -196,7 +196,6 @@ private class FakeProofCreator(private val result: KmmResult<CredentialRequestPr
     override suspend fun invoke(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CredentialRequestProofContainer?> = result.also { calls++ }
 }
@@ -205,14 +204,12 @@ private class FixedCreatedProofCreator(private val createdProof: CreatedProof) :
     override suspend fun invoke(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CredentialRequestProofContainer?> = KmmResult.success(createdProof.proofs)
 
     override suspend fun createProof(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?,
     ): KmmResult<CreatedProof?> = KmmResult.success(createdProof)
 }

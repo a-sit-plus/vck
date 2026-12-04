@@ -68,18 +68,23 @@ import kotlin.jvm.JvmOverloads
  * 1.0 from 2025-09-16.
  */
 class OpenId4VciClient @JvmOverloads constructor(
-    /**
-     * Used as the issuer in credential proofs when [createCredential] gets no `clientId`. Deprecated, as the `client_id`
-     * belongs to the OAuth 2.0 client: [OpenId4VciProtocolClient.createCredential] passes the one of its [OAuth2Client].
-     */
-    clientId: String = "https://wallet.a-sit.at/app",
     /** Handles credential request encryption and credential response decryption. */
     private val encryptionService: WalletEncryptionService = WalletEncryptionService(),
     /** First one to create a proof for a given credential is selected for the [CredentialRequestParameters]. */
     private val proofCreators: List<ProofCreator>,
 ) {
-
-    private val defaultClientId = clientId
+    @Deprecated("Use the constructor without clientId, which moves to JwtProofCreator")
+    constructor(
+        /**
+         * Used as the issuer in credential proofs when [createCredential] gets no `clientId`. Deprecated, as the `client_id`
+         * belongs to the OAuth 2.0 client: [OpenId4VciProtocolClient.createCredential] passes the one of its [OAuth2Client].
+         */
+        clientId: String = "https://wallet.a-sit.at/app",
+        /** Handles credential request encryption and credential response decryption. */
+        encryptionService: WalletEncryptionService = WalletEncryptionService(),
+        /** First one to create a proof for a given credential is selected for the [CredentialRequestParameters]. */
+        proofCreators: List<ProofCreator>,
+    ) : this(encryptionService, proofCreators)
 
     /**
      * What [JwtProofCreator] and [AttestationProofCreator] pass to their `loadKeyAttestation`, to load a key
@@ -245,34 +250,17 @@ class OpenId4VciClient @JvmOverloads constructor(
         )
     }.toSet()
 
-    /**
-     * Extract [SupportedCredentialFormat] from [metadata] by filtering according to [requestOptions].
-     */
+    @Deprecated(
+        "Moved to companion object",
+        ReplaceWith(
+            "Companion.selectSupportedCredentialFormat(requestOptions, metadata)",
+            "at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion"
+        )
+    )
     fun selectSupportedCredentialFormat(
         requestOptions: RequestOptions,
         metadata: IssuerMetadata,
-    ): SupportedCredentialFormat? = metadata.supportedCredentialConfigurations.values.filter {
-        it.format.toRepresentation() == requestOptions.representation
-    }.firstOrNull {
-        when (requestOptions.representation) {
-            PLAIN_JWT -> when (it) {
-                is SupportedCredentialFormatW3cVcJwt -> it.credentialDefinition.types
-                is SupportedCredentialFormatW3cVcJwtJsonLd -> it.credentialDefinition.type
-                is SupportedCredentialFormatW3cVcJsonLd -> it.credentialDefinition.type
-                else -> listOf()
-            }.contains(requestOptions.credentialScheme.vcType!!)
-
-            SD_JWT -> when (it) {
-                is SupportedCredentialFormatSdJwt -> it.sdJwtVcType
-                else -> null
-            } == requestOptions.credentialScheme.sdJwtType!!
-
-            ISO_MDOC -> when (it) {
-                is SupportedCredentialFormatIsoMdoc -> it.docType
-                else -> null
-            } == requestOptions.credentialScheme.isoDocType!!
-        }
-    }
+    ): SupportedCredentialFormat? = Companion.selectSupportedCredentialFormat(requestOptions, metadata)
 
     /**
      * Prepared credential request from [prepareCredentialRequests], to be put one-by-one into [createCredential]
@@ -419,6 +407,19 @@ class OpenId4VciClient @JvmOverloads constructor(
         return parameters.map { PreparedCredentialRequest(configurationId, it, format) }
     }
 
+    @Deprecated(
+        "Use method without clientId",
+        ReplaceWith("createCredential(tokenResponse, metadata, credentialFormat, clientNonce, previouslyRequestedScope)")
+    )
+    suspend fun createCredential(
+        tokenResponse: TokenResponseParameters,
+        metadata: IssuerMetadata,
+        credentialFormat: SupportedCredentialFormat,
+        clientNonce: String? = null,
+        previouslyRequestedScope: String? = null,
+        clientId: String,
+    ) = createCredential(tokenResponse, metadata, credentialFormat, clientNonce, previouslyRequestedScope)
+
     /**
      * Creates the credential request to be sent to the credential issuer.
      * Send each request with [OpenId4VciProtocolClient.credentialRequest], which adds the access token from
@@ -435,7 +436,6 @@ class OpenId4VciClient @JvmOverloads constructor(
      * the value from there, exactly [ClientNonceResponse.clientNonce]
      * @param previouslyRequestedScope the `scope` value requested in the token request, since the authorization server
      * may not set it in [tokenResponse]
-     * @param clientId the `client_id` of the OAuth 2.0 client, used as the issuer of proof JWTs
      */
     suspend fun createCredential(
         tokenResponse: TokenResponseParameters,
@@ -443,7 +443,6 @@ class OpenId4VciClient @JvmOverloads constructor(
         credentialFormat: SupportedCredentialFormat,
         clientNonce: String? = null,
         previouslyRequestedScope: String? = null,
-        clientId: String = defaultClientId,
     ): KmmResult<Collection<CredentialRequest>> = catching {
         prepareCredentialRequests(
             tokenResponse = tokenResponse,
@@ -451,11 +450,22 @@ class OpenId4VciClient @JvmOverloads constructor(
             credentialFormats = setOf(credentialFormat),
             previouslyRequestedScope = previouslyRequestedScope
         ).getOrThrow().map {
-            it.withProofAndEncryption(metadata, clientNonce, clientId)
+            it.withProofAndEncryption(metadata, clientNonce)
         }.map {
             it.wrap(metadata)
         }
     }
+
+    @Deprecated(
+        "Use method without clientId",
+        ReplaceWith("createCredential(metadata, credentialConfigurationId, clientNonce)")
+    )
+    suspend fun createCredential(
+        metadata: IssuerMetadata,
+        credentialConfigurationId: String,
+        clientNonce: String? = null,
+        clientId: String,
+    ) = createCredential(metadata, credentialConfigurationId, clientNonce)
 
     /**
      * Creates the credential request for exactly one credential, to be sent to the credential issuer.
@@ -472,21 +482,29 @@ class OpenId4VciClient @JvmOverloads constructor(
      * [IssuerMetadata.supportedCredentialConfigurations]
      * @param clientNonce if required by the issuer (see [IssuerMetadata.nonceEndpointUrl]),
      * the value from there, exactly [ClientNonceResponse.clientNonce]
-     * @param clientId the `client_id` of the OAuth 2.0 client, used as the issuer of proof JWTs
      */
     suspend fun createCredential(
         metadata: IssuerMetadata,
         credentialConfigurationId: String,
         clientNonce: String? = null,
-        clientId: String = defaultClientId,
     ): KmmResult<CredentialRequest> = catching {
         createCredential(
             request = prepareCredentialRequests(setOf(credentialConfigurationId), metadata).getOrThrow().single(),
             metadata = metadata,
             clientNonce = clientNonce,
-            clientId = clientId,
         ).getOrThrow()
     }
+
+    @Deprecated(
+        "Use method without clientId",
+        ReplaceWith("createCredential(request, metadata, clientNonce)")
+    )
+    suspend fun createCredential(
+        request: PreparedCredentialRequest,
+        metadata: IssuerMetadata,
+        clientNonce: String? = null,
+        clientId: String
+    ) = createCredential(request, metadata, clientNonce)
 
     /**
      * Creates the credential request for [request], prepared with [prepareCredentialRequests], with a proof for its
@@ -499,15 +517,13 @@ class OpenId4VciClient @JvmOverloads constructor(
      * @param metadata the issuer's metadata, see [IssuerMetadata]
      * @param clientNonce if required by the issuer (see [IssuerMetadata.nonceEndpointUrl]),
      * the value from there, exactly [ClientNonceResponse.clientNonce]
-     * @param clientId the `client_id` of the OAuth 2.0 client, used as the issuer of proof JWTs
      */
     suspend fun createCredential(
         request: PreparedCredentialRequest,
         metadata: IssuerMetadata,
         clientNonce: String? = null,
-        clientId: String = defaultClientId,
     ): KmmResult<CredentialRequest> = catching {
-        request.withProofAndEncryption(metadata, clientNonce, clientId).wrap(metadata)
+        request.withProofAndEncryption(metadata, clientNonce).wrap(metadata)
     }
 
     /** The [parameters] of a request with a proof of [proofKeys], before encryption. */
@@ -524,9 +540,8 @@ class OpenId4VciClient @JvmOverloads constructor(
     private suspend fun PreparedCredentialRequest.withProofAndEncryption(
         metadata: IssuerMetadata,
         clientNonce: String?,
-        clientId: String,
     ): RequestWithProof {
-        val proof = createCredentialProof(metadata, credentialFormat, clientId, clientNonce)
+        val proof = createCredentialProof(metadata, credentialFormat, clientNonce)
         // A proof is sent whenever proof types are listed (8.2), also without binding methods
         val bindingRequiredByIssuer = credentialFormat.supportedBindingMethods != null
         check(!bindingRequiredByIssuer || proof != null) {
@@ -563,7 +578,6 @@ class OpenId4VciClient @JvmOverloads constructor(
     internal suspend fun createCredentialProof(
         metadata: IssuerMetadata,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?
     ): CreatedProof? {
         val failures = mutableListOf<Throwable>()
@@ -571,7 +585,6 @@ class OpenId4VciClient @JvmOverloads constructor(
             val result = creator.createProof(
                 credentialIssuer = metadata.credentialIssuer,
                 credentialFormat = credentialFormat,
-                clientId = clientId,
                 clientNonce = clientNonce,
             )
             result.getOrNull()?.let { created ->
@@ -682,5 +695,33 @@ class OpenId4VciClient @JvmOverloads constructor(
             SD_JWT -> CredentialValidationInput.SdJwtVc(this)
             ISO_MDOC -> CredentialValidationInput.IsoMdoc(decodeToByteArray(Base64UrlStrict))
         }
+
+    companion object {
+        fun selectSupportedCredentialFormat(
+            requestOptions: RequestOptions,
+            metadata: IssuerMetadata,
+        ): SupportedCredentialFormat? = metadata.supportedCredentialConfigurations.values.filter {
+            it.format.toRepresentation() == requestOptions.representation
+        }.firstOrNull {
+            when (requestOptions.representation) {
+                PLAIN_JWT -> when (it) {
+                    is SupportedCredentialFormatW3cVcJwt -> it.credentialDefinition.types
+                    is SupportedCredentialFormatW3cVcJwtJsonLd -> it.credentialDefinition.type
+                    is SupportedCredentialFormatW3cVcJsonLd -> it.credentialDefinition.type
+                    else -> listOf()
+                }.contains(requestOptions.credentialScheme.vcType!!)
+
+                SD_JWT -> when (it) {
+                    is SupportedCredentialFormatSdJwt -> it.sdJwtVcType
+                    else -> null
+                } == requestOptions.credentialScheme.sdJwtType!!
+
+                ISO_MDOC -> when (it) {
+                    is SupportedCredentialFormatIsoMdoc -> it.docType
+                    else -> null
+                } == requestOptions.credentialScheme.isoDocType!!
+            }
+        }
+    }
 
 }
