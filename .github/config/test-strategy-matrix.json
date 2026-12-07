@@ -3,23 +3,23 @@
     {
       "os": "ubuntu-latest",
       "name": "jvmRunner",
-      "testCommand": "./gradlew jvmTest"
+      "testCommand": "git clone --quiet --filter=blob:none https://github.com/a-sit-plus/signum.git ../signum && git -C ../signum checkout --quiet 582570af0babaea2466e237b9e662f54b7eebd24 && ./gradlew jvmTest"
     },
     {
       "os": "ubuntu-latest",
       "name": "androidRunner",
       "enableKvm": true,
-      "testCommand": "./gradlew lintAndroidMain pixelAVDAndroidDeviceTest"
+      "testCommand": "git clone --quiet --filter=blob:none https://github.com/a-sit-plus/signum.git ../signum && git -C ../signum checkout --quiet 582570af0babaea2466e237b9e662f54b7eebd24 && ./gradlew lintAndroidMain pixelAVDAndroidDeviceTest"
     },
     {
       "os": "macos-latest",
       "name": "iosRunner",
-      "testCommand": "./gradlew iosArm64MainKlibrary iosSimulatorArm64MainKlibrary iosSimulatorArm64Test"
+      "testCommand": "git clone --quiet --filter=blob:none https://github.com/a-sit-plus/signum.git ../signum && git -C ../signum checkout --quiet 582570af0babaea2466e237b9e662f54b7eebd24 && ./gradlew iosArm64MainKlibrary iosSimulatorArm64MainKlibrary iosSimulatorArm64Test"
     },
     {
       "os": "macos-latest",
       "name": "swiftRunner",
-      "testCommand": "./.github/scripts/test-swift-package.sh"
+      "testCommand": "git clone --quiet --filter=blob:none https://github.com/a-sit-plus/signum.git ../signum && git -C ../signum checkout --quiet 582570af0babaea2466e237b9e662f54b7eebd24 && ./.github/scripts/test-swift-package.sh"
     }
   ]
 }
