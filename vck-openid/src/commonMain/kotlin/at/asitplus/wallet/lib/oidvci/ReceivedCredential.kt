@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.oidvci
 
 import at.asitplus.KmmResult
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.lib.agent.CredentialRenewalInfo
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
@@ -24,7 +24,7 @@ sealed interface ReceivedCredential {
      */
     data class Decoded @JvmOverloads constructor(
         val input: CredentialValidationInput,
-        val proofKeys: Set<CryptoPublicKey> = emptySet(),
+        val proofKeys: Set<PublicKey> = emptySet(),
         val holderBindingRequired: Boolean = true,
     ) : ReceivedCredential
 

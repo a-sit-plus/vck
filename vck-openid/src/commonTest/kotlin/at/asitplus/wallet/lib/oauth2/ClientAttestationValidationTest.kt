@@ -306,7 +306,7 @@ private class WalletProvider private constructor(
     companion object {
         suspend operator fun invoke(): WalletProvider {
             val authority = TestCertificateAuthority()
-            return WalletProvider(authority, authority.issue())
+            return WalletProvider(authority, authority.issue(), EphemeralKeyWithoutCert())
         }
     }
 }

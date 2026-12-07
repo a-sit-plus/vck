@@ -11,7 +11,6 @@ import at.asitplus.openid.RequestParametersFrom.*
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -25,6 +24,7 @@ import at.asitplus.wallet.lib.validation.RelyingPartyValidationResult
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.ValidationReport
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
 
@@ -36,7 +36,7 @@ import kotlin.jvm.JvmOverloads
  * entry point and delegates the protocol-specific work to [OpenId4VpHolder] or [Iso180137AnnexCHolder].
  */
 class DcApiHolder @JvmOverloads constructor(
-    private val holder: Holder = HolderAgent(keyMaterial = EphemeralKeyWithoutCert()),
+    private val holder: Holder,
     private val openId4VpHolder: OpenId4VpHolder = OpenId4VpHolder(holder = holder),
     private val iso180137AnnexCHolder: Iso180137AnnexCHolder = Iso180137AnnexCHolder(holder = holder),
     /**
@@ -139,12 +139,16 @@ class DcApiHolder @JvmOverloads constructor(
      * [credentialIds]; without [credentialIds], for all of them. A credential without an identifier, e.g. a VC-JWT,
      * which is not registered with the platform, is not selected.
      */
-    private fun CredentialMatchingResult<SubjectCredentialStore.StoreEntry>.filterBySelectedIdentifiers(
+    private suspend fun CredentialMatchingResult<SubjectCredentialStore.StoreEntry>.filterBySelectedIdentifiers(
         credentialIds: Collection<String>?,
     ): CredentialMatchingResult<SubjectCredentialStore.StoreEntry> =
         if (credentialIds == null) this
-        else filterCredentials { credential ->
-            catchingUnwrapped { credential.calcDcApiId() in credentialIds }.getOrDefault(false)
+        else {
+            // Computing the identifiers suspends, the filter does not
+            val selected = matchingResult.credentials.filter { credential ->
+                catchingUnwrapped { credential.calcDcApiId() in credentialIds }.getOrDefault(false)
+            }
+            filterCredentials { credential -> selected.any { it === credential } }
         }
 
     /**
@@ -271,8 +275,8 @@ data class DcApiRequestValidation(
  *
  * @throws IllegalArgumentException if the credential can not be serialized
  */
-@Throws(IllegalArgumentException::class)
-fun SubjectCredentialStore.StoreEntry.calcDcApiId(): String = when (this) {
+@Throws(IllegalArgumentException::class, CancellationException::class)
+suspend fun SubjectCredentialStore.StoreEntry.calcDcApiId(): String = when (this) {
     is SubjectCredentialStore.StoreEntry.Vc -> vc.jwtId
     is SubjectCredentialStore.StoreEntry.SdJwt -> sdJwt.jwtId
         ?: joseCompliantSerializer.encodeToString(sdJwt).encodeToByteArray().sha256().toHexString()

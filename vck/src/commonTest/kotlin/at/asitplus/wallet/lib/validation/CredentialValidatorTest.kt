@@ -9,13 +9,13 @@ import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.supreme.hash.digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
@@ -61,11 +61,6 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
-import kotlin.random.Random
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Instant
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
@@ -77,6 +72,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import net.orandja.obor.codec.Cbor
 import net.orandja.obor.data.CborMap
 import net.orandja.obor.data.CborObject
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 
 /** The digest of [disclosure] with the hash function of this payload's `_sd_alg` (RFC 9901, 4.1.1, 4.2.3). */
 private fun JsonObject.digestOf(disclosure: String) =
@@ -268,10 +268,11 @@ val CredentialValidatorTest by matrixSuite {
 
         "JWT claims other than those of the credential fail semantics" {
             val issuance = issuance()
+            val otherSubject = EphemeralKeyWithoutCert().publicKey.didEncoded
             listOf<(VerifiableCredentialJws) -> VerifiableCredentialJws>(
                 { it.copy(issuer = "https://other.example.com/") },
                 { it.copy(jwtId = "urn:uuid:${uuid4()}") },
-                { it.copy(subject = EphemeralKeyWithoutCert().publicKey.didEncoded) },
+                { it.copy(subject = otherSubject) },
                 { it.copy(notBefore = it.notBefore - 1.hours) },
                 { it.copy(expiration = it.expiration?.plus(1.hours)) },
                 { it.copy(expiration = null) },
@@ -407,9 +408,10 @@ val CredentialValidatorTest by matrixSuite {
         "a claim disclosed below a claim that must not be selectively disclosed fails its structure" {
             val issuance = issuance()
             val disclosure = SelectiveDisclosureItem(Random.nextBytes(16), "kid", JsonPrimitive("key-1")).toDisclosure()
+            val disclosureDigests = digestsOf(disclosure)
             val sdJwt = issuance.sdJwtWithPayload { payload ->
                 val cnf = payload.getValue("cnf").jsonObject
-                val digests = JsonArray(listOf(payload.digestOf(disclosure)))
+                val digests = JsonArray(listOf(payload.digestOf(disclosureDigests)))
                 JsonObject(payload + ("cnf" to JsonObject(cnf + (SdJwtConstants.NAME_SD to digests))))
             } + "$disclosure~"
 
@@ -426,8 +428,9 @@ val CredentialValidatorTest by matrixSuite {
             val issuance = issuance()
             val disclosure =
                 SelectiveDisclosureItem(Random.nextBytes(16), null, JsonPrimitive("urn:example")).toDisclosure()
+            val disclosureDigests = digestsOf(disclosure)
             val sdJwt = issuance.sdJwtWithPayload { payload ->
-                val element = JsonObject(mapOf("..." to payload.digestOf(disclosure)))
+                val element = JsonObject(mapOf("..." to payload.digestOf(disclosureDigests)))
                 JsonObject(payload + ("aka_vcts" to JsonArray(listOf(element))))
             } + "$disclosure~"
 

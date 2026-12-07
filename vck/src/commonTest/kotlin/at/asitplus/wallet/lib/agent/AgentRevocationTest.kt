@@ -16,7 +16,7 @@ import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
-import at.asitplus.signum.supreme.sign.Verifier.Success
+import at.asitplus.signum.indispensable.sign.SignatureVerifier
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueIsoMdoc
@@ -46,11 +46,11 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 
 val AgentRevocationTest by matrixSuite {
 
@@ -58,16 +58,23 @@ val AgentRevocationTest by matrixSuite {
         runBlocking {
             val issuerCredentialStore = InMemoryIssuerCredentialStore()
             val expectedRevokedIndexes = issuerCredentialStore.revokeRandomCredentials()
+            val issuerKey = EphemeralKeyWithoutCert()
+            val statusListKey = EphemeralKeyWithSelfSignedCert()
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 val issuerCredentialStore = issuerCredentialStore
                 val expectedRevokedIndexes = expectedRevokedIndexes
                 val issuer = IssuerAgent(
+                    keyMaterial = issuerKey,
                     issuerCredentialStore = issuerCredentialStore,
                     identifier = "https://issuer.example.com/".toUri(),
                     randomSource = RandomSource.Default
                 )
-                val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
+                val statusListIssuer = StatusListAgent(
+                    keyMaterial = statusListKey,
+                    issuerCredentialStore = issuerCredentialStore,
+                )
+                val verifierKeyMaterial = verifierKey
 
             }
         }
@@ -146,7 +153,10 @@ val AgentRevocationTest by matrixSuite {
 
         "encoding to a known value works" {
             val issuerCredentialStore = InMemoryIssuerCredentialStore()
-            val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
+            val statusListIssuer = StatusListAgent(
+                keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                issuerCredentialStore = issuerCredentialStore,
+            )
             val expectedRevokedIndexes: List<ULong> = listOf(1U, 2U, 4U, 6U, 7U, 9U, 10U, 12U, 13U, 14U)
             issuerCredentialStore.revokeCredentialsWithIndexes(expectedRevokedIndexes)
 

@@ -22,12 +22,12 @@ val StoreEntryHolderKeyTest by matrixSuite {
     fixture {
         object {
             val issuer = IssuerAgent(
-                keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                keyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() },
                 issuerCredentialStore = InMemoryIssuerCredentialStore(),
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             )
-            val holderKeyMaterial = EphemeralKeyWithoutCert()
+            val holderKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
             val holder = HolderAgent(holderKeyMaterial)
 
             suspend fun vcEntry() = holder.storeCredential(

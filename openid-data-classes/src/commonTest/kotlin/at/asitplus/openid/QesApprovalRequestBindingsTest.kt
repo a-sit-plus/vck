@@ -1,12 +1,12 @@
 package at.asitplus.openid
 
+import at.asitplus.awesn1.ObjectIdentifier
 import at.asitplus.csc.bindings.QesApprovalDocument
 import at.asitplus.csc.datamodel.basic.SignatureQualifier
 import at.asitplus.csc.datamodel.documents.AccessControlMethod
 import at.asitplus.csc.datamodel.documents.DocumentInfo
 import at.asitplus.csc.datamodel.documents.DocumentReference
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf

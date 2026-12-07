@@ -1,10 +1,11 @@
 package at.asitplus.iso
 
-import at.asitplus.signum.indispensable.CryptoSignature
+import at.asitplus.signum.indispensable.Signature
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -673,7 +674,7 @@ val DeviceRequestMatchingTest by matrixSuite {
                 CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
                 null,
                 null,
-                CryptoSignature.RSA(byteArrayOf()),
+                RsaSignature(byteArrayOf()),
                 MobileSecurityObject.serializer(),
             )
             val issuerSigned = IssuerSigned.fromIssuerSignedItems(

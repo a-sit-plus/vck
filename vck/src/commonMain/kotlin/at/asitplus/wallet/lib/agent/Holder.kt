@@ -98,9 +98,12 @@ interface Holder {
     ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>> =
         matchPresentationRequestAgainstCredentialStore(presentationRequest).map { matching ->
             if (filterByIds == null) matching
-            else matching.filterCredentials { entry ->
-                @Suppress("DEPRECATION")
-                catchingUnwrapped { entry.getDcApiId() in filterByIds }.getOrDefault(false)
+            else {
+                val kept = matching.matchingResult.credentials.filter { entry ->
+                    @Suppress("DEPRECATION")
+                    catchingUnwrapped { entry.getDcApiId() in filterByIds }.getOrDefault(false)
+                }
+                matching.filterCredentials { entry -> kept.any { it === entry } }
             }
         }
 

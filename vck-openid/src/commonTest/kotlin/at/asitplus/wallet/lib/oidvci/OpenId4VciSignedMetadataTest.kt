@@ -1,5 +1,8 @@
 package at.asitplus.wallet.lib.oidvci
 
+import at.asitplus.awesn1.Asn1String
+import at.asitplus.awesn1.ObjectIdentifier
+import at.asitplus.awesn1.crypto.pki.X500AttributeTypeAndValue
 import at.asitplus.etsi.relyingParty.WrpConstants
 import at.asitplus.etsi.relyingParty.WrpCredential
 import at.asitplus.etsi.relyingParty.WrpCredentialMeta
@@ -12,16 +15,15 @@ import at.asitplus.openid.IssuerInfo
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.asn1.Asn1Time
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
+import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.Name
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
-import at.asitplus.signum.indispensable.pki.X509Certificate
-import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
-import at.asitplus.signum.supreme.asKmmResult
+import at.asitplus.signum.indispensable.pki.attributes.CommonName
+import at.asitplus.signum.indispensable.sign.sign
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.ReceivedHttpResponse
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -46,6 +48,7 @@ import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import com.ionspin.kotlin.bignum.integer.BigInteger
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -211,15 +214,16 @@ private class SigningIssuer private constructor(
     private val provider: TestCertificateAuthority,
     private val registrar: TestCertificateAuthority,
     accessKey: KeyMaterial,
-    accessCertificate: X509Certificate,
+    accessCertificate: Certificate,
     registrationCertificate: String,
+    issuerKey: KeyMaterial,
 ) {
     val server = OpenId4VciServer(
         authorizationService = SimpleAuthorizationService(
             strategy = CredentialAuthorizationServiceStrategy(AttributeIndex.schemeSet),
             publicContext = ISSUER,
         ),
-        issuer = IssuerAgent(identifier = ISSUER.toUri()),
+        issuer = IssuerAgent(keyMaterial = issuerKey, identifier = ISSUER.toUri()),
         credentialSchemes = AttributeIndex.schemeSet,
         publicContext = ISSUER,
         signMetadata = SignJwt(accessKey, { header, _ -> header.copy(certificateChain = listOf(accessCertificate)) }),
@@ -256,7 +260,8 @@ private class SigningIssuer private constructor(
                 registrar,
                 accessKey,
                 accessCertificate(providerKey, accessKey),
-                registrationCertificate
+                registrationCertificate,
+                EphemeralKeyWithoutCert(),
             )
         }
 
@@ -297,28 +302,31 @@ private class SigningIssuer private constructor(
         }
 
         /** A WRPAC issued by [providerKey], with the identifier of a legal person (ETSI TS 119 475 V1.2.1, 5.1.2). */
-        private suspend fun accessCertificate(providerKey: KeyMaterial, accessKey: KeyMaterial): X509Certificate {
-            val algorithm = providerKey.signatureAlgorithm.toX509SignatureAlgorithm().getOrThrow()
+        private suspend fun accessCertificate(providerKey: KeyMaterial, accessKey: KeyMaterial): Certificate {
             val notBefore = Clock.System.now().truncateToSeconds()
             val tbsCertificate = TbsCertificate(
-                version = 2,
-                serialNumber = Random.nextBytes(8),
-                issuerName = listOf(
-                    RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.UTF8(PROVIDER_NAME)))
+                serialNumber = BigInteger.fromLong(Random.nextLong(1, Long.MAX_VALUE)),
+                issuerName = Name(listOf(RelativeDistinguishedName(CommonName(PROVIDER_NAME)))),
+                subjectName = Name(
+                    listOf(
+                        RelativeDistinguishedName(CommonName("PID Provider")),
+                        // Signum has no typed organizationIdentifier, so the attribute is decoded from its encoding
+                        RelativeDistinguishedName(
+                            AttributeTypeAndValue.fromAsn1(
+                                X500AttributeTypeAndValue(
+                                    ObjectIdentifier("2.5.4.97"),
+                                    Asn1String.UTF8(IDENTIFIER).encodeToTlv(),
+                                )
+                            )
+                        ),
+                    )
                 ),
-                subjectName = listOf(
-                    RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.UTF8("PID Provider"))),
-                    RelativeDistinguishedName(
-                        AttributeTypeAndValue.Other(ObjectIdentifier("2.5.4.97"), Asn1String.UTF8(IDENTIFIER)),
-                    ),
-                ),
-                validFrom = Asn1Time(notBefore),
-                validUntil = Asn1Time(notBefore + 30.days),
-                signatureAlgorithm = algorithm,
+                validFrom = notBefore,
+                validUntil = notBefore + 30.days,
+                signatureAlgorithm = providerKey.signatureAlgorithm,
                 publicKey = accessKey.publicKey,
             )
-            val signature = providerKey.sign(tbsCertificate.encodeToDer()).asKmmResult().getOrThrow()
-            return X509Certificate(tbsCertificate, algorithm, signature)
+            return providerKey.sign(tbsCertificate)
         }
     }
 }

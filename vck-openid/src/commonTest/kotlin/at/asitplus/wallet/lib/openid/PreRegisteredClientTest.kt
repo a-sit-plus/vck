@@ -62,10 +62,12 @@ val PreRegisteredClientTest by matrixSuite {
             val holderAgent = HolderAgent(holderKeyMaterial).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial)
             }
+            val verifierKey = EphemeralKeyWithoutCert()
+            val decryptionKey = EphemeralKeyWithoutCert()
             object {
                 val holderAgent = holderAgent
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
-                val decryptionKeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial = verifierKey
+                val decryptionKeyMaterial = decryptionKey
                 val clientId = "PRE-REGISTERED-CLIENT-${uuid4()}"
                 val redirectUrl = "https://example.com/rp/${uuid4()}"
                 val walletUrl = "https://example.com/wallet/${uuid4()}"

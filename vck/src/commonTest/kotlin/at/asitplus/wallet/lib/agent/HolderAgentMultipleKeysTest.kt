@@ -10,7 +10,7 @@ import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
-import at.asitplus.signum.supreme.sign.SignatureInput
+import at.asitplus.signum.indispensable.sign.SignatureInput
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
@@ -33,19 +33,20 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 
 val HolderAgentMultipleKeysTest by matrixSuite {
 
     fixture {
         object {
             val issuer = IssuerAgent(
-                keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                keyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() },
                 issuerCredentialStore = InMemoryIssuerCredentialStore(),
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             )
-            val first = CountingKeyMaterial(EphemeralKeyWithSelfSignedCert())
-            val second = CountingKeyMaterial(EphemeralKeyWithSelfSignedCert())
+            val first = CountingKeyMaterial(runBlocking { EphemeralKeyWithSelfSignedCert() })
+            val second = CountingKeyMaterial(runBlocking { EphemeralKeyWithSelfSignedCert() })
             val store = InMemorySubjectCredentialStore()
             val resolver = HolderKeyResolver { bound ->
                 catching { listOf(first, second).first { it.publicKey == bound } }
@@ -167,10 +168,8 @@ private class CountingKeyMaterial(private val key: KeyMaterial) : KeyMaterial by
     var signatures = 0
         private set
 
-    // Delegation forwards the overloads with a default body as well, so override each one
+    // The overloads for a ByteArray and a Sequence<ByteArray> are extensions calling this one
     override suspend fun sign(data: SignatureInput) = key.sign(data).also { signatures++ }
-    override suspend fun sign(data: ByteArray) = key.sign(data).also { signatures++ }
-    override suspend fun sign(data: Sequence<ByteArray>) = key.sign(data).also { signatures++ }
 }
 
 private fun docRequest(scheme: IsoMdocCredentialScheme, claim: String) = DocRequest(

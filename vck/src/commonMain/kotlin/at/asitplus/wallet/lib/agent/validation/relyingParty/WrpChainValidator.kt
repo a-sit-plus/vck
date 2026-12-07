@@ -1,7 +1,8 @@
 package at.asitplus.wallet.lib.agent.validation.relyingParty
 
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.etsi.isCertificateAuthority
 import at.asitplus.wallet.lib.etsi.isExpired
@@ -14,9 +15,9 @@ import io.github.aakira.napier.Napier
  * Validates [chain] against [trusted] anchors at [TimeScope.now], tolerating [TimeScope.timeLeeway]: every certificate
  * is valid and issued by the next one, and the last one is either one of [trusted] or issued by one of them.
  */
-internal fun requireChainToAnchor(
+internal suspend fun requireChainToAnchor(
     chain: CertificateChain,
-    trusted: Collection<X509Certificate>,
+    trusted: Collection<Certificate>,
     timeScope: TimeScope,
 ) {
     val now = timeScope.now
@@ -47,8 +48,8 @@ internal fun requireChainToAnchor(
 
     require(trusted.isNotEmpty()) { "No trusted root certificates configured for request validation." }
     val top = chain.last()
-    val topDer = top.encodeToDer()
-    if (trusted.none { it.encodeToDer().contentEquals(topDer) }) {
+    val topDer = top.asn1.toDer()
+    if (trusted.none { it.asn1.toDer().contentEquals(topDer) }) {
         top.isTrustedBy(trusted.toList(), now, leeway).getOrThrow()
     }
     Napier.d("Chain validation completed (full chain validity enforced).")

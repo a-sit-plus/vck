@@ -1,7 +1,10 @@
 package at.asitplus.wallet.lib.jws
 
 import at.asitplus.catching
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.catchingUnwrapped
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
@@ -13,8 +16,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.leaf
-import at.asitplus.signum.supreme.hash.digest
-import at.asitplus.signum.supreme.sign.Verifier
+import at.asitplus.signum.indispensable.sign.SignatureVerifier
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
@@ -22,14 +24,20 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.throwables.shouldThrowAny
+import io.kotest.engine.runBlocking
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.matthewnelson.encoding.base64.Base64
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.random.Random
 
@@ -154,7 +162,7 @@ val JwsServiceTest by matrixSuite {
                 .payload shouldBe it.randomPayload
         }
 
-        val dummyVerifier = VerifyJwsObjectFun { catching { Verifier.Success } }
+        val dummyVerifier = VerifyJwsObjectFun { catching { SignatureVerifier.Success } }
         val jadesVerifier = VerifyJwsObjectJades(verifyJwsObject = dummyVerifier)
 
         test("JAdES verification passes with valid x5t#o parameter (SHA-384)") {

@@ -50,6 +50,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 
 val OidvciSameScopeTest by matrixSuite {
@@ -68,6 +69,7 @@ val OidvciSameScopeTest by matrixSuite {
             val issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -79,6 +81,7 @@ val OidvciSameScopeTest by matrixSuite {
             val substringScopeIssuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     identifier = "https://other-issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -203,6 +206,7 @@ val OidvciSameScopeTest by matrixSuite {
             val issuer = OpenId4VciServer(
                 authorizationService = adapter,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://validated-token.example.com".toUri(),
                     randomSource = RandomSource.Default,
                 ),
@@ -229,7 +233,7 @@ val OidvciSameScopeTest by matrixSuite {
             // Same as the test below, but with sender-constrained JWT access tokens instead of bearer tokens:
             // one access token must authorize more than one credential request
             val tokenUrl = "https://jwt-issuer.example.com/token"
-            val tokenService = TokenService.jwt()
+            val tokenService = TokenService.jwt(keyMaterial = EphemeralKeyWithoutCert())
             val authorizationService = SimpleAuthorizationService(
                 requirePushedAuthorizationRequests = false,
                 strategy = CredentialAuthorizationServiceStrategy(

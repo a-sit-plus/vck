@@ -60,7 +60,7 @@ class AuthorizationServerFixture(
 ) {
     val strategy = CredentialAuthorizationServiceStrategy(AttributeIndex.schemeSet)
     val requestedScope = strategy.validScopes().split(" ").first()
-    val clientAuthKeyMaterial = EphemeralKeyWithoutCert()
+    val clientAuthKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
     val clientId = "https://example.com/rp"
 
     /** Signs the client attestations, with a certificate issued by an anchor of [authorizationService]. */
@@ -87,6 +87,7 @@ class AuthorizationServerFixture(
             )
         } ?: NoopClientAuthenticationService,
         tokenService = TokenService.jwt(
+            keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
             issueRefreshTokens = true,
             dpopNonceService = proofNonceService,
             verificationAlgorithms = dpopAlgorithms,
@@ -97,6 +98,7 @@ class AuthorizationServerFixture(
 
     val openId4VciServer = OpenId4VciServer(
         issuer = IssuerAgent(
+            keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
             identifier = "https://issuer.example.com/".toUri(),
             randomSource = RandomSource.Default
         ),
@@ -128,7 +130,7 @@ class AuthorizationServerFixture(
                 )
             }
         },
-        dpopKeyMaterial = if (useSingleKey) clientAuthKeyMaterial else EphemeralKeyWithoutCert(),
+        dpopKeyMaterial = if (useSingleKey) clientAuthKeyMaterial else null,
         randomSource = RandomSource.Default,
         verifyTokenIntrospectionJwt = verifyTokenIntrospectionJwt,
     )

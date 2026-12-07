@@ -1,6 +1,8 @@
 package at.asitplus.wallet.lib.jws
 
 import at.asitplus.signum.indispensable.ECCurve
+import at.asitplus.signum.indispensable.ShortWeierstrassCurve
+import at.asitplus.signum.indispensable.iosEncoded
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.ensureSize
@@ -14,7 +16,7 @@ import java.security.interfaces.ECPublicKey
 val JsonWebKeyJvmTest by matrixSuite {
 
     data class KeyMaterial(
-        val ecCurve: ECCurve,
+        val ecCurve: ShortWeierstrassCurve,
         val keyPair: KeyPair,
     )
 

@@ -24,6 +24,7 @@ import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.jsonObject
@@ -35,9 +36,10 @@ val AgentComplexSdJwtDcqlTest by matrixSuite {
         object {
             val issuer = IssuerAgent(
                 identifier = "https://issuer.example.com/".toUri(),
-                randomSource = RandomSource.Default
+                randomSource = RandomSource.Default,
+                keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
             )
-            val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
+            val holderKeyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() }
             val holder = HolderAgent(holderKeyMaterial)
             val verifierId = "urn:${uuid4()}"
             val verifier = NonceChallengeVerifier(

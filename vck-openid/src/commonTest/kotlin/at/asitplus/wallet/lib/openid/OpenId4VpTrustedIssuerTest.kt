@@ -65,9 +65,10 @@ private suspend fun holderWithSdJwtFrom(ca: TestCertificateAuthority): HolderAge
     }
 }
 
-private fun verifierTrusting(trustedIssuers: TrustedCertificates): OpenId4VpVerifier {
+private suspend fun verifierTrusting(trustedIssuers: TrustedCertificates): OpenId4VpVerifier {
     val clientId = "https://example.com/rp/${uuid4()}"
     return OpenId4VpVerifier(
+        keyMaterial = EphemeralKeyWithoutCert(),
         clientIdScheme = ClientIdScheme.RedirectUri(clientId),
         credentialValidator = CredentialValidator(
             trustAnchors = CredentialTrustScopes(

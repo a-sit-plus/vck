@@ -5,7 +5,7 @@ import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
@@ -42,11 +42,11 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.json.jsonPrimitive
 
 object TestUtils {
 
@@ -126,7 +126,7 @@ object TestUtils {
     suspend fun CredentialIssuanceResult.Success.verifySdJwtCredential(
         claimName: String,
         expectedClaimValue: String,
-        credentialKey: CryptoPublicKey,
+        credentialKey: PublicKey,
     ) {
         val group = issued.shouldBeSingleton().first()
         group.scheme shouldBe AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)

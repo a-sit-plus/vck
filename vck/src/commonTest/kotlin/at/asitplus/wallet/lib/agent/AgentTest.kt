@@ -39,6 +39,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 
 
 val AgentTest by matrixSuite {
@@ -51,13 +52,17 @@ val AgentTest by matrixSuite {
 
                 val issuerIdentifier = "https://issuer.example.com/${uuid4()}"
                 val issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     issuerCredentialStore = issuerCredentialStore,
                     identifier = issuerIdentifier.toUri(),
                     randomSource = RandomSource.Default
                 )
-                val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
+                val statusListIssuer = StatusListAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() },
+                    issuerCredentialStore = issuerCredentialStore,
+                )
                 val validator = statusCheckingValidator(statusListIssuer, format)
-                val holderKeyMaterial = EphemeralKeyWithoutCert()
+                val holderKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
                 val verifierId = "urn:${uuid4()}"
                 val holder = HolderAgent(
                     keyMaterial = holderKeyMaterial,

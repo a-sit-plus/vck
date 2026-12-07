@@ -40,9 +40,10 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
                 issueAndStoreSdJwt(it, holderKeyMaterial)
                 issueAndStoreSdJwt(it, holderKeyMaterial, euPidSdJwtScheme)
             }
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 val euPidSdJwtScheme = euPidSdJwtScheme
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial = verifierKey
                 val clientId = "https://example.com/rp/${uuid4()}"
                 val walletUrl = "https://example.com/wallet/${uuid4()}"
 

@@ -1,11 +1,13 @@
 package at.asitplus.wallet.lib.jws
 
 import at.asitplus.KmmResult
+import at.asitplus.awesn1.encoding.encodeTo4Bytes
 import at.asitplus.catching
-import at.asitplus.signum.indispensable.CryptoPublicKey
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.KeyAgreementPrivateValue
-import at.asitplus.signum.indispensable.asn1.encoding.encodeTo4Bytes
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
+import at.asitplus.signum.indispensable.agree.keyAgreement
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.JsonWebKey
@@ -25,6 +27,12 @@ import at.asitplus.signum.indispensable.josef.jsonWebKeyBytes
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.pki.leaf
+import at.asitplus.signum.indispensable.sign.ECDSASigner
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
+import at.asitplus.signum.indispensable.sign.SignatureVerifier
+import at.asitplus.signum.indispensable.sign.Signer
+import at.asitplus.signum.indispensable.sign.sign
+import at.asitplus.signum.indispensable.sign.signature
 import at.asitplus.signum.indispensable.symmetric.AuthCapability
 import at.asitplus.signum.indispensable.symmetric.KeyType
 import at.asitplus.signum.indispensable.symmetric.NonceTrait
@@ -40,11 +48,6 @@ import at.asitplus.signum.indispensable.symmetric.nonce
 import at.asitplus.signum.indispensable.symmetric.randomKey
 import at.asitplus.signum.indispensable.symmetric.requiresNonce
 import at.asitplus.signum.supreme.agree.Ephemeral
-import at.asitplus.signum.supreme.agree.keyAgreement
-import at.asitplus.signum.supreme.asKmmResult
-import at.asitplus.signum.supreme.hash.digest
-import at.asitplus.signum.supreme.sign.Signer
-import at.asitplus.signum.supreme.sign.Verifier
 import at.asitplus.signum.supreme.symmetric.decrypt
 import at.asitplus.signum.supreme.symmetric.encrypt
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
@@ -144,7 +147,7 @@ class SignJwt<P : Any>(
             JwsCompact(
                 protectedHeader = header,
                 payload = joseCompliantSerializer.encodeToString(serializer, payload).encodeToByteArray(),
-                signer = { keyMaterial.sign(it).asKmmResult().getOrThrow().rawByteArray }
+                signer = { keyMaterial.sign(it).signature.rawByteArray }
             ),
             payload
         )
@@ -174,7 +177,7 @@ class SignJwtExt<P : Any>(
             JwsCompact(
                 protectedHeader = header,
                 payload = joseCompliantSerializer.encodeToString(serializer, payload).encodeToByteArray(),
-                signer = { keyMaterial.sign(it).asKmmResult().getOrThrow().rawByteArray }
+                signer = { keyMaterial.sign(it).signature.rawByteArray }
             ),
             payload
         )
@@ -200,12 +203,12 @@ class EncryptJwe : EncryptJweFun {
     ) = catching {
         val crv = recipientKey.curve
             ?: throw IllegalArgumentException("No curve in recipient key")
-        val ephemeralKeyPair = KeyAgreementPrivateValue.ECDH.Ephemeral(crv).getOrThrow()
+        val ephemeralKeyPair = KeyAgreementPrivateValue.ECDH.Ephemeral(crv)
         val jweEncryption = header.encryption
             ?: throw IllegalArgumentException("No encryption in JWE header")
         val jweHeader = header.copy(
             jsonWebKey = recipientKey,
-            ephemeralKeyPair = ephemeralKeyPair.publicValue.asCryptoPublicKey().toJsonWebKey()
+            ephemeralKeyPair = ephemeralKeyPair.publicValue.asPublicKey().toJsonWebKey()
         )
         JweUtils.encryptJwe(ephemeralKeyPair, recipientKey, jweEncryption, jweHeader, payload)
     }
@@ -221,7 +224,7 @@ fun interface EncryptJweSymmetricFun {
 
 /** Create a [JweEncrypted], setting values for [JweHeader]. */
 class EncryptJweSymmetric(
-    val keyMaterial: SymmetricKey<AuthCapability<out KeyType>, NonceTrait, out KeyType>,
+    val keyMaterial: SymmetricKey<*>,
 ) : EncryptJweSymmetricFun {
     override suspend operator fun invoke(
         header: JweHeader,
@@ -243,7 +246,7 @@ object JweUtils {
      * per [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-4.6),
      * and [NIST.800-56A](http://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-56Ar2.pdf)
      */
-    fun concatKdf(
+    suspend fun concatKdf(
         z: ByteArray,
         jweEncryption: JweEncryption,
         apu: ByteArray?,
@@ -270,25 +273,22 @@ object JweUtils {
         jweHeader: JweHeader,
         payload: String,
     ): JweEncrypted {
-        val cryptoPublicKey = recipientKey.toCryptoPublicKey().getOrThrow()
-        require(cryptoPublicKey is CryptoPublicKey.EC)
-        val z = ephemeralKeyPair.keyAgreement(cryptoPublicKey).getOrThrow()
+        val cryptoPublicKey = recipientKey.toPublicKey()
+        require(cryptoPublicKey is EcdsaPublicKey)
+        val z = ephemeralKeyPair.keyAgreement(cryptoPublicKey)
         val intermediateKey = concatKdf(
             z,
             jweEncryption,
             jweHeader.agreementPartyUInfo,
             jweHeader.agreementPartyVInfo,
         )
-        val algorithm = jweEncryption.algorithm
-        require(algorithm.requiresNonce())
-        require(algorithm.isAuthenticated())
-        val key = algorithm.keyFromIntermediate(intermediateKey)
+        val key = jweEncryption.algorithm.keyFromIntermediate(intermediateKey)
 
         val headerSerialized = joseCompliantSerializer.encodeToString(jweHeader)
         val aad = headerSerialized.encodeToByteArray()
         val aadForCipher = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encodeToByteArray(aad)
         val bytes = payload.encodeToByteArray()
-        val sealedBox = key.encrypt(data = bytes, authenticatedData = aadForCipher).getOrThrow()
+        val sealedBox = key.encrypt(data = bytes, authenticatedData = aadForCipher)
 
         return JweEncrypted(jweHeader, aad, null, sealedBox.nonce, sealedBox.encryptedData, sealedBox.authTag)
     }
@@ -298,9 +298,8 @@ object JweUtils {
         header: JweHeader,
         jweObject: JweEncrypted,
     ): JweDecrypted<String> {
-        val z = (keyMaterial.getUnderLyingSigner() as Signer.ECDSA)
-            .keyAgreement(header.ephemeralKeyPair?.toCryptoPublicKey()?.getOrThrow() as CryptoPublicKey.EC)
-            .getOrThrow()
+        val z = (keyMaterial.getUnderLyingSigner() as ECDSASigner)
+            .keyAgreement(header.ephemeralKeyPair?.toPublicKey() as EcdsaPublicKey)
         val intermediateKey = concatKdf(
             z,
             header.encryption!!,
@@ -308,22 +307,19 @@ object JweUtils {
             header.agreementPartyVInfo
         )
         require(header.algorithm == JweAlgorithm.ECDH_ES)
-        val algorithm = header.encryption!!.algorithm
-        require(algorithm.requiresNonce())
-        require(algorithm.isAuthenticated())
-        val key = algorithm.keyFromIntermediate(intermediateKey)
+        val key = header.encryption!!.algorithm.keyFromIntermediate(intermediateKey)
         val iv = jweObject.iv
         val aad = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encodeToByteArray(jweObject.headerAsParsed)
         val ciphertext = jweObject.ciphertext
         val authTag = jweObject.authTag
-        val plaintext = key.decrypt(iv, ciphertext, authTag, aad).getOrThrow()
+        val plaintext = key.decrypt(iv, ciphertext, authTag, aad)
         val plainObject = plaintext.decodeToString()
 
         return JweDecrypted(header, plainObject)
     }
 
     internal suspend fun encryptJwe(
-        key: SymmetricKey<AuthCapability<out KeyType>, NonceTrait, out KeyType>,
+        key: SymmetricKey<*>,
         jweHeader: JweHeader,
         payload: String,
     ): JweEncrypted {
@@ -332,11 +328,8 @@ object JweUtils {
         if (key.algorithm != keyAlgorithm)
             throw IllegalArgumentException("Key algorithm mismatch: $keyAlgorithm != ${key.algorithm}")
 
-        val contentAlgorithm = jweHeader.encryption!!.algorithm
-        require(contentAlgorithm.requiresNonce())
-        require(contentAlgorithm.isAuthenticated())
-        val contentKey = contentAlgorithm.randomKey()
-        val encryptedKey = key.encrypt(contentKey.jsonWebKeyBytes.getOrThrow()).getOrThrow()
+        val contentKey = jweHeader.encryption!!.algorithm.randomAuthenticatedKey()
+        val encryptedKey = key.encrypt(contentKey.jsonWebKeyBytes)
 
         val headerWithContentKeyParams = jweHeader.copy(
             initializationVector = if (encryptedKey.hasNonce()) encryptedKey.nonce else null,
@@ -346,7 +339,7 @@ object JweUtils {
         val aad = headerSerialized.encodeToByteArray()
         val aadForCipher = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encodeToByteArray(aad)
         val bytes = payload.encodeToByteArray()
-        val sealedBox = contentKey.encrypt(bytes, aadForCipher).getOrThrow()
+        val sealedBox = contentKey.encrypt(bytes, aadForCipher)
 
         return JweEncrypted(
             headerWithContentKeyParams,
@@ -374,21 +367,21 @@ object JweUtils {
                 nonce = header.initializationVector!!,
                 encryptedData = jweObject.encryptedKey!!,
                 authTag = header.authenticationTag!!,
-            ).getOrThrow()
+            )
         } else if (key is SymmetricKey.Integrated.Authenticating.WithoutNonce) {
             key.decrypt(
                 encryptedData = jweObject.encryptedKey!!,
                 authTag = header.authenticationTag!!,
-            ).getOrThrow()
+            )
         } else if (key is SymmetricKey.Integrated.NonAuthenticating.WithoutNonce) {
             key.decrypt(
                 encryptedData = jweObject.encryptedKey!!,
-            ).getOrThrow()
+            )
         } else if (key is SymmetricKey.Integrated.NonAuthenticating.RequiringNonce) {
             key.decrypt(
                 nonce = header.initializationVector!!,
                 encryptedData = jweObject.encryptedKey!!,
-            ).getOrThrow()
+            )
         } else {
             throw IllegalArgumentException("Unsupported key type: $key")
         }
@@ -399,19 +392,19 @@ object JweUtils {
         // does not work as the method called doesn't guarantee the contract?
         //val contentKey = header.encryption!!.symmetricKeyFromJsonWebKeyBytes(contentKeyBytes).getOrThrow()
         val contentKey = if (contentAlgorithm.isIntegrated()) {
-            contentAlgorithm.keyFrom(contentKeyBytes).getOrThrow()
+            contentAlgorithm.keyFrom(contentKeyBytes)
         } else {
             contentAlgorithm.keyFrom(
                 contentKeyBytes.drop(contentKeyBytes.size / 2).toByteArray(),
                 contentKeyBytes.take(contentKeyBytes.size / 2).toByteArray()
-            ).getOrThrow()
+            )
         }
 
         val iv = jweObject.iv
         val aad = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encodeToByteArray(jweObject.headerAsParsed)
         val ciphertext = jweObject.ciphertext
         val authTag = jweObject.authTag
-        val plaintext = contentKey.decrypt(iv, ciphertext, authTag, aad).getOrThrow()
+        val plaintext = contentKey.decrypt(iv, ciphertext, authTag, aad)
         val plainObject = plaintext.decodeToString()
 
         return JweDecrypted(header, plainObject)
@@ -445,7 +438,7 @@ class DecryptJwe(
         require(enc.algorithm.isAuthenticated())
         val epk = header.ephemeralKeyPair
             ?: throw IllegalArgumentException("No epk in JWE header")
-        require(epk.toCryptoPublicKey().getOrThrow() is CryptoPublicKey.EC)
+        require(epk.toPublicKey() is EcdsaPublicKey)
         JweUtils.decryptJwe(keyMaterial, header, jweObject)
     }
 
@@ -478,14 +471,13 @@ class DecryptJweWithEphemeralKey(
  * Use when the content is encrypted for a pre-shared secret between parties.
  */
 class DecryptJweSymmetric(
-    val keyMaterial: SymmetricKey<AuthCapability<out KeyType>, NonceTrait, out KeyType>,
+    val keyMaterial: SymmetricKey<*>,
 ) : DecryptJweFun {
     override suspend operator fun invoke(
         jweObject: JweEncrypted,
     ) = catching {
         val header = jweObject.header
-        header.algorithm
-            ?: throw IllegalArgumentException("No algorithm in JWE header")
+        if (header.algorithm == null) throw IllegalArgumentException("No algorithm in JWE header")
         val enc = header.encryption
             ?: throw IllegalArgumentException("No encryption in JWE header")
         val algorithm = enc.algorithm
@@ -516,8 +508,8 @@ fun interface PublicJsonWebKeyLookup {
 fun interface VerifyJwsSignatureFun {
     suspend operator fun invoke(
         jwsObject: JwsCompact,
-        publicKey: CryptoPublicKey,
-    ): KmmResult<Verifier.Success>
+        publicKey: PublicKey,
+    ): KmmResult<SignatureVerifier.Success>
 }
 
 /**
@@ -529,7 +521,7 @@ class VerifyJwsSignature @JvmOverloads constructor(
 ) : VerifyJwsSignatureFun {
     override suspend operator fun invoke(
         jwsObject: JwsCompact,
-        publicKey: CryptoPublicKey,
+        publicKey: PublicKey,
     ) = catching {
         val jwsAlgorithm = jwsObject.jwsHeader.algorithm
         require(jwsAlgorithm is JwsAlgorithm.Signature) { "Algorithm not supported: $jwsAlgorithm" }
@@ -546,7 +538,7 @@ fun interface VerifyJwsSignatureWithKeyFun {
     suspend operator fun invoke(
         jwsObject: JwsCompact,
         signer: JsonWebKey,
-    ): KmmResult<Verifier.Success>
+    ): KmmResult<SignatureVerifier.Success>
 }
 
 /**
@@ -589,7 +581,7 @@ class VerifyJwsSignatureWithCnf @JvmOverloads constructor(
     /**
      * Loads all referenced [JsonWebKey]s, i.e. from [ConfirmationClaim.jsonWebKey] and [ConfirmationClaim.jsonWebKeySetUrl].
      */
-    private suspend fun ConfirmationClaim.loadPublicKeys(): Set<CryptoPublicKey> =
+    private suspend fun ConfirmationClaim.loadPublicKeys(): Set<PublicKey> =
         setOfNotNull(
             jsonWebKey?.toCryptoPublicKey()?.getOrNull(),
             jsonWebKeySetUrl?.let { retrieveJwkFromKeySetUrl(it, keyId) }
@@ -601,10 +593,10 @@ class VerifyJwsSignatureWithCnf @JvmOverloads constructor(
     private suspend fun retrieveJwkFromKeySetUrl(
         jku: String,
         keyId: String?,
-    ): CryptoPublicKey? =
+    ): PublicKey? =
         jwkSetRetriever(jku)?.keys?.let { keys ->
             (keys.firstOrNull { it.keyId == keyId } ?: keys.singleOrNull())
-        }?.toCryptoPublicKey()?.getOrNull()
+        }?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
 
 }
 
@@ -628,14 +620,14 @@ class VerifyJwsObjectTrustedCertificate @JvmOverloads constructor(
     override suspend operator fun invoke(jwsObject: JwsCompact) = catching {
         val signingCertificate = jwsObject.jwsHeader.certificateChain
             .requireTrustedSigningCertificate(trustedIssuers)
-        verifyJwsSignature(jwsObject, signingCertificate.decodedPublicKey.getOrThrow()).getOrThrow()
+        verifyJwsSignature(jwsObject, signingCertificate.publicKey).getOrThrow()
     }
 }
 
 fun interface VerifyJwsObjectFun {
     suspend operator fun invoke(
         jwsObject: JwsCompact,
-    ): KmmResult<Verifier.Success>
+    ): KmmResult<SignatureVerifier.Success>
 }
 
 /**
@@ -663,14 +655,14 @@ class VerifyJwsObject @JvmOverloads constructor(
         require(jwsObject.loadPublicKeys().any { verifyJwsSignature(jwsObject, it).isSuccess }) {
             "Invalid Signature"
         }
-        Verifier.Success
+        SignatureVerifier.Success
     }
 
     /**
      * Returns a list of public keys that may have been used to sign this [JwsCompact]
      * by evaluating its header values (see [JwsHeader.jsonWebKey], [JwsHeader.jsonWebKeySetUrl]).
      */
-    private suspend fun JwsCompact.loadPublicKeys(): Set<CryptoPublicKey> =
+    private suspend fun JwsCompact.loadPublicKeys(): Set<PublicKey> =
         jwsHeader.publicKey?.let { setOf(it) }
             ?: jwsHeader.jsonWebKeySetUrl?.let {
                 retrieveJwkFromKeySetUrl(it, jwsHeader.keyId)?.let { setOf(it) }
@@ -682,10 +674,10 @@ class VerifyJwsObject @JvmOverloads constructor(
     private suspend fun retrieveJwkFromKeySetUrl(
         jku: String,
         keyId: String?,
-    ): CryptoPublicKey? =
+    ): PublicKey? =
         jwkSetRetriever(jku)?.keys?.let { keys ->
             (keys.firstOrNull { it.keyId == keyId } ?: keys.singleOrNull())
-        }?.toCryptoPublicKey()?.getOrNull()
+        }?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
 
 }
 
@@ -716,7 +708,7 @@ class VerifyJwsObjectTrusted @JvmOverloads constructor(
         require(candidates.any { verifyJwsSignature(jwsObject, it).isSuccess }) {
             "Invalid Signature"
         }
-        Verifier.Success
+        SignatureVerifier.Success
     }
 }
 
@@ -737,10 +729,10 @@ class VerifyJwsObjectJades @JvmOverloads constructor(
         @SerialName("digVal") val digVal: String
     )
 
-    override suspend operator fun invoke(jwsObject: JwsCompact): KmmResult<Verifier.Success> = catching {
+    override suspend operator fun invoke(jwsObject: JwsCompact): KmmResult<SignatureVerifier.Success> = catching {
         verifyJwsObject(jwsObject).getOrThrow()
         validateX5tO(jwsObject).getOrThrow()
-        Verifier.Success
+        SignatureVerifier.Success
     }
 
     /**
@@ -797,6 +789,6 @@ private fun SymmetricEncryptionAlgorithm<AuthCapability.Authenticated<*>, NonceT
     keyFrom(
         jweKeyBytes.drop(jweKeyBytes.size / 2).toByteArray(),
         jweKeyBytes.take(jweKeyBytes.size / 2).toByteArray()
-    ).getOrThrow()
+    )
 else
-    keyFrom(jweKeyBytes).getOrThrow()) as SymmetricKey<AuthCapability.Authenticated<*>, NonceTrait.Required, *>)
+    keyFrom(jweKeyBytes)) as SymmetricKey<AuthCapability.Authenticated<*>, NonceTrait.Required, *>)

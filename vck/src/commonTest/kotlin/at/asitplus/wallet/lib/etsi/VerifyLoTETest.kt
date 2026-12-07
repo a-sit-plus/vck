@@ -1,18 +1,17 @@
 package at.asitplus.wallet.lib.etsi
 
+import at.asitplus.awesn1.Asn1String
+import at.asitplus.awesn1.Asn1Time
 import at.asitplus.etsi.ListOfTrustedEntities
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.asn1.Asn1Time
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
-import at.asitplus.signum.supreme.asKmmResult
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -133,7 +132,7 @@ private suspend fun operatorKey(organization: String = OPERATOR): KeyMaterial {
         publicKey = key.publicKey,
     )
     val signature = key.sign(tbsCertificate.encodeToDer()).asKmmResult().getOrThrow()
-    return KeyWithFixedCert(key, X509Certificate(tbsCertificate, algorithm, signature))
+    return KeyWithFixedCert(key, Certificate(tbsCertificate, algorithm, signature))
 }
 
 private suspend fun sign(operator: KeyMaterial, payload: String): String = JwsCompact(

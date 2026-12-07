@@ -3,7 +3,7 @@ package at.asitplus.wallet.lib.oauth2
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.openid.OpenIdConstants
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 
 /**
@@ -63,7 +63,7 @@ data class AuthenticatedClient(
     /** `client_id` from the request */
     override val clientId: String,
     /** The client's public key, if it presented credentials. */
-    val publicKey: CryptoPublicKey?
+    val publicKey: PublicKey?
 ) : ClientBinding
 
 /** Self-stated client ID, not verified in any way */

@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.procedures.iso
 
+import at.asitplus.awesn1.Asn1EncapsulatingOctetString
 import at.asitplus.iso.AlternativeDataElementsSet
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
@@ -20,7 +21,6 @@ import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.UseCase
 import at.asitplus.iso.ZkRequest
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
@@ -44,7 +44,6 @@ import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MD
 import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc3986.toUri
-import at.asitplus.wallet.lib.procedures.dcql.AuthorityKeyIdentifier
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialTrustScope
 import at.asitplus.wallet.lib.validation.CredentialTrustScopes
@@ -92,8 +91,8 @@ val DeviceRequestAdapterTest by matrixSuite {
         UseCase(mandatory = mandatory, documentSets = documentSets.map { set -> set.map { it.toUInt() } })
 
     /** An mdoc of [AtomicAttribute2023], issued with all its data elements, signed with [issuerKey]. */
-    suspend fun issued(issuerKey: KeyMaterial = EphemeralKeyWithoutCert()): IssuerSigned = IssuerAgent(
-        keyMaterial = issuerKey,
+    suspend fun issued(issuerKey: KeyMaterial? = null): IssuerSigned = IssuerAgent(
+        keyMaterial = issuerKey ?: EphemeralKeyWithoutCert(),
         identifier = "https://issuer.example.com/".toUri(),
         randomSource = RandomSource.Default,
     ).issueCredential(
@@ -369,14 +368,11 @@ val DeviceRequestAdapterTest by matrixSuite {
 
     "issuer identifiers" - {
         val authorityKeyIdentifier = Random.nextBytes(20)
-        val issuerKey = EphemeralKeyWithSelfSignedCert(
+
+        /** An issuer key whose certificate is issued under the requested authority. */
+        suspend fun issuerKey() = EphemeralKeyWithSelfSignedCert(
             extensions = listOf(
-                X509CertificateExtension(
-                    oid = AuthorityKeyIdentifier.oid,
-                    value = Asn1EncapsulatingOctetString(
-                        listOf(AuthorityKeyIdentifier(authorityKeyIdentifier).encodeToTlv())
-                    ),
-                )
+                AuthorityKeyIdentifier(keyIdentifier = authorityKeyIdentifier)
             )
         )
         val request = deviceRequest(
@@ -387,7 +383,7 @@ val DeviceRequestAdapterTest by matrixSuite {
         )
 
         "a document of an mdoc issued under a requested authority answers the request" {
-            val documents = listOf(document(issued(issuerKey), CLAIM_GIVEN_NAME))
+            val documents = listOf(document(issued(issuerKey()), CLAIM_GIVEN_NAME))
 
             val outcome = DeviceRequestAdapter(request).checkAcceptedDocuments(documents)
 
@@ -423,7 +419,7 @@ val DeviceRequestAdapterTest by matrixSuite {
         }
 
         "a document of an mdoc whose trusted signing certificate is issued under a requested authority answers it" {
-            val documents = listOf(trustingSigner(issued(issuerKey)))
+            val documents = listOf(trustingSigner(issued(issuerKey())))
 
             val outcome = DeviceRequestAdapter(request).checkAcceptedDocuments(documents)
 

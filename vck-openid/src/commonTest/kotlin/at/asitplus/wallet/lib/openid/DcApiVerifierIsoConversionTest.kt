@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.openid
 
+import at.asitplus.awesn1.ObjectIdentifier
 import at.asitplus.dcapi.request.IsoMdocRequest
 import at.asitplus.iso.AlternativeDataElementsSet
 import at.asitplus.iso.ElementReference
@@ -10,7 +11,6 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.QCertCreationAcceptance
 import at.asitplus.openid.TransactionData
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
@@ -37,6 +37,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 
 val DcApiVerifierIsoConversionTest by matrixSuite {
     val ageOver18 = MdocClaimReference(MDL_NAMESPACE, AGE_OVER_18)
@@ -228,7 +229,7 @@ private class StoreRecordingVerifier {
     val storedAuthnRequests = RecordingMapStore<String, Any>()
     val storedIsoMdocRequests = RecordingMapStore<String, Any>()
     val verifier = DcApiVerifier(
-        keyMaterial = EphemeralKeyWithoutCert(),
+        keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
         clientIdScheme = ClientIdScheme.PreRegistered(
             clientId = "dc-api-rp-${uuid4()}",
             redirectUri = "https://example.com/callback",

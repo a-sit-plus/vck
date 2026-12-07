@@ -5,19 +5,20 @@ import at.asitplus.catching
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.CryptoPublicKey
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.HMAC
-import at.asitplus.signum.indispensable.KeyAgreementPrivateValue
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
+import at.asitplus.signum.indispensable.agree.keyAgreement
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseMac
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.kdf.HKDF
+import at.asitplus.signum.indispensable.kdf.deriveKey
+import at.asitplus.signum.indispensable.mac.HMAC
+import at.asitplus.signum.indispensable.mac.mac
 import at.asitplus.signum.indispensable.misc.bit
-import at.asitplus.signum.supreme.agree.keyAgreement
-import at.asitplus.signum.supreme.hash.digest
-import at.asitplus.signum.supreme.kdf.deriveKey
-import at.asitplus.signum.supreme.mac.mac
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import kotlinx.serialization.encodeToByteArray
 
 /**
@@ -28,7 +29,7 @@ import kotlinx.serialization.encodeToByteArray
  */
 internal suspend fun Document.verifyDeviceMac(
     deviceMac: CoseMac<ByteArray>,
-    deviceKey: CryptoPublicKey,
+    deviceKey: PublicKey,
     eReaderKey: KeyAgreementPrivateValue.ECDH,
     sessionTranscript: SessionTranscript,
 ): KmmResult<Unit> = catching {
@@ -36,20 +37,20 @@ internal suspend fun Document.verifyDeviceMac(
         "deviceMac has to use HMAC 256/256, not ${deviceMac.protectedHeader.algorithm}"
     }
     require(deviceMac.payload == null) { "deviceMac has to authenticate the detached DeviceAuthenticationBytes" }
-    require(deviceKey is CryptoPublicKey.EC) { "MAC authentication requires an EC device key, not $deviceKey" }
-    val readerCurve = eReaderKey.publicValue.asCryptoPublicKey().curve
+    require(deviceKey is EcdsaPublicKey) { "MAC authentication requires an EC device key, not $deviceKey" }
+    val readerCurve = eReaderKey.publicValue.asPublicKey().curve
     require(readerCurve == deviceKey.curve) {
         "The device key on ${deviceKey.curve} does not match the reader's ephemeral key on $readerCurve"
     }
-    val sharedSecret = eReaderKey.keyAgreement(deviceKey).getOrThrow()
+    val sharedSecret = eReaderKey.keyAgreement(deviceKey)
     val eMacKey = HKDF.SHA256(info = "EMacKey".encodeToByteArray())
         .deriveKey(
             salt = Digest.SHA256.digest(sessionTranscript.sessionTranscriptBytes()),
             ikm = sharedSecret,
             derivedKeyLength = 256.bit,
-        ).getOrThrow()
+        )
     val macInput = deviceMac.prepareCoseMacInput(detachedPayload = deviceAuthenticationBytes(sessionTranscript))
-    val expectedTag = HMAC.SHA256.mac(eMacKey, macInput).getOrThrow()
+    val expectedTag = HMAC.SHA256.mac(eMacKey, macInput)
     require(expectedTag.contentEqualsConstantTime(deviceMac.tag)) { "deviceMac does not match" }
 }
 

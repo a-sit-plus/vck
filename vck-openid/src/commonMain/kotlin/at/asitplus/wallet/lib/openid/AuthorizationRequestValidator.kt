@@ -7,8 +7,8 @@ import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.ClientIdScheme
 import at.asitplus.openid.OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.signum.indispensable.CryptoPublicKey
-import at.asitplus.signum.indispensable.CryptoSignature
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.Signature
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JWS
 import at.asitplus.signum.indispensable.josef.JsonWebToken
@@ -17,8 +17,9 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsGeneral
 import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.josef.typed
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.leaf
+import at.asitplus.signum.indispensable.pki.x500.DNSName
 import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
 import at.asitplus.wallet.lib.agent.validation.TimeScope
@@ -295,13 +296,8 @@ internal class AuthorizationRequestValidator(
         }.toOutcome()
         // The checks above only bind the client_id to the certificate, anyone may mint a certificate carrying a
         // foreign DNS name, so the chain has to lead to a trust anchor known out-of-band, see [trust]
-        val key = leaf.decodedPublicKey.getOrElse {
-            return PrefixEvaluation(
-                signature = Failed(InvalidRequest("Could not read key from certificate in x5c", it)),
-                trust = trust,
-                clientId = clientId,
-            )
-        }
+        // A key of an unsupported type fails the signature check below
+        val key = leaf.publicKey
         return PrefixEvaluation(
             signature = signed.verifiedWith(listOf(key)),
             trust = trust,
@@ -404,7 +400,7 @@ internal class AuthorizationRequestValidator(
 
     /** One signature verifies with one of [keys]; for a multi-signed DC API request, one of them suffices. */
     private suspend fun Signed.verifiedWith(
-        keys: Collection<CryptoPublicKey>,
+        keys: Collection<PublicKey>,
         message: String = "Request object signature not verified",
     ): CheckOutcome = catchingUnwrapped {
         val verified = jwsTyped.jws.signatures().any { signature ->
@@ -421,7 +417,7 @@ internal class AuthorizationRequestValidator(
         is JwsCompact -> signatureCheck.verify(jws).outcome
         else -> {
             val keys = catchingUnwrapped { jws.signatures() }.getOrElse { return Failed(it) }.mapNotNull {
-                it.header.certificateChain?.firstOrNull()?.decodedPublicKey?.getOrNull()
+                it.header.certificateChain?.firstOrNull()?.publicKey
                     ?: it.header.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
             }
             if (keys.isEmpty()) Failed(InvalidRequest("No key to verify the request object signature with"))
@@ -430,7 +426,7 @@ internal class AuthorizationRequestValidator(
     }
 
     /** One signature of a request object. */
-    private class RequestSignature(val header: JwsHeader, val input: ByteArray, val value: CryptoSignature)
+    private class RequestSignature(val header: JwsHeader, val input: ByteArray, val value: Signature)
 
     @Throws(OAuth2Exception::class)
     private fun JWS.signatures(): List<RequestSignature> = when (this) {
@@ -491,14 +487,15 @@ internal class AuthorizationRequestValidator(
     }
 
     private fun RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>.verifyX509SanDns(
-        leaf: X509Certificate,
+        leaf: Certificate,
         responseModeIsDirectPost: Boolean,
         responseModeIsDcApi: Boolean,
     ) {
-        if (leaf.tbsCertificate.extensions == null || leaf.tbsCertificate.extensions!!.isEmpty()) {
+        if (leaf.tbsCertificate.extensions.isEmpty()) {
             throw InvalidRequest("no extensions in x5c")
         }
-        val dnsNames = leaf.tbsCertificate.subjectAlternativeNames?.dnsNames
+        val dnsNames = leaf.tbsCertificate.subjectAlternativeNames?.generalNames
+            ?.filterIsInstance<DNSName>()?.map { it.value }?.takeIf { it.isNotEmpty() }
             ?: throw InvalidRequest("no dnsNames in x5c")
         if (!dnsNames.contains(parameters.clientIdWithoutPrefix)) {
             throw InvalidRequest("client_id not in dnsNames in x5c $dnsNames")
@@ -515,7 +512,7 @@ internal class AuthorizationRequestValidator(
     }
 
     private fun RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>.verifyX509SanHash(
-        leaf: X509Certificate,
+        leaf: Certificate,
     ) {
         val expectedHash = parameters.clientIdWithoutPrefix
         val calculatedHash = leaf.encodeToDerSafe()

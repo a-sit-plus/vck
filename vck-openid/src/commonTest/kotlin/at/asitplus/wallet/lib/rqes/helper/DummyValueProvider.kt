@@ -10,11 +10,14 @@ import at.asitplus.csc.api.collection_entries.KeyParameters.KeyStatusOptions
 import at.asitplus.csc.api.collection_entries.KeyParameters.KeyStatusOptions.ENABLED
 import at.asitplus.csc.api.collection_entries.OAuthDocumentDigest
 import at.asitplus.csc.datamodel.basic.SignatureQualifier
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.X509SignatureAlgorithm
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.RsaAlgorithm
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import com.benasher44.uuid.bytes
 import com.benasher44.uuid.uuid4
@@ -26,12 +29,12 @@ import kotlin.random.Random
 class DummyValueProvider {
 
     val validSignatureAlgorithms = listOf(
-        X509SignatureAlgorithm.RS256,
-        X509SignatureAlgorithm.RS384,
-        X509SignatureAlgorithm.RS512,
-        X509SignatureAlgorithm.ES256,
-        X509SignatureAlgorithm.ES384,
-        X509SignatureAlgorithm.ES512,
+        RsaAlgorithm.withSHA256andPKCS1Padding,
+        RsaAlgorithm.withSHA384andPKCS1Padding,
+        RsaAlgorithm.withSHA512andPKCS1Padding,
+        EcdsaAlgorithm.withSHA256,
+        EcdsaAlgorithm.withSHA384,
+        EcdsaAlgorithm.withSHA512,
     )
 
     suspend fun getCredentialInfo(
@@ -77,9 +80,13 @@ class DummyValueProvider {
     }
 }
 
-val X509SignatureAlgorithm.digest: Digest
+val SignatureAlgorithm.digest: Digest
     get() = when (this) {
-        is X509SignatureAlgorithm.ECDSA -> digest
-        is X509SignatureAlgorithm.RSAPSS -> digest
-        is X509SignatureAlgorithm.RSAPKCS1 -> digest
+        is EcdsaAlgorithm -> requireNotNull(digest) { "ECDSA without a digest: $this" }
+        is RsaAlgorithm -> digest
+        else -> throw IllegalArgumentException("Not an X.509 signature algorithm with a digest: $this")
     }
+
+/** The object identifier of this signature algorithm in X.509, as in [KeyParameters.algo]. */
+val SignatureAlgorithm.oid
+    get() = asn1.toRepresentation().oid

@@ -1,12 +1,17 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.signum.indispensable.CryptoPrivateKey
+import at.asitplus.signum.dsl.ec
+import at.asitplus.signum.indispensable.ECCurve
+import at.asitplus.signum.indispensable.PrivateKey
 import at.asitplus.signum.indispensable.SecretExposure
-import at.asitplus.signum.indispensable.SignatureAlgorithm
-import at.asitplus.signum.indispensable.asn1.encodeToPEM
-import at.asitplus.signum.indispensable.pki.X509Certificate
-import at.asitplus.signum.supreme.sign.Signer
-import at.asitplus.signum.supreme.sign.signerFor
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.fromAsn1
+import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.EcdsaPrivateKey
+import at.asitplus.signum.indispensable.sign.Signer
+import at.asitplus.signum.indispensable.sign.signerFor
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
 import kotlin.coroutines.cancellation.CancellationException
@@ -39,13 +44,19 @@ class EphemeralEncryptionKeyService(
      * e.g. by the `state` of the request, when the response won't carry a key identifier.
      */
     @OptIn(SecretExposure::class)
-    suspend fun createKey(identifier: String? = null): KeyMaterial =
-        (identifier?.let { EphemeralKeyWithoutCert(customKeyId = it) } ?: EphemeralKeyWithoutCert()).also {
-            identifierToPrivateKeyPem.put(
-                it.identifier,
-                it.key.exportPrivateKey().getOrThrow().encodeToPEM().getOrThrow()
-            )
+    suspend fun createKey(identifier: String? = null): KeyMaterial {
+        // Stays on P-256: the key is used for ECDH-ES only
+        val signer = Signer.Ephemeral {
+            ec {
+                curve = ECCurve.SECP_256_R_1
+                digest = Digest.SHA256
+            }
         }
+        return (identifier?.let { EphemeralKeyWithoutCert(signer, customKeyId = it) }
+            ?: EphemeralKeyWithoutCert(signer)).also {
+            identifierToPrivateKeyPem.put(it.identifier, signer.exportPrivateKey().asn1.toPem())
+        }
+    }
 
     /**
      * Loads and removes the key stored under [identifier], i.e. every key decrypts at most one response, matching the
@@ -63,11 +74,11 @@ class EphemeralEncryptionKeyService(
         identifierToPrivateKeyPem.remove(identifier)
     }
 
-    private fun String.toKeyMaterial(identifier: String): KeyMaterial {
-        val privateKey = CryptoPrivateKey.decodeFromPem(this).getOrThrow()
-        require(privateKey is CryptoPrivateKey.EC.WithPublicKey) { "Not an EC private key: $identifier" }
+    private suspend fun String.toKeyMaterial(identifier: String): KeyMaterial {
+        val privateKey = PrivateKey.fromAsn1(this)
+        require(privateKey is EcdsaPrivateKey.WithPublicKey) { "Not an EC private key: $identifier" }
         return EphemeralEncryptionKey(
-            signer = SignatureAlgorithm.ECDSAwithSHA256.signerFor(privateKey).getOrThrow(),
+            signer = EcdsaAlgorithm.withSHA256.signerFor(privateKey),
             identifier = identifier,
         )
     }
@@ -75,6 +86,6 @@ class EphemeralEncryptionKeyService(
 
 /** Key material recovered from [EphemeralEncryptionKeyService], used for key agreement only. */
 private class EphemeralEncryptionKey(signer: Signer, identifier: String) : SignerBasedKeyMaterial(signer, identifier) {
-    override suspend fun getCertificate(): X509Certificate? = null
+    override suspend fun getCertificate(): Certificate? = null
 }
 

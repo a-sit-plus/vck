@@ -37,7 +37,8 @@ import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.SerializationStrategy
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,8 +57,8 @@ val AgentSdJwtArrayElementDcqlTest by matrixSuite {
 
     fixture {
         object {
-            val issuerKeyMaterial = EphemeralKeyWithoutCert()
-            val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
+            val issuerKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
+            val holderKeyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() }
             val holder = HolderAgent(holderKeyMaterial)
             val verifierId = "urn:${uuid4()}"
             val verifier = NonceChallengeVerifier(verifierId = verifierId)

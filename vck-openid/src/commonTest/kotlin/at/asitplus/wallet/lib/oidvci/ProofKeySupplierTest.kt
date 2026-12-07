@@ -8,12 +8,13 @@ import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.ProofTypes
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
-import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.ECCurve
-import at.asitplus.signum.indispensable.SignatureAlgorithm
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JsonWebToken
+import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.signum.supreme.sign.EphemeralKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -29,6 +30,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.runBlocking
 
 /**
  * The key of a credential request comes from a key supplier for every request, so that each key is proven or attested
@@ -102,7 +104,7 @@ val ProofKeySupplierTest by matrixSuite {
         JwtProofCreator(keySupplier = supplier, clientId = "client").createProof(issuer, format, "nonce")
             .getOrThrow().shouldNotBeNull()
 
-        supplier.requests.single().supportedSigningAlgorithms shouldBe setOf(SignatureAlgorithm.ECDSAwithSHA256)
+        supplier.requests.single().supportedSigningAlgorithms shouldBe setOf(EcdsaAlgorithm.withSHA256)
 
         val incompatible = format.copy(supportedProofTypes = mapOf(
             ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES384"))
@@ -133,8 +135,8 @@ val ProofKeySupplierTest by matrixSuite {
         // "-35" is the COSE identifier of ES384, tolerated; "es512" is no JWS name, as they are case-sensitive
         supplier.requests.map { it.supportedSigningAlgorithms } shouldBe List(2) {
             setOf(
-                SignatureAlgorithm.ECDSAwithSHA256,
-                SignatureAlgorithm.ECDSAwithSHA384,
+                EcdsaAlgorithm.withSHA256,
+                EcdsaAlgorithm.withSHA384,
                 SignatureAlgorithm.RSAwithSHA256andPSSPadding,
             )
         }
@@ -188,14 +190,12 @@ val ProofKeySupplierTest by matrixSuite {
 
     test("an attestation proof of a key of an algorithm the issuer does not list for signing is created") {
         // The issuer allows ES256 only, which constrains the key attestation, but not the attested key (F.3)
-        val es384Key = EphemeralKeyWithoutCert(
-            EphemeralKey {
-                ec {
-                    curve = ECCurve.SECP_384_R_1
-                    digests = setOf(Digest.SHA384)
-                }
-            }.getOrThrow()
-        )
+        val es384Key = EphemeralKeyWithoutCert(configure = {
+            ec {
+                curve = ECCurve.SECP_384_R_1
+                digest = Digest.SHA384
+            }
+        })
         val supplier = ProofKeySupplier { KmmResult.success(es384Key) }
 
         val created = AttestationProofCreator(
@@ -268,7 +268,7 @@ val ProofKeySupplierTest by matrixSuite {
 
     test("the key supplier gets the proof type and the key attestation requirements of the request") {
         val required = KeyAttestationRequired(keyStorage = listOf("iso_18045_high"))
-        val es256 = setOf(SignatureAlgorithm.ECDSAwithSHA256)
+        val es256 = setOf(EcdsaAlgorithm.withSHA256)
         val jwtRequiring = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
             supportedProofTypes = mapOf(

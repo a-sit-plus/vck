@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib.oidvci
 
 import at.asitplus.KmmResult
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -29,7 +29,7 @@ fun interface CredentialDataProviderFun {
  */
 data class CredentialDataProviderInput(
     val userInfo: OidcUserInfoExtended,
-    val subjectPublicKey: CryptoPublicKey,
+    val subjectPublicKey: PublicKey,
     val credentialScheme: CredentialScheme,
     val credentialRepresentation: CredentialRepresentation,
 )

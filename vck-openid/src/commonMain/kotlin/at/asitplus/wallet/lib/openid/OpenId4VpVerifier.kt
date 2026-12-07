@@ -8,12 +8,12 @@ import at.asitplus.openid.RelyingPartyMetadata
 import at.asitplus.openid.RequestObjectParameters
 import at.asitplus.openid.ResponseParametersFrom
 import at.asitplus.openid.encodeToParameters
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.NonceChallengeVerifier
 import at.asitplus.wallet.lib.jws.DecryptJweWithEphemeralKey
@@ -43,7 +43,7 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     /** Scheme to use for our client identifier. */
     private val clientIdScheme: ClientIdScheme,
     /** Key material to sign the authentication request with [signAuthnRequest]. */
-    private val keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+    private val keyMaterial: KeyMaterial,
     /**
      * Long-lived key advertised in [metadata] so that holders can encrypt responses, but **only** for client
      * identifier schemes that do not convey client metadata in the request, i.e. where this key is distributed
@@ -59,7 +59,7 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     /** Validates signed responses from holders. */
     private val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
     /** Advertised in [metadata]. */
-    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(SignatureAlgorithm.ECDSAwithSHA256),
+    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256),
     /** Creates and validates OpenID4VP request nonces. */
     private val nonceService: NonceService = DefaultNonceService(),
     /** Used to store issued authn requests to verify the authn response to it */

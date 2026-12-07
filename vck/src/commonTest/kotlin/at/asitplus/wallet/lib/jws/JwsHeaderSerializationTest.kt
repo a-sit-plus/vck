@@ -1,21 +1,22 @@
 package at.asitplus.wallet.lib.jws
 
 
+import at.asitplus.awesn1.Asn1String
+import at.asitplus.awesn1.Asn1Time
 import at.asitplus.signum.ecmath.times
 import at.asitplus.signum.indispensable.CryptoPublicKey.EC.Companion.asPublicKey
-import at.asitplus.signum.indispensable.CryptoSignature
 import at.asitplus.signum.indispensable.ECCurve
+import at.asitplus.signum.indispensable.Signature
 import at.asitplus.signum.indispensable.X509SignatureAlgorithm
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.asn1.Asn1Time
 import at.asitplus.signum.indispensable.io.Base64Strict
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.sign.EcdsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import com.benasher44.uuid.uuid4
 import com.ionspin.kotlin.bignum.integer.BigInteger
@@ -46,8 +47,8 @@ val JwsHeaderSerializationTest by matrixSuite {
 
         val serialized = joseCompliantSerializer.encodeToString(header)
 
-        serialized shouldContain """"${first.encodeToDer().encodeToString(Base64Strict)}""""
-        serialized shouldContain """"${second.encodeToDer().encodeToString(Base64Strict)}""""
+        serialized shouldContain """"${first.asn1.toDer().encodeToString(Base64Strict)}""""
+        serialized shouldContain """"${second.asn1.toDer().encodeToString(Base64Strict)}""""
         serialized shouldContain """"$kid""""
     }
 
@@ -77,23 +78,22 @@ val JwsHeaderSerializationTest by matrixSuite {
 
 }
 
-private fun randomCertificate() = X509Certificate(
+private fun randomCertificate() = Certificate(
     TbsCertificate(
-        serialNumber = Random.nextBytes(16),
-        issuerName = listOf(RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.Printable("Test")))),
+        serialNumber = BigInteger.fromLong(Random.nextLong(1, Long.MAX_VALUE)),
+        issuerName = Name(listOf(RelativeDistinguishedName(CommonName("Test")))),
         publicKey = ECCurve.SECP_256_R_1.getNOTCRYPTORandomPublicKey(),
-        signatureAlgorithm = X509SignatureAlgorithm.ES256,
-        subjectName = listOf(RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.Printable("Test")))),
-        validFrom = Asn1Time(Clock.System.now()),
-        validUntil = Asn1Time(Clock.System.now()),
+        signatureAlgorithm = SignatureAlgorithm.ECDSAwithSHA256,
+        subjectName = Name(listOf(RelativeDistinguishedName(CommonName("Test")))),
+        validFrom = Clock.System.now(),
+        validUntil = Clock.System.now(),
     ),
-    X509SignatureAlgorithm.ES256,
-    CryptoSignature.EC.fromRawBytes(
+    EcdsaSignature.fromP1363Bytes(
         ECCurve.SECP_256_R_1,
         Random.nextBytes(ECCurve.SECP_256_R_1.scalarLength.bytes.toInt() * 2)
     ),
 )
-fun ECCurve.getNOTCRYPTORandomNonzeroScalar() = generateSequence {
+fun ShortWeierstrassCurve.getNOTCRYPTORandomNonzeroScalar() = generateSequence {
     ModularBigInteger.creatorForModulo(this.order).fromBigInteger(BigInteger.fromByteArray(Random.nextBytes(scalarLength.bytes.toInt()), Sign.POSITIVE))
 }.first { !it.isZero() }
-fun ECCurve.getNOTCRYPTORandomPublicKey() = getNOTCRYPTORandomNonzeroScalar().times(generator).asPublicKey()
+fun ShortWeierstrassCurve.getNOTCRYPTORandomPublicKey() = getNOTCRYPTORandomNonzeroScalar().times(generator).asPublicKey()

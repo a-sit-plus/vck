@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.MobileSecurityObject
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
@@ -11,10 +11,10 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 internal fun VerifiableCredentialSdJwt.isHolderBound(): Boolean = confirmationClaim != null
 
 /** The key in `cnf` (SD-JWT VC, 2.2.2.3), if given by value (`jwk`). */
-internal fun VerifiableCredentialSdJwt.holderKey(): CryptoPublicKey? = confirmationClaim.holderKey()
+internal fun VerifiableCredentialSdJwt.holderKey(): PublicKey? = confirmationClaim.holderKey()
 
 /** The `deviceKey` of the MSO, which every mdoc has (ETSI TS 119 472-1, EAA-6.5-01). */
-internal fun MobileSecurityObject.holderKey(): CryptoPublicKey? = deviceKeyInfo.deviceKey.toCryptoPublicKey().getOrNull()
+internal fun MobileSecurityObject.holderKey(): PublicKey? = deviceKeyInfo.deviceKey.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
 
 /**
  * Whether `sub` is a `did:key`, VC-K's convention for binding a VC-JWT to a key: VCDM 1.1 defines `sub` as the `id` of
@@ -24,10 +24,10 @@ internal fun MobileSecurityObject.holderKey(): CryptoPublicKey? = deviceKeyInfo.
 internal fun VerifiableCredentialJws.isHolderBound(): Boolean = subject?.startsWith(DID_KEY_PREFIX) == true
 
 /** The key of the `did:key` in `sub`, see [isHolderBound]. */
-internal fun VerifiableCredentialJws.holderKey(): CryptoPublicKey? =
+internal fun VerifiableCredentialJws.holderKey(): PublicKey? =
     subject?.takeIf { it.startsWith(DID_KEY_PREFIX) }
-        ?.let { catchingUnwrapped { CryptoPublicKey.fromDid(it) }.getOrNull() }
+        ?.let { catchingUnwrapped { PublicKey.fromDid(it) }.getOrNull() }
 
-private fun ConfirmationClaim?.holderKey(): CryptoPublicKey? = this?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
+private fun ConfirmationClaim?.holderKey(): PublicKey? = this?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
 
 private const val DID_KEY_PREFIX = "did:key:"

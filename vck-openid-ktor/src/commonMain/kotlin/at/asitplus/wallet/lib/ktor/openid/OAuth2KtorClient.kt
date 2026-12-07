@@ -11,7 +11,6 @@ import at.asitplus.openid.TokenIntrospectionRequest
 import at.asitplus.openid.TokenIntrospectionResponse
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.wallet.lib.HttpExchange
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
@@ -62,7 +61,7 @@ class OAuth2KtorClient private constructor(
      * @param dpopKeyMaterial the key material the access tokens and refresh tokens get bound to, used for calculating
      * DPoP proofs; by default the key of [clientAttestation], as
      * [EUDI TS3](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/blob/main/docs/technical-specifications/ts3-wallet-unit-attestation.md)
-     * requires, so that refresh tokens remain usable after the app restarts, else an ephemeral key
+     * requires, so that refresh tokens remain usable after the app restarts, else an ephemeral key, created on first use
      * @param randomSource source for random bytes, i.e., nonces for proof-of-possession of key material for
      * sender-constrained tokens
      * @param verifyTokenIntrospectionJwt verifies the signature of JWT responses of token introspection (RFC 9701)
@@ -73,7 +72,9 @@ class OAuth2KtorClient private constructor(
         httpClient: HttpClient,
         oAuth2Client: OAuth2Client,
         clientAttestation: ClientAttestation? = null,
-        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
+        // TODO(Signum 4 migration): was `clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert()`, which suspends
+        //  now, see SIGNUM4_MIGRATION_PLAN.md, Findings
+        dpopKeyMaterial: KeyMaterial? = clientAttestation?.keyMaterial,
         randomSource: RandomSource = RandomSource.Secure,
         verifyTokenIntrospectionJwt: VerifyJwsObjectFun? = null,
     ) : this(

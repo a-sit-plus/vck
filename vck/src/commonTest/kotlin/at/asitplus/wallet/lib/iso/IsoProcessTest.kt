@@ -20,13 +20,13 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.sha256
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.cosef.toCoseKey
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
@@ -122,9 +122,8 @@ class Wallet {
 
 }
 
-class Issuer {
+class Issuer(val keyMaterial: KeyMaterial) {
 
-    val keyMaterial = EphemeralKeyWithoutCert()
     private val signCose = SignCose<MobileSecurityObject>(keyMaterial, CoseHeaderNone(), CoseHeaderCertificate())
 
     suspend fun buildDeviceResponse(walletKeyInfo: DeviceKeyInfo): DeviceResponse {
@@ -230,7 +229,7 @@ class Verifier {
         extractAndVerifyData(issuerSignedItems, mdlItems, CLAIM_GIVEN_NAME)
     }
 
-    private fun extractAndVerifyData(
+    private suspend fun extractAndVerifyData(
         issuerSignedItems: IssuerSignedList,
         mdlItems: ValueDigestList,
         key: String,

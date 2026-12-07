@@ -57,6 +57,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlin.time.Duration.Companion.minutes
 
@@ -71,19 +72,20 @@ val OidvciEncryptionTest by matrixSuite {
             var issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
                 encryptionService = IssuerEncryptionService(
                     requireResponseEncryption = true, // this is important
-                    decryptionKeyMaterial = EphemeralKeyWithoutCert()
+                    decryptionKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
                 ),
             )
             val state = uuid4().toString()
 
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
-            val holderKey = EphemeralKeyWithoutCert()
+            val holderKey = runBlocking { EphemeralKeyWithoutCert() }
             val holder = HolderAgent(holderKey)
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
@@ -215,6 +217,7 @@ val OidvciEncryptionTest by matrixSuite {
             it.issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -263,11 +266,13 @@ val OidvciEncryptionTest by matrixSuite {
             it.issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
-                encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
+                // requires nothing, but supports both
+                encryptionService = IssuerEncryptionService(decryptionKeyMaterial = EphemeralKeyWithoutCert()),
             )
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
@@ -303,11 +308,13 @@ val OidvciEncryptionTest by matrixSuite {
             it.issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
-                encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
+                // requires nothing, but supports both
+                encryptionService = IssuerEncryptionService(decryptionKeyMaterial = EphemeralKeyWithoutCert()),
             )
             val client = OpenId4VciClient(
                 proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
@@ -336,11 +343,13 @@ val OidvciEncryptionTest by matrixSuite {
             it.issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
-                encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
+                // requires nothing, but supports both
+                encryptionService = IssuerEncryptionService(decryptionKeyMaterial = EphemeralKeyWithoutCert()),
             )
             // wants nothing, so it creates a plain request for us to tamper with
             val client = OpenId4VciClient(
@@ -527,12 +536,14 @@ val OidvciEncryptionTest by matrixSuite {
             it.issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
                 encryptionService = IssuerEncryptionService(
                     requireResponseEncryption = true,
+                    decryptionKeyMaterial = EphemeralKeyWithoutCert(),
                     encryptCredentialResponse = EncryptJweFun { _, _, _ ->
                         KmmResult.catching { TODO("issuer fails to encrypt") }
                     }

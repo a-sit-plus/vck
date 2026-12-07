@@ -2,9 +2,9 @@ package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.digest
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.supreme.hash.digest
 import at.asitplus.wallet.lib.agent.matchesIdentifier
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.KeyBindingJws
@@ -164,7 +164,7 @@ private fun proofTime(latest: Instant?, earliest: Instant?, timeScope: TimeScope
  * `sd_hash` over the SD-JWT with the hash function of `_sd_alg` (RFC 9901, 4.3.1, 7.3 step 5.g), and, if the request
  * contains transaction data, `transaction_data_hashes` over each of them in order (OpenID4VP 1.0, B.3.3.1).
  */
-private fun presentationBinding(
+private suspend fun presentationBinding(
     keyBinding: KeyBindingJws,
     sdJwt: String,
     sdAlgorithm: String?,
@@ -291,7 +291,7 @@ internal suspend fun evaluateMdocPresentation(
     )
     val credential = complete(evaluation, HolderBindingPolicy.None)
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.IsoMdoc
-    val deviceKey: CryptoPublicKey? =
+    val deviceKey: PublicKey? =
         issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo?.deviceKey?.toCryptoPublicKey()?.getOrNull()
     val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
     val deviceMac = document.deviceSigned.deviceAuth.deviceMac

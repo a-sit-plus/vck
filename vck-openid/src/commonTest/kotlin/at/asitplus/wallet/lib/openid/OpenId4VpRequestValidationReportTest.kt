@@ -13,11 +13,11 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
@@ -50,19 +50,22 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 
 val OpenId4VpRequestValidationReportTest by matrixSuite {
 
     "a request signed with a certificate of a trusted relying party is accepted" {
         val relyingParty = relyingParty()
-        val holder = OpenId4VpHolder(relyingPartyValidator = relyingParty.validator)
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            relyingPartyValidator = relyingParty.validator,
+        )
 
         holder.startAuthorizationResponsePreparation(relyingParty.request(), strictPolicy).getOrThrow()
             .validationReport.decision shouldBe ACCEPTED
@@ -70,7 +73,7 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
 
     "without trust in relying parties, the request is rejected, but can still be answered" {
         val relyingParty = relyingParty()
-        val holder = OpenId4VpHolder()
+        val holder = OpenId4VpHolder(HolderAgent(EphemeralKeyWithoutCert()))
 
         holder.startAuthorizationResponsePreparation(relyingParty.request(), strictPolicy).getOrThrow().apply {
             validationReport.decision shouldBe REJECTED
@@ -87,7 +90,10 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
 
     "an expired request object is rejected if timeliness is required" {
         val relyingParty = relyingParty()
-        val holder = OpenId4VpHolder(relyingPartyValidator = relyingParty.validator)
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            relyingPartyValidator = relyingParty.validator,
+        )
         val expired = relyingParty.request(claims = expiredClaims())
 
         holder.startAuthorizationResponsePreparation(expired, strictPolicy).getOrThrow().validationReport.apply {
@@ -101,7 +107,10 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
 
     "an unknown wallet_nonce is rejected" {
         val relyingParty = relyingParty()
-        val holder = OpenId4VpHolder(relyingPartyValidator = relyingParty.validator)
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            relyingPartyValidator = relyingParty.validator,
+        )
         val request = relyingParty.request(claims = mapOf("wallet_nonce" to "unknown"))
 
         holder.startAuthorizationResponsePreparation(request, strictPolicy).getOrThrow().validationReport.apply {
@@ -112,7 +121,10 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
 
     "a request carrying a registration certificate that can not be validated is rejected" {
         val relyingParty = relyingParty()
-        val holder = OpenId4VpHolder(relyingPartyValidator = relyingParty.validator)
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            relyingPartyValidator = relyingParty.validator,
+        )
         val request = relyingParty.request(
             claims = mapOf("verifier_info" to """[{"format":"registration_cert","data":"not-a-jws"}]""")
         )
@@ -133,7 +145,10 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
 
     "the relying party of a request is carried with what its registration certificate says, also if rejected" {
         val relyingParty = relyingParty()
-        val holder = OpenId4VpHolder(relyingPartyValidator = relyingParty.validator)
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            relyingPartyValidator = relyingParty.validator,
+        )
         val payload = registration()
         val wrprc = SignJwt<WrpPayload>(EphemeralKeyWithSelfSignedCert(), JwsHeaderCertOrJwk())(
             "rc-wrp+jwt", payload, WrpPayload.serializer(),
@@ -159,7 +174,10 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
             if (it == "known-verifier") setOf(relyingParty.keyMaterial.publicKey) else null
         }
         val trust = RelyingPartyTrustAnchors(preRegisteredClients = clients)
-        val holder = OpenId4VpHolder(relyingPartyValidator = RelyingPartyValidator(trust = trust))
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            relyingPartyValidator = RelyingPartyValidator(trust = trust),
+        )
 
         holder.startAuthorizationResponsePreparation(
             relyingParty.request(claims = mapOf("client_id" to "known-verifier")),
@@ -174,7 +192,8 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
     "a client identifier prefix this library does not evaluate is trusted with the keys its source establishes" {
         val relyingParty = relyingParty()
         suspend fun request() = relyingParty.request(claims = mapOf("client_id" to "did:example:verifier"))
-        fun holder(keys: Set<CryptoPublicKey>) = OpenId4VpHolder(
+        suspend fun holder(keys: Set<PublicKey>) = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
             relyingPartyValidator = RelyingPartyValidator(
                 trust = RelyingPartyTrustAnchors(clientIdentifierPrefixes = { keys })
             )
@@ -231,14 +250,23 @@ private fun ValidationReport.requestChecks() =
 
 private suspend fun relyingParty(): RelyingParty {
     val keyMaterial = EphemeralKeyWithSelfSignedCert()
-    return RelyingParty(keyMaterial, keyMaterial.getCertificate().shouldNotBeNull())
+    val certificate = keyMaterial.getCertificate().shouldNotBeNull()
+    return RelyingParty(
+        keyMaterial = keyMaterial,
+        certificate = certificate,
+        clientIdScheme = ClientIdScheme.CertificateHash(listOf(certificate), "https://example.com/redirect"),
+    )
 }
 
 /** A relying party with a self-signed certificate, using the client identifier prefix `x509_hash`. */
-private class RelyingParty(val keyMaterial: KeyMaterial, certificate: X509Certificate) {
+private class RelyingParty(
+    val keyMaterial: KeyMaterial,
+    certificate: Certificate,
+    clientIdScheme: ClientIdScheme.CertificateHash,
+) {
     val verifier = OpenId4VpVerifier(
         keyMaterial = keyMaterial,
-        clientIdScheme = ClientIdScheme.CertificateHash(listOf(certificate), "https://example.com/redirect"),
+        clientIdScheme = clientIdScheme,
     )
     val certificates = TrustedCertificates { setOf(certificate) }
     val validator = RelyingPartyValidator(trust = RelyingPartyTrustAnchors(accessCertificates = certificates))

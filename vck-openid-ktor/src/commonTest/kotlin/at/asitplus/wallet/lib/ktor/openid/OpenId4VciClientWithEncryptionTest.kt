@@ -52,7 +52,6 @@ import at.asitplus.wallet.lib.oidvci.OpenId4VciServer
 import at.asitplus.wallet.lib.oidvci.toHttpResponse
 import com.benasher44.uuid.uuid4
 import io.github.aakira.napier.Napier
-import io.kotest.engine.runBlocking
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -79,12 +78,12 @@ val OpenId4VciKtorClientWithEncryptionTest by matrixSuite {
         val client: OpenId4VciKtorClient,
     )
 
-    fun setup(
+    suspend fun setup(
         scheme: CredentialScheme,
         representation: CredentialRepresentation,
         attributes: Map<String, String>,
     ): Context {
-        val walletProvider = runBlocking { TestWalletProvider() }
+        val walletProvider = TestWalletProvider()
         val credentialKeyMaterial = EphemeralKeyWithoutCert()
         val clientAuthKeyMaterial = EphemeralKeyWithoutCert()
         val credentialSchemes = setOf(scheme)
@@ -106,6 +105,7 @@ val OpenId4VciKtorClientWithEncryptionTest by matrixSuite {
                 clientAttestationValidator = walletProvider.clientAttestationValidator,
             ),
             tokenService = TokenService.jwt(
+                keyMaterial = EphemeralKeyWithoutCert(),
                 issueRefreshTokens = true
             ),
         )
@@ -124,7 +124,8 @@ val OpenId4VciKtorClientWithEncryptionTest by matrixSuite {
             // that's crucial: require encryption
             encryptionService = IssuerEncryptionService(
                 requireResponseEncryption = true,
-                requireRequestEncryption = true
+                requireRequestEncryption = true,
+                decryptionKeyMaterial = EphemeralKeyWithoutCert(),
             )
         )
         val mockEngine = MockEngine.Companion { request ->

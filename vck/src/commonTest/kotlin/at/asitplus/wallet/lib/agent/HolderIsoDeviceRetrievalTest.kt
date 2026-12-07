@@ -16,9 +16,8 @@ import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.UseCase
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
+import at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.cbor.authorityKeyIdentifiers
@@ -30,7 +29,6 @@ import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MD
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.IsoDeviceRetrieval
 import at.asitplus.wallet.lib.data.rfc3986.toUri
-import at.asitplus.wallet.lib.procedures.dcql.AuthorityKeyIdentifier
 import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldBeSingleton
@@ -166,12 +164,7 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
             val otherIssuer = IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(
                     extensions = listOf(
-                        X509CertificateExtension(
-                            oid = AuthorityKeyIdentifier.oid,
-                            value = Asn1EncapsulatingOctetString(
-                                listOf(AuthorityKeyIdentifier(authorityKeyIdentifier).encodeToTlv())
-                            ),
-                        )
+                        AuthorityKeyIdentifier(keyIdentifier = authorityKeyIdentifier)
                     )
                 ),
                 identifier = "https://other-issuer.example.com/".toUri(),

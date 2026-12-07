@@ -9,7 +9,7 @@ import at.asitplus.openid.OpenIdConstants.ProofTypes
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.supreme.UnlockFailed
+import at.asitplus.signum.indispensable.sign.UnlockFailed
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import io.kotest.assertions.throwables.shouldThrow

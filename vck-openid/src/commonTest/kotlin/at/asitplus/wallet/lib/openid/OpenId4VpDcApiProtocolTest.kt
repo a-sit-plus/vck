@@ -21,7 +21,7 @@ import at.asitplus.signum.indispensable.josef.JwsTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.toJwsFlattened
 import at.asitplus.signum.indispensable.josef.typed
-import at.asitplus.signum.supreme.sign.InvalidSignature
+import at.asitplus.signum.indispensable.sign.InvalidSignature
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
@@ -109,12 +109,15 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial)
             }
             val storedCredentials = holderAgent.getCredentials().shouldNotBeNull()
+            val allCredentialIds = storedCredentials.map { it.calcDcApiId() }
+            val storedMdocId = storedCredentials.filterIsInstance<StoreEntry.Iso>().single().calcDcApiId()
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 /** The credentials the system selected through the DC API: all stored ones. */
-                val storedCredentialIds = storedCredentials.map { it.calcDcApiId() }
+                val storedCredentialIds = allCredentialIds
 
                 /** The identifier of the stored mdoc, stored after the SD-JWT. */
-                val mdocCredentialId = storedCredentials.filterIsInstance<StoreEntry.Iso>().single().calcDcApiId()
+                val mdocCredentialId = storedMdocId
                 val allowedOriginSchemes = OpenId4VpHolder.DEFAULT_ALLOWED_DC_API_ORIGIN_SCHEMES.toMutableSet()
                 val holderOid4vp: OpenId4VpHolder = OpenId4VpHolder(
                     holder = holderAgent,
@@ -127,7 +130,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                     openId4VpHolder = holderOid4vp,
                 )
                 val dcApiVerifier = DcApiVerifier(
-                    keyMaterial = EphemeralKeyWithoutCert(),
+                    keyMaterial = verifierKey,
                     clientIdScheme = ClientIdScheme.PreRegistered(
                         clientId = "dc-api-rp-${uuid4()}",
                         redirectUri = "https://example.com/callback",

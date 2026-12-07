@@ -5,10 +5,10 @@ import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.supreme.hash.digest
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 import kotlinx.serialization.builtins.ByteArraySerializer
@@ -19,7 +19,7 @@ import kotlinx.serialization.builtins.ByteArraySerializer
  * (ISO/IEC 18013-5:2021, 9.3.1 *Inspection procedure for issuer data authentication*). A missing digest ID does not
  * match.
  */
-internal fun ByteStringWrapper<IssuerSignedItem>.matchesDigest(
+internal suspend fun ByteStringWrapper<IssuerSignedItem>.matchesDigest(
     valueDigests: ValueDigestList?,
     digest: Digest,
 ): Boolean {
@@ -35,7 +35,7 @@ internal fun ByteStringWrapper<IssuerSignedItem>.matchesDigest(
  * element identifier is supplied twice in a namespace. Items are decoded with the [IssuerSigned] they belong to, so
  * their parsing passed.
  */
-internal fun validateIssuerSignedItems(
+internal suspend fun validateIssuerSignedItems(
     issuerSigned: IssuerSigned,
     mso: MobileSecurityObject,
 ): List<DisclosedItemValidation> = issuerSigned.namespaces.orEmpty().flatMap { (namespace, items) ->

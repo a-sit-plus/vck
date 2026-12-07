@@ -5,6 +5,8 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
@@ -277,3 +279,10 @@ inline fun <reified T> ZkSystemSpec.getParam(key: String): T? = params[key] as? 
 
 inline fun<reified T> ZkSystemSpec.requireParam(key: String): T = getParam<T>(key)
     ?: error("Required param '$key' not found or has wrong type in ZkSystemSpec")
+/** A [ZkSystemSpec] with its params first, which canonical CBOR (RFC 8949, 4.2.1) does not require. */
+@Serializable
+private class ParamsFirstZkSystemSpec(
+    @SerialName(ZkSystemSpec.PROP_PARAMS) val params: Map<String, Int>,
+    @SerialName(ZkSystemSpec.PROP_SYSTEM) val system: String,
+    @SerialName(ZkSystemSpec.PROP_ZK_SYSTEM_ID) val id: String,
+)

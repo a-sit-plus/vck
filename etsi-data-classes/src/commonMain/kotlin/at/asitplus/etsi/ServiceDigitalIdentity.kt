@@ -1,7 +1,7 @@
 package at.asitplus.etsi
 
 import at.asitplus.signum.indispensable.josef.JsonWebKey
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -28,7 +28,7 @@ data class ServiceDigitalIdentity(
      */
     @SerialName(SerialNames.X509_CERTIFICATE)
     @Serializable(with = EtsiX509CertificateListSerializer::class)
-    val x509Certificates: List<X509Certificate?>? = null,
+    val x509Certificates: List<Certificate?>? = null,
     /**
      * X.509 distinguished names identifying the service, preferably encoded according to RFC 4514 (TS 119 602,
      * 6.6.3.2).

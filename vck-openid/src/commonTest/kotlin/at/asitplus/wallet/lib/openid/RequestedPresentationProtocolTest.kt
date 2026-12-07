@@ -35,6 +35,7 @@ import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 
 /**
  * Presents credentials for [RequestedPresentation]s end to end: the holder selects claims and credentials from the
@@ -258,11 +259,11 @@ val RequestedPresentationProtocolTest by matrixSuite {
 
 /** A holder with an empty credential store and a verifier, new for each test. */
 private class ExchangeFixture {
-    val holderKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
+    val holderKeyMaterial: KeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
     val holderAgent: Holder = HolderAgent(holderKeyMaterial)
     val holderOid4vp = OpenId4VpHolder(holder = holderAgent, randomSource = RandomSource.Default)
     val verifierOid4vp = OpenId4VpVerifier(
-        keyMaterial = EphemeralKeyWithoutCert(),
+        keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
         clientIdScheme = ClientIdScheme.RedirectUri("https://example.com/rp/${uuid4()}"),
         presentationPolicy = testPresentationPolicy,
     )

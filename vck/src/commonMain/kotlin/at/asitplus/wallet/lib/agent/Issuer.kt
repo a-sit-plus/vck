@@ -3,9 +3,9 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.KmmResult
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.CryptoPublicKey
-import at.asitplus.signum.indispensable.SignatureAlgorithm
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
@@ -29,7 +29,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
      */
     sealed class IssuedCredential {
         abstract val scheme: CredentialScheme
-        abstract val subjectPublicKey: CryptoPublicKey
+        abstract val subjectPublicKey: PublicKey
         abstract val userInfo: OidcUserInfoExtended
 
         /**
@@ -39,7 +39,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
             val vc: VerifiableCredential,
             val signedVcJws: JwsCompactTyped<VerifiableCredentialJws>,
             override val scheme: VcJwtCredentialScheme,
-            override val subjectPublicKey: CryptoPublicKey,
+            override val subjectPublicKey: PublicKey,
             override val userInfo: OidcUserInfoExtended,
         ) : IssuedCredential()
 
@@ -50,7 +50,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
             val sdJwtVc: VerifiableCredentialSdJwt,
             val signedSdJwtVc: SdJwtSigned,
             override val scheme: SdJwtCredentialScheme,
-            override val subjectPublicKey: CryptoPublicKey,
+            override val subjectPublicKey: PublicKey,
             override val userInfo: OidcUserInfoExtended,
         ) : IssuedCredential()
 
@@ -60,7 +60,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
         data class Iso(
             val issuerSigned: IssuerSigned,
             override val scheme: IsoMdocCredentialScheme,
-            override val subjectPublicKey: CryptoPublicKey,
+            override val subjectPublicKey: PublicKey,
             override val userInfo: OidcUserInfoExtended,
         ) : IssuedCredential()
     }

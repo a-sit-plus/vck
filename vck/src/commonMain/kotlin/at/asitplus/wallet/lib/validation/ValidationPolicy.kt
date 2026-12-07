@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Duration
@@ -185,18 +185,18 @@ sealed interface RegistrationPolicy {
  */
 data class CredentialValidationContext @JvmOverloads constructor(
     @Deprecated("A credential may be bound to one of several expected keys: use expectedHolderKeys")
-    val expectedHolderKey: CryptoPublicKey? = null,
+    val expectedHolderKey: PublicKey? = null,
     /** The signed `vct`, `docType`, or VC type the credential has to carry. */
     val expectedCredentialIdentifier: String? = null,
     /**
      * The keys the credential may be bound to, e.g. the proof keys of its credential request (OpenID4VCI 1.0, 8.2), see
      * [HolderBindingPolicy.RequireExpectedKey].
      */
-    val expectedHolderKeys: Set<CryptoPublicKey> = emptySet(),
+    val expectedHolderKeys: Set<PublicKey> = emptySet(),
 ) {
     constructor(
         expectedCredentialIdentifier: String,
-        expectedHolderKeys: Set<CryptoPublicKey>,
+        expectedHolderKeys: Set<PublicKey>,
     ) : this(
         expectedHolderKey = null,
         expectedCredentialIdentifier = expectedCredentialIdentifier,
@@ -205,6 +205,6 @@ data class CredentialValidationContext @JvmOverloads constructor(
 
     /** [expectedHolderKeys] and the deprecated [expectedHolderKey]. */
     @Suppress("DEPRECATION")
-    internal val allExpectedHolderKeys: Set<CryptoPublicKey>
+    internal val allExpectedHolderKeys: Set<PublicKey>
         get() = expectedHolderKeys + setOfNotNull(expectedHolderKey)
 }

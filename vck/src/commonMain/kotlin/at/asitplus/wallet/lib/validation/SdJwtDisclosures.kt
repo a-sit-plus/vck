@@ -6,7 +6,7 @@ import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment
 import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.IndexSegment
 import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.NameSegment
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.data.SdJwtConstants
@@ -63,16 +63,21 @@ internal class ProcessedDisclosures(
  * anywhere below one of them, fails its structure check: these claims, "including any of their sub-claims, [...] MUST
  * NOT be included in Disclosures" (draft-ietf-oauth-sd-jwt-vc-19, 2.2.2.3).
  */
-internal fun processDisclosures(
+internal suspend fun processDisclosures(
     rawDisclosures: List<String>,
     signedPayload: JsonObject,
     digest: Digest,
     notDisclosable: Set<String> = emptySet(),
-): ProcessedDisclosures = DisclosureProcessor(rawDisclosures, digest, notDisclosable).process(signedPayload)
+): ProcessedDisclosures = DisclosureProcessor(
+    rawDisclosures = rawDisclosures,
+    hashes = rawDisclosures.map { it.hashDisclosure(digest) },
+    notDisclosable = notDisclosable,
+).process(signedPayload)
 
 private class DisclosureProcessor(
     private val rawDisclosures: List<String>,
-    digest: Digest,
+    /** The digest of each of [rawDisclosures], in the same order. */
+    hashes: List<String>,
     private val notDisclosable: Set<String>,
 ) {
     private val parsed: List<Result<SelectiveDisclosureItem>> = rawDisclosures.map { raw ->
@@ -91,8 +96,7 @@ private class DisclosureProcessor(
     private val arraysWithElementDigests = mutableSetOf<DCQLClaimsPathPointer>()
 
     init {
-        rawDisclosures.forEachIndexed { index, raw ->
-            val hash = raw.hashDisclosure(digest)
+        hashes.forEachIndexed { index, hash ->
             if (hash in indexByDigest) {
                 structureFailures[index] = IllegalArgumentException("The disclosure is supplied more than once")
             } else {

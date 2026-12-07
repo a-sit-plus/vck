@@ -2,8 +2,9 @@ package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.fromAsn1
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
 
 /**
@@ -22,7 +23,7 @@ internal fun CoseSigned<*>.certificateChain(): CertificateChain? {
             "The protected and unprotected header carry different certificate chains"
         }
     }
-    return (protectedChain ?: unprotectedChain)?.map { X509Certificate.decodeFromDer(it) }
+    return (protectedChain ?: unprotectedChain)?.map { Certificate.fromAsn1(it) }
 }
 
 /**

@@ -8,7 +8,7 @@ import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.QesAuthorization
 import at.asitplus.openid.TransactionData
 import at.asitplus.openid.decodeFromQuery
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.WellKnownDigest
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
@@ -33,13 +33,14 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
+import kotlinx.coroutines.runBlocking
 
 val RqesRequestOptionsTest by matrixSuite {
 
     fixture {
         object {
             val verifierOid4Vp: OpenId4VpVerifier = OpenId4VpVerifier(
-                keyMaterial = EphemeralKeyWithoutCert(),
+                keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                 clientIdScheme = ClientIdScheme.RedirectUri("https://example.com/rp/${uuid4()}"),
             )
         }
@@ -99,5 +100,5 @@ private fun buildDocumentDigests(): RqesDocumentDigestEntry = RqesDocumentDigest
     documentLocationMethod = DocumentLocationMethod(
         documentAccessMode = DocumentLocationMethod.DocumentAccessMode.OAUTH2
     ),
-    hashAlgorithmOID = Digest.entries.random().oid,
+    hashAlgorithmOID = WellKnownDigest.entries.random().oid,
 ).getOrThrow()

@@ -79,12 +79,14 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
                 .shouldBeInstanceOf<SdJwtCredentialScheme>()
             val euPidScheme = AttributeIndex.resolveIdentifier("EuPid2023", PLAIN_JWT)
                 .shouldBeInstanceOf<VcJwtCredentialScheme>()
+            val holderKey = EphemeralKeyWithoutCert()
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 val mdlScheme = mdlScheme
                 val euPidSdJwtScheme = euPidSdJwtScheme
                 val euPidScheme = euPidScheme
-                val holderKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
-                val verifierKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
+                val holderKeyMaterial: KeyMaterial = holderKey
+                val verifierKeyMaterial: KeyMaterial = verifierKey
                 val clientId: String = "https://example.com/rp/${uuid4()}"
                 val holderAgent: Holder = HolderAgent(holderKeyMaterial)
                 val holderOid4vp: OpenId4VpHolder = OpenId4VpHolder(

@@ -8,7 +8,7 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.SupportedCredentialFormat
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
@@ -133,7 +133,7 @@ class ProofValidator @JvmOverloads constructor(
     @Throws(OAuth2Exception::class, CancellationException::class)
     suspend fun validateProofExtractSubjectPublicKeys(
         params: CredentialRequestParameters,
-    ): Collection<CryptoPublicKey> {
+    ): Collection<PublicKey> {
         val validation = validateProofs(params, compatibilityPolicy)
         validation.proofs.firstOrNull { it.keys == null }?.let { throw it.report.rejection() }
         return validation.keys
@@ -337,7 +337,7 @@ data class ProofsValidation(
         get() = proofs.all { it.keys != null }
 
     /** The keys of all accepted proofs to bind credentials to. */
-    val keys: List<CryptoPublicKey>
+    val keys: List<PublicKey>
         get() = proofs.flatMap { it.keys.orEmpty() }
 }
 
@@ -347,7 +347,7 @@ data class ProofsValidation(
  */
 data class ProofValidation(
     val report: ValidationReport,
-    val keys: Collection<CryptoPublicKey>?,
+    val keys: Collection<PublicKey>?,
     internal val nonces: Set<String>,
 )
 

@@ -4,15 +4,9 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.formUrlEncode
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
-import at.asitplus.signum.indispensable.asn1.Asn1Primitive
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.asn1.KnownOIDs
-import at.asitplus.signum.indispensable.asn1.encoding.Asn1
-import at.asitplus.signum.indispensable.asn1.subjectAltName_2_5_29_17
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.pki.SubjectAltNameImplicitTags
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
+import at.asitplus.signum.indispensable.pki.SubjectAlternativeName
+import at.asitplus.signum.indispensable.pki.x500.DNSName
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
@@ -38,19 +32,7 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
                 issueAndStoreSdJwt(it, holderKeyMaterial)
             }
             val clientId = "example.com"
-            val extensions = listOf(
-                X509CertificateExtension(
-                    KnownOIDs.subjectAltName_2_5_29_17,
-                    critical = false,
-                    Asn1EncapsulatingOctetString(
-                        listOf(
-                            Asn1.Sequence {
-                                +Asn1Primitive(
-                                    SubjectAltNameImplicitTags.dNSName,
-                                    Asn1String.UTF8(clientId).encodeToTlv().content
-                                )
-                            }
-                        ))))
+            val extensions = listOf(SubjectAlternativeName(listOf(DNSName(clientId)), critical = false))
             val verifierKeyMaterial = EphemeralKeyWithSelfSignedCert(extensions = extensions)
             val verifierOid4vp = OpenId4VpVerifier(
                 keyMaterial = verifierKeyMaterial,

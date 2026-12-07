@@ -11,7 +11,7 @@ import at.asitplus.openid.OpenIdConstants.ISSUER_METADATA_JWT_TYPE
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -405,7 +405,7 @@ private suspend fun WrpFixture.signedMetadata(
     metadata: IssuerMetadata? = null,
     key: KeyMaterial = wrpKey,
     type: String = ISSUER_METADATA_JWT_TYPE,
-    chain: List<X509Certificate> = wrpacChain,
+    chain: List<Certificate> = wrpacChain,
 ): String = SignJwt<IssuerMetadata>(key, { header, _ -> header.copy(certificateChain = chain) })(
     type = type,
     payload = metadata ?: metadata(),

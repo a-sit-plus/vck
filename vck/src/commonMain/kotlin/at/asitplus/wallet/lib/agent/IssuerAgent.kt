@@ -21,11 +21,11 @@ import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.cosef.toCoseKey
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.agent.SdJwtCreator.toSdJsonObject
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.CoseHeaderNone
@@ -53,8 +53,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
@@ -80,6 +80,7 @@ class IssuerAgent constructor(
     private val randomSource: RandomSource = RandomSource.Secure,
     /** Set if we want to set the `status` claim of issued credentials to point to a Status List */
     private val statusListAgent: StatusListAgent? = StatusListAgent(
+        keyMaterial = keyMaterial,
         issuerCredentialStore = issuerCredentialStore as? InMemoryIssuerCredentialStore ?: InMemoryIssuerCredentialStore(),
     )
 ) : Issuer {
@@ -87,7 +88,7 @@ class IssuerAgent constructor(
     @JvmOverloads
     internal constructor(
         identifier: String,
-        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+        keyMaterial: KeyMaterial,
         issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
         clock: Clock = Clock.System,
         issuanceOffsetMilliseconds: Long = (-3).minutes.inWholeMilliseconds,
@@ -98,6 +99,7 @@ class IssuerAgent constructor(
             SignCose(keyMaterial, CoseHeaderNone(), CoseHeaderCertificate()),
         randomSource: RandomSource = RandomSource.Secure,
         statusListAgent: StatusListAgent? = StatusListAgent(
+            keyMaterial = keyMaterial,
             issuerCredentialStore = issuerCredentialStore as? InMemoryIssuerCredentialStore
                 ?: InMemoryIssuerCredentialStore(),
         ),

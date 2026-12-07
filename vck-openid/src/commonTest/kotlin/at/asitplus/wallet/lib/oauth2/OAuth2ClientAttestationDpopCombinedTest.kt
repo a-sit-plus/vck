@@ -73,12 +73,15 @@ val OAuth2ClientAttestationDpopCombinedTest by matrixSuite {
              * The attestation challenge is carried in the DPoP proof's `nonce`, so the challenge store and the
              * DPoP nonce store must be the same instance.
              */
-            fun serverWith(vararg popMethods: ClientAttestationPopMethod): SimpleAuthorizationService {
+            suspend fun serverWith(vararg popMethods: ClientAttestationPopMethod): SimpleAuthorizationService {
                 val proofNonceService = DefaultNonceService()
                 return SimpleAuthorizationService(
                     publicContext = AUTHORIZATION_SERVER,
                     strategy = DummyAuthorizationServiceStrategy(scope),
-                    tokenService = TokenService.jwt(dpopNonceService = proofNonceService),
+                    tokenService = TokenService.jwt(
+                        dpopNonceService = proofNonceService,
+                        keyMaterial = EphemeralKeyWithoutCert(),
+                    ),
                     clientAuthenticationService = AttestationBasedClientAuthenticationService(
                         issuerIdentifier = AUTHORIZATION_SERVER,
                         clientAttestationValidator = ClientAttestationValidator(

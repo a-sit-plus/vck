@@ -5,8 +5,6 @@ import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.HMAC
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
 import at.asitplus.signum.indispensable.cosef.CoseHeader
@@ -18,6 +16,8 @@ import at.asitplus.signum.indispensable.cosef.CoseMac
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import at.asitplus.signum.indispensable.cosef.toCoseKey
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.mac.HMAC
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
@@ -220,7 +220,6 @@ val CoseServiceTest by matrixSuite {
         }
 
         test("maced object with MSO payload can be verified") {
-            val parameterSerializer = MobileSecurityObject.serializer()
             val mso = MobileSecurityObject(
                 parsedVersion = Version(1, 0),
                 digest = Digest.SHA256,

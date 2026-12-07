@@ -51,3 +51,6 @@ val JwkSerializationTest by matrixSuite {
     }
 
 }
+
+/** The JWK name of [ECCurve.SECP_256_R_1], see RFC 7518, 6.2.1.1. */
+private const val P_256 = "P-256"

@@ -4,7 +4,6 @@ import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.dcapi.EncryptedResponse
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
@@ -21,7 +20,7 @@ import kotlin.jvm.JvmOverloads
  * both protocols are transported through the same browser API.
  */
 class Iso180137AnnexCHolder @JvmOverloads constructor(
-    private val holder: Holder = HolderAgent(keyMaterial = EphemeralKeyWithoutCert()),
+    private val holder: Holder,
 ) {
 
     @Deprecated("keyMaterial is not used: use the constructor taking only the holder", ReplaceWith("Iso180137AnnexCHolder(holder)"))

@@ -3,7 +3,7 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants.KEY_ATTESTATION_JWT_TYPE
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
@@ -154,7 +154,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
 /** The [report] of a key attestation, and the [attestedKeys] if it has been accepted. */
 data class KeyAttestationValidationResult(
     val report: ValidationReport,
-    val attestedKeys: List<CryptoPublicKey>?,
+    val attestedKeys: List<PublicKey>?,
 ) {
     init {
         require(report.checks is KeyAttestationChecks) { "Report has to be a key attestation report" }

@@ -197,13 +197,13 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
         )
 
         ReaderAuthenticationVerifier().authenticate(request, transcript).getOrThrow().apply {
-            chains.shouldBeSingleton().first().first().encodeToDer() shouldBe signer.getCertificate()!!.encodeToDer()
+            chains.shouldBeSingleton().first().first().asn1.toDer() shouldBe signer.getCertificate()!!.asn1.toDer()
             unauthenticatedDocRequests.shouldBeEmpty()
         }
         // e.g. one for each trust framework the reader takes part in, of which the wallet trusts one
-        val leaves = listOf(other, signer).map { it.getCertificate()!!.encodeToDer().toList() }
+        val leaves = listOf(other, signer).map { it.getCertificate()!!.asn1.toDer().toList() }
         ReaderAuthenticationVerifier().authenticate(request.copy(readerAuthAll = arrayOf(first, second)), transcript)
-            .getOrThrow().chains.map { it.first().encodeToDer().toList() } shouldBe leaves
+            .getOrThrow().chains.map { it.first().asn1.toDer().toList() } shouldBe leaves
     }
 
     "a readerAuthAll that does not verify is reported as such, and readerAuth is not used instead" {
@@ -256,7 +256,7 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
             DeviceRequest(parsedVersion = Version(1, 1), docRequests = arrayOf(mdocDocRequest(), first)),
             transcript
         ).getOrThrow().apply {
-            chains.shouldBeSingleton().first().first().encodeToDer() shouldBe signer.getCertificate()!!.encodeToDer()
+            chains.shouldBeSingleton().first().first().asn1.toDer() shouldBe signer.getCertificate()!!.asn1.toDer()
             unauthenticatedDocRequests shouldBe listOf(0)
         }
         ReaderAuthenticationVerifier().authenticate(

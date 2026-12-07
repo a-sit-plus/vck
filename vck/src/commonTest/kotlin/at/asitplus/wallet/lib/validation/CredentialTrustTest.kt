@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.etsi.ListOfTrustedEntities
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
@@ -43,7 +43,7 @@ private fun lote(payload: String) = json.decodeFromString<ListOfTrustedEntities>
 private fun TestCertificateAuthority.scope(
     vararg identifiers: String,
     source: String,
-    status: Set<X509Certificate> = setOf(certificate),
+    status: Set<Certificate> = setOf(certificate),
 ) = CredentialTrustScope(
     credentialIdentifiers = identifiers.toSet(),
     source = source,
@@ -348,9 +348,9 @@ val CredentialTrustTest by matrixSuite {
                 override suspend fun issuanceAnchors(credentialIdentifier: String) =
                     if (credentialIdentifier == PID_VCT) listOf(ca.certificate) else emptyList()
 
-                override suspend fun issuanceAnchors(profile: LoteProfile) = emptyList<X509Certificate>()
-                override suspend fun revocationAnchors(credentialIdentifier: String) = emptyList<X509Certificate>()
-                override suspend fun revocationAnchors(profile: LoteProfile) = emptyList<X509Certificate>()
+                override suspend fun issuanceAnchors(profile: LoteProfile) = emptyList<Certificate>()
+                override suspend fun revocationAnchors(credentialIdentifier: String) = emptyList<Certificate>()
+                override suspend fun revocationAnchors(profile: LoteProfile) = emptyList<Certificate>()
             }
             val anchors = provider.asCredentialTrustAnchors("provider")
 

@@ -12,7 +12,7 @@ import at.asitplus.openid.dcql.DCQLJsonClaimsQuery
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.testballoon.matrix.fixture
@@ -40,9 +40,9 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlin.time.Clock
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.time.Clock
 
 
 val AgentSdJwtTest by matrixSuite {
@@ -53,12 +53,16 @@ val AgentSdJwtTest by matrixSuite {
                 val issuerCredentialStore = InMemoryIssuerCredentialStore()
                 val holderCredentialStore = InMemorySubjectCredentialStore()
                 val issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     issuerCredentialStore = issuerCredentialStore,
                     identifier = "https://issuer.example.com/".toUri(),
                     randomSource = RandomSource.Default
                 )
                 val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
-                val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
+                val statusListIssuer = StatusListAgent(
+                    keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                    issuerCredentialStore = issuerCredentialStore,
+                )
                 val holder = HolderAgent(holderKeyMaterial, holderCredentialStore).also {
                     it.storeCredential(
                         issuer.issueCredential(
@@ -251,6 +255,7 @@ suspend fun createFreshSdJwtKeyBinding(challenge: String, verifierId: String): S
     val holderKeyMaterial = EphemeralKeyWithoutCert()
     val holder = HolderAgent(holderKeyMaterial)
     val issuer = IssuerAgent(
+        keyMaterial = EphemeralKeyWithoutCert(),
         identifier = "https://issuer.example.com/".toUri(),
         randomSource = RandomSource.Default
     )

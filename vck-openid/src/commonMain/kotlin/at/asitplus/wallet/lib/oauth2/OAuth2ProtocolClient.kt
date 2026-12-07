@@ -93,9 +93,12 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
      * The key material the access tokens and refresh tokens get bound to, used for calculating DPoP proofs.
      * Defaults to the key of [clientAttestation], as DPoP needs the same key as the instance attestation
      * ([EUDI TS3 Wallet Unit Attestation](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/blob/main/docs/technical-specifications/ts3-wallet-unit-attestation.md)),
-     * which also keeps refresh tokens usable with that persistent key; without client attestation, to an ephemeral key.
+     * which also keeps refresh tokens usable with that persistent key; without client attestation, to an ephemeral key
+     * created on first use.
      */
-    private val dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
+    // TODO(Signum 4 migration): defaulted to an ephemeral key, which can't be created in a constructor anymore;
+    //  pending a decision, see SIGNUM4_MIGRATION_PLAN.md, Findings.
+    dpopKeyMaterial: KeyMaterial? = clientAttestation?.keyMaterial,
     /** Source for random bytes, i.e., nonces for proof-of-possession of key material for sender-constrained tokens. */
     private val randomSource: RandomSource = RandomSource.Secure,
     /**
@@ -569,7 +572,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             require(oauthMetadata.supportsDPoP()) {
                 "Authorization server does not support DPoP, but client attestation PoP is combined"
             }
-            require(clientAttestation.keyMaterial.publicKey == dpopKeyMaterial.publicKey) {
+            require(clientAttestation.keyMaterial.publicKey == dpopKey.get().publicKey) {
                 "Key material for DPoP and client attestation PoP are not the same"
             }
         }
@@ -582,7 +585,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             )
         ).getOrThrow().apply {
             payload.confirmationClaim?.jsonWebKey.let { cnfKey ->
-                val cryptoPublicKey = cnfKey?.toCryptoPublicKey()?.getOrNull()
+                val cryptoPublicKey = cnfKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
                 require(cryptoPublicKey != null) {
                     "Instance attestation has no cnf.jwk — PoP key cannot be verified"
                 }

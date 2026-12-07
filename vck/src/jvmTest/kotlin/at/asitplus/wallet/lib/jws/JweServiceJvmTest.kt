@@ -35,27 +35,27 @@ import io.kotest.engine.runBlocking
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import java.security.interfaces.ECPrivateKey
-import java.security.interfaces.ECPublicKey
 
 @OptIn(HazardousMaterials::class, SecretExposure::class)
 val JweServiceJvmTest by matrixSuite {
 
     val ecdhesConfiguration = listOf(
-        EcdhesConfiguration(SECP_256_R_1, listOf(A128CBC_HS256, A128GCM)),
-        EcdhesConfiguration(SECP_384_R_1, listOf(A192CBC_HS384, A192GCM)),
-        EcdhesConfiguration(SECP_521_R_1, listOf(A256CBC_HS512, A256GCM)),
+        EcdhesConfiguration(ECCurve.SECP_256_R_1, listOf(A128CBC_HS256, A128GCM)),
+        EcdhesConfiguration(ECCurve.SECP_384_R_1, listOf(A192CBC_HS384, A192GCM)),
+        EcdhesConfiguration(ECCurve.SECP_521_R_1, listOf(A256CBC_HS512, A256GCM)),
     )
 
     data(ecdhesConfiguration) - { config ->
-        val ephemeralKey = EphemeralKey {
-            ec {
-                curve = config.curve
-                digests = setOf(curve.nativeDigest)
+        val ephemeralKey = runBlocking {
+            Signer.Ephemeral {
+                ec {
+                    curve = config.curve
+                }
             }
-        }.getOrThrow()
+        }
 
         val jweAlgorithm = JweAlgorithm.ECDH_ES
-        val jvmEncrypter = ECDHEncrypter(ephemeralKey.publicKey.toJcaPublicKey().getOrThrow() as ECPublicKey)
+        val jvmEncrypter = ECDHEncrypter((ephemeralKey.publicKey as EcdsaPublicKey).toJcaPublicKey())
         val jvmDecrypter = ECDHDecrypter(ephemeralKey.jcaPrivateKey as ECPrivateKey)
 
         val keyMaterial = EphemeralKeyWithoutCert(ephemeralKey)
@@ -172,4 +172,5 @@ private val JweEncryption.joseAlgorithm: EncryptionMethod
         A128CBC_HS256 -> EncryptionMethod.A128CBC_HS256
         A192CBC_HS384 -> EncryptionMethod.A192CBC_HS384
         A256CBC_HS512 -> EncryptionMethod.A256CBC_HS512
+        else -> throw IllegalArgumentException("Unsupported encryption $this")
     }

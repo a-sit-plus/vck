@@ -33,6 +33,9 @@ kotlin {
                 api("com.benasher44:uuid:${VcLibVersions.uuid}")
                 api("at.asitplus.signum:indispensable-cosef:${VcLibVersions.signum}")
                 api("at.asitplus.signum:indispensable-josef:${VcLibVersions.signum}")
+                api("at.asitplus.awesn1:core:${VcLibVersions.awesn1}")
+                api("at.asitplus.awesn1:crypto:${VcLibVersions.awesn1}")
+                api("at.asitplus.awesn1:oids:${VcLibVersions.awesn1}")
             }
         }
     }

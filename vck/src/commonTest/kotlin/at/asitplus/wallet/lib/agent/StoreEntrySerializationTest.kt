@@ -17,6 +17,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.base64.Base64
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.decodeFromByteArray
@@ -27,12 +28,12 @@ val StoreEntrySerializationTest by matrixSuite {
         object {
             val issuerCredentialStore = InMemoryIssuerCredentialStore()
             val issuer = IssuerAgent(
-                keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                keyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() },
                 issuerCredentialStore = issuerCredentialStore,
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             )
-            val holderKeyMaterial = EphemeralKeyWithoutCert()
+            val holderKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
             val holder = HolderAgent(holderKeyMaterial)
         }
     }- {

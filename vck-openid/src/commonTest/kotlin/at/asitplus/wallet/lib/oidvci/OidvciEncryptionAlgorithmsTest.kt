@@ -41,6 +41,7 @@ import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlin.time.Duration.Companion.minutes
 
@@ -57,20 +58,21 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
             var issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
                 encryptionService = IssuerEncryptionService(
                     requireResponseEncryption = true, // this is important
-                    decryptionKeyMaterial = EphemeralKeyWithoutCert(),
+                    decryptionKeyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     supportedJweEncryptionAlgorithms = setOf(issuerEnc)
                 ),
             )
             val state = uuid4().toString()
 
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
-            val holderKey = EphemeralKeyWithoutCert()
+            val holderKey = runBlocking { EphemeralKeyWithoutCert() }
             val holder = HolderAgent(holderKey)
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(

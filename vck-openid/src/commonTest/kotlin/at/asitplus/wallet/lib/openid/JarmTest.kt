@@ -4,11 +4,11 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RelyingPartyMetadata
 import at.asitplus.openid.formUrlEncode
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
@@ -39,14 +39,16 @@ val JarmTest by matrixSuite {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
             val issuerAgent = IssuerAgent(
                 identifier = "https://issuer.example.com/".toUri(),
-                randomSource = RandomSource.Default
+                randomSource = RandomSource.Default,
+                keyMaterial = EphemeralKeyWithoutCert(),
             )
             val holderAgent = HolderAgent(holderKeyMaterial).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial, issuerAgent)
             }
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
 
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial = verifierKey
                 val clientId = "https://example.com/rp/${uuid4()}"
 
                 val holderOid4vp = OpenId4VpHolder(
@@ -66,7 +68,7 @@ val JarmTest by matrixSuite {
                         JwsHeaderClientIdScheme(ClientIdScheme.RedirectUri(clientId))
                     ),
                     nonceService = DefaultNonceService(),
-                    supportedAlgorithms = setOf(SignatureAlgorithm.ECDSAwithSHA256),
+                    supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256),
                     stateToAuthnRequestStore = DefaultMapStore(),
                     supportedJweEncryptionAlgorithms = JweEncryption.entries.toSet(),
                 )

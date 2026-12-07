@@ -21,6 +21,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -28,11 +29,11 @@ import kotlinx.serialization.json.jsonObject
 val CredentialJsonInteropTest by matrixSuite {
     fixture {
         object {
-            val holderKeyMaterial = EphemeralKeyWithoutCert()
+            val holderKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
             val subjectCredentialStore = InMemorySubjectCredentialStore()
             val holderAgent = HolderAgent(holderKeyMaterial, subjectCredentialStore)
             val issuerAgent = IssuerAgent(
-                keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                keyMaterial = runBlocking { EphemeralKeyWithSelfSignedCert() },
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             )

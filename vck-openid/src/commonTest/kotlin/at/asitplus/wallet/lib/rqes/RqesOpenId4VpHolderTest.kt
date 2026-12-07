@@ -12,14 +12,19 @@ import at.asitplus.csc.datamodel.basic.SignatureQualifier
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.CscAuthorizationDetails
 import at.asitplus.openid.TokenRequestParameters
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.X509SignatureAlgorithm
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.WellKnownDigest
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.RsaAlgorithm
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.rqes.helper.DummyValueProvider
+import at.asitplus.wallet.lib.rqes.helper.oid
 import com.benasher44.uuid.bytes
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.throwables.shouldThrow
@@ -107,7 +112,7 @@ val RqesOpenId4VpHolderTest by matrixSuite {
             val digests = it.dummyValueProvider.buildDocumentDigests()
             val validCert = it.dummyValueProvider.getCredentialInfo()
             val validSigningAlgo = validCert.keyParameters.algo.shuffled().firstNotNullOf { oid ->
-                catchingUnwrapped { X509SignatureAlgorithm.entries.first { it.oid == oid } }.getOrNull()
+                catchingUnwrapped { SignatureAlgorithm.entries.first { it.oid == oid } }.getOrNull()
             }
             val signatureProperties = it.baseSignatureProperties.copy(
                 signatureFormat = SignatureFormat.entries.random(),
@@ -122,7 +127,7 @@ val RqesOpenId4VpHolderTest by matrixSuite {
                 this.credentialID shouldBe validCert.credentialID
                 this.signatureQualifier shouldBe SignatureQualifier.EU_EIDAS_QES
                 this.documentDigests.size shouldBe digests.size
-                this.hashAlgorithmOid shouldBe validSigningAlgo.digest.oid
+                this.hashAlgorithmOid shouldBe validSigningAlgo.digest.asn1.toRepresentation().oid
             }
             val serialized = joseCompliantSerializer.encodeToString(authDetails)
             joseCompliantSerializer.decodeFromString<CscAuthorizationDetails>(serialized)
@@ -177,7 +182,7 @@ val RqesOpenId4VpHolderTest by matrixSuite {
                 signingCredential = validCert.toSigningCredential(),
                 documentDigests = documentDigests,
                 redirectUrl = "someOtherURL",
-                hashAlgorithm = Digest.entries.random(),
+                hashAlgorithm = WellKnownDigest.entries.random(),
                 signatureProperties = signatureProperties,
             )
 
@@ -205,7 +210,7 @@ val RqesOpenId4VpHolderTest by matrixSuite {
                     it.rqesWalletService.getCscAuthenticationDetails(
                         signingCredential = validCert.toSigningCredential(),
                         it.dummyValueProvider.buildDocumentDigests(),
-                        Digest.entries.random(),
+                        WellKnownDigest.entries.random(),
                         signatureProperties = signatureProperties,
                     )
                 )
@@ -220,7 +225,7 @@ val RqesOpenId4VpHolderTest by matrixSuite {
         test("SignHash") {
             val validCert = it.dummyValueProvider.getCredentialInfo()
             val validSigningAlgo = validCert.keyParameters.algo.shuffled().firstNotNullOf { oid ->
-                catchingUnwrapped { X509SignatureAlgorithm.entries.first { it.oid == oid } }.getOrNull()
+                catchingUnwrapped { SignatureAlgorithm.entries.first { it.oid == oid } }.getOrNull()
             }
 
             val request = it.rqesWalletService.createSignHashRequestParameters(
@@ -240,9 +245,9 @@ val RqesOpenId4VpHolderTest by matrixSuite {
     }
 }
 
-val X509SignatureAlgorithm.digest: Digest
+val SignatureAlgorithm.digest: Digest
     get() = when (this) {
-        is X509SignatureAlgorithm.ECDSA -> digest
-        is X509SignatureAlgorithm.RSAPSS -> digest
-        is X509SignatureAlgorithm.RSAPKCS1 -> digest
+        is EcdsaAlgorithm -> requireNotNull(digest) { "ECDSA without a digest: $this" }
+        is RsaAlgorithm -> digest
+        else -> throw IllegalArgumentException("Not an X.509 signature algorithm with a digest: $this")
     }

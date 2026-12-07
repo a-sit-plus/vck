@@ -45,11 +45,12 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
                 issueAndStoreIsoMdoc(it, material, mdlScheme)
                 issueAndStoreIsoMdoc(it, material, AtomicAttribute2023)
             }
+            val verifierKey = EphemeralKeyWithoutCert()
 
             object {
                 val mdlScheme = mdlScheme
                 val holderKeyMaterial = material
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial = verifierKey
                 //println("this is the key:\n" + (verifierKeyMaterial as EphemeralKeyWithoutCert).key.exportPrivateKey().getOrThrow().encodeToDer().encodeToString(Base64Strict))
 
                 val clientId = "https://example.com/rp/${uuid4()}"

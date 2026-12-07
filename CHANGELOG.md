@@ -11,6 +11,65 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
+- Signum 4, general API changes:
+    - BREAKING: Update to Signum 4.0.0 and Supreme 1.0.0. Every module now depends on `indispensable-pkix`, and on
+      awesn1 0.10.1 (`core`, `crypto`, `oids`) and kotlinx-datetime directly, which the old _Indispensable_ exported
+    - Add `LibraryInitializer.installSignum()`, which installs every Signum provider VC-K needs (Supreme, PKIX, JOSE,
+      COSE). Applications must call it at startup, before the first Signum operation and before decoding stored
+      credentials: a key decoded before its provider is installed keeps an unknown algorithm, and without PKIX, X.509
+      extensions, subject alternative names and attributes do not decode to typed values
+    - BREAKING: VC-K's API uses the renamed Signum types, without deprecated aliases: `PublicKey` (was
+      `CryptoPublicKey`), `EcdsaPublicKey` and `RsaPublicKey` (was `CryptoPublicKey.EC` and `.RSA`), `PrivateKey`,
+      `Signature`, `Certificate` (was `X509Certificate`), `SignatureAlgorithm`, `EcdsaAlgorithm` and `Signer` in
+      `at.asitplus.signum.indispensable.sign`, `ECDSASigner` (was `Signer.ECDSA`), `Digest` and `WellKnownDigest` in
+      `…indispensable.digest`. ASN.1 types such as `ObjectIdentifier` and `Asn1Element` come from `at.asitplus.awesn1`
+    - BREAKING: `X509SignatureAlgorithm` is gone: `RqesWalletService.SigningCredential.supportedSigningAlgorithms`,
+      `getCscDocumentDigests` and `createSignHashRequestParameters` use `SignatureAlgorithm`, and supported algorithms
+      are compared with `equalsCryptographically`, as ECDSA equality now includes the curve
+    - BREAKING: Functions computing digests, MACs or verifying signatures suspend, as Signum's operations do:
+      `ByteArray.sha256()`, `ValueDigest.fromIssuerSignedItem`, `SelectiveDisclosureItem.hashDisclosure`,
+      `TransactionData.digest`, `TransactionDataBase64Url.digest`, `JweUtils.concatKdf`, and `isIssuerOf` and
+      `isTrustedBy` of `Certificate`
+    - BREAKING: `EphemeralKeyWithoutCert` and `EphemeralKeyWithSelfSignedCert` are created with a suspending
+      `invoke(configure)`, taking a Signum `EphemeralSignerConfiguration` (P-256 with SHA-256 by default), or with
+      `invoke(signer)`. Their `EphemeralKey` parameter and their `key` property are removed, as Signum removed
+      `EphemeralKey`
+    - BREAKING: `KeyWithSelfSignedCert` and `EphemeralKeyWithSelfSignedCert` take `CertificateExtension`s, and
+      `X509Certificate.Companion.generateSelfSignedCertificate` is replaced by
+      `Certificate.Companion.generateSelfSignedCertificate`, taking a `SignatureAlgorithm` and `CertificateExtension`s
+    - BREAKING: Remove `at.asitplus.wallet.lib.procedures.dcql.AuthorityKeyIdentifier`, use
+      `at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier` of _Indispensable PKIX_
+    - BREAKING: Remove the data class `at.asitplus.wallet.lib.etsi.BasicConstraints`: `Certificate.basicConstraints`
+      returns `at.asitplus.signum.indispensable.pki.extn.BasicConstraints` of _Indispensable PKIX_, with `ca` and
+      `pathLenConstraint: UInt?`. It still throws for a duplicate extension, and for one that could not be decoded
+    - Subject and authority key identifiers, `BasicConstraints`, the subject alternative names of `x509_san_dns` client
+      identifiers and the organization of trust list entries are read from the typed extensions and attributes of
+      _Indispensable PKIX_ instead of being decoded by hand
+    - Signum's Base64 decoding is strict now: Base64 input with whitespace or line breaks, e.g. in certificates of CSC
+      or ETSI data classes, is rejected
+    - BREAKING: Key material that defaulted to an ephemeral key is required, as Signum creates keys in suspending
+      functions only: `keyMaterial` of `IssuerAgent`, `StatusListAgent`, `JwtTokenGenerationService`,
+      `OpenId4VpVerifier` and `DcApiVerifier`, `keyMaterial` of `TokenService.jwt`, and the `holder` of
+      `OpenId4VpHolder`, `Iso180137AnnexCHolder` and `DcApiHolder`. The default `statusListAgent` of `IssuerAgent`
+      signs with the issuer's `keyMaterial`, where it had its own `EphemeralKeyWithSelfSignedCert`: pass a
+      `statusListAgent` whose key has a certificate, or is a `PublishedKeyMaterial`, so that clients find its key
+    - Defaults that sign or decrypt with an ephemeral key create it on first use: `signPushedAuthorizationRequest` of
+      `OAuth2Client`, `signIntrospectionJwt` of `SimpleAuthorizationService`, `signMetadata` of `OpenId4VciServer`,
+      `decryptJwe` of `ResponseParser`, and the default `JwtProofCreator` of `OpenId4VciProtocolClient` and
+      `OpenId4VciKtorClient`
+    - BREAKING: `dpopKeyMaterial` of `OAuth2ProtocolClient`, `OAuth2KtorClient` and `OpenId4VciKtorClient` is a
+      `KeyMaterial?`, still defaulting to the key material of `clientAttestation`. Without one, DPoP proofs are signed
+      with an ephemeral key created on first use, and DPoP is used if the server supports ES256
+    - BREAKING: `IssuerEncryptionService.decryptionKeyMaterial` is a `KeyMaterial?` defaulting to `null`, where it
+      defaulted to an ephemeral key: without it, credential request encryption is neither advertised nor accepted, so
+      credential response encryption can't be used either. `requireRequestEncryption` or `requireResponseEncryption`
+      without `decryptionKeyMaterial` fails in the constructor
+    - BREAKING: Functions computing digests with the ones above suspend as well: `StoreEntry.SdJwt.fromString`,
+      `StoreEntry.getDcApiId()`, `SdJwtCreator.toSdJsonObject` and `toIntSdJsonObject`,
+      `CredentialToJsonConverter.toJsonElement`, `IsoMdocDcapiResponseBuilder.sessionTranscriptFor`, and
+      `DcApiVerifier.createDcApiSessionTranscriptAnnexC`. `SdJwtDecoded(sdJwtSigned)` and
+      `ClientIdScheme.CertificateHash(chain, redirectUri)` are suspending `invoke` functions of their companions; the
+      constructor of `CertificateHash` is private
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in
@@ -40,7 +99,7 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       timeliness checks of the artifacts they sign do: the signers of credentials, status list tokens, key and client
       attestations, and verifier attestations, and the chains of WRPACs and WRPRCs, whose `timeliness` check used no
       leeway either. Add the parameter `leeway` (`Duration.ZERO` by default) to `isTrustedBy`, `isValidAt`,
-      `isExpired`, and `isNotYetValid` of `X509Certificate`, and `timeLeeway` to `RelyingPartyValidator.clientTrust`
+      `isExpired`, and `isNotYetValid` of `Certificate`, and `timeLeeway` to `RelyingPartyValidator.clientTrust`
 - SD-JWT:
     - Fix: `SdJwtDecoded.reconstructedJsonObject` holds the claims as RFC 9901, 7.1 step 3 processes them: empty
       objects and arrays are kept, arrays nested in arrays and in array element disclosures are processed, and only
@@ -48,8 +107,8 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       share one implementation
     - Add `SdJwtDecoded.disclosuresByPath` (the position of each disclosed claim as a claims path pointer, counting no
       decoy digests), `arraysWithElementDigests`, `disclosuresFor(pointers)` (the disclosures of the selected claims
-      with their ancestors and sub-claims), and `sdJwtSigned`. Add `StoreEntry.SdJwt.decoded`, derived from
-      `vcSerialized` on first use and not serialized
+      with their ancestors and sub-claims), and `sdJwtSigned`. Add the suspending `StoreEntry.SdJwt.decoded()`,
+      derived from `vcSerialized` on first use, then kept, and not serialized
     - BREAKING: `ValidatedCredential.SdJwtVc` is constructed from `credential` and `decoded: SdJwtDecoded`; its
       `sdJwtSigned`, `reconstructedJsonObject`, and `disclosures` remain as properties, but are deprecated: read
       `decoded.sdJwtSigned`, `decoded.reconstructedJsonObject`, and `decoded.validDisclosures` instead
@@ -368,7 +427,7 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       `trusted_authorities` of type `aki` (OpenID4VP 1.0, 6.1, 6.1.1). `RequestedCredential.Mdoc.toDocRequest()` sets
       `uniqueDocSetRequired = !multiple`, always, and the same key identifiers as `issuerIdentifiers` (ISO/IEC DIS
       18013-5:2026, 10.2.4). A trusted authority without a subject key identifier fails constructing the request. Add
-      `X509Certificate.subjectKeyIdentifier`
+      `Certificate.subjectKeyIdentifier`
     - BREAKING: `CredentialPresentationRequestBuilder` holds a `RequestedPresentation` instead of
       `credentials: Collection<RequestOptionsCredential>`. It takes `RequestedCredential`s as vararg or collection,
       and `RequestOptionsCredential`s as vararg or with `fromRequestOptions(collection)`, converted with the new
@@ -418,7 +477,8 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - `DcApiHolder.getMatchingCredentials` restricts the matches to the credentials the platform selected
       (`credentialIds`) with the new `filterCredentials(predicate)` of `CredentialMatchingResult`,
       `HolderDCQLQueryMatchingResult` and `HolderIsoDeviceRetrievalQueryMatchingResult`, which keeps each match with
-      its credential. Deprecate `SubjectCredentialStore.StoreEntry.getDcApiId()`, use `calcDcApiId()` of `vck-openid`
+      its credential. Deprecate `SubjectCredentialStore.StoreEntry.getDcApiId()`, use the suspending `calcDcApiId()`
+      of `vck-openid`
     - BREAKING: Only `DcApiHolder` restricts the matches to the credentials the platform selected:
       `OpenId4VpHolder.getMatchingCredentials` and `finalizeAuthorizationResponse` without a `credentialPresentation`
       (also through `OpenId4VpKtorHolder` with an `AuthorizationResponsePreparationState`), and

@@ -1,21 +1,17 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.CryptoPublicKey
-import at.asitplus.signum.indispensable.asn1.encoding.Asn1
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
-import at.asitplus.signum.indispensable.asn1.KnownOIDs
-import at.asitplus.signum.indispensable.asn1.basicConstraints_2_5_29_19
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.asn1.Asn1Time
-import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.CertificateExtension
+import at.asitplus.signum.indispensable.pki.Name
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
-import at.asitplus.signum.indispensable.pki.X509Certificate
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
-import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
-import at.asitplus.signum.supreme.asKmmResult
-import at.asitplus.signum.supreme.sign.Signer
+import at.asitplus.signum.indispensable.pki.attributes.CommonName
+import at.asitplus.signum.indispensable.pki.extn.BasicConstraints
+import at.asitplus.signum.indispensable.sign.Signer
+import at.asitplus.signum.indispensable.sign.sign
+import com.ionspin.kotlin.bignum.integer.BigInteger
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -30,18 +26,20 @@ import kotlin.time.Instant
  */
 class TestCertificateAuthority private constructor(
     private val name: String = "Test CA ${Random.nextInt()}",
-    private val key: EphemeralKeyWithoutCert = EphemeralKeyWithoutCert(),
+    private val key: EphemeralKeyWithoutCert,
     private val validity: Duration = 5.minutes,
     /** The certificate to put on a trust list. */
-    val certificate: X509Certificate,
+    val certificate: Certificate,
 ) {
+
     /** Key material whose [KeyMaterial.getCertificate] is issued by this authority. */
     suspend fun issue(
         subjectName: String = "Test Issuer ${Random.nextInt()}",
         validity: Duration = this.validity,
         validFrom: Instant = Clock.System.now(),
-        key: EphemeralKeyWithoutCert = EphemeralKeyWithoutCert(),
-        extensions: List<X509CertificateExtension> = listOf(),
+        /** The key to certify, a new ephemeral one if `null`. */
+        key: EphemeralKeyWithoutCert? = null,
+        extensions: List<CertificateExtension> = listOf(),
         /**
          * Whether the issued certificate may itself issue certificates, i.e. whether it asserts
          * `BasicConstraints` with `cA` set. Defaults to `false`, because an issued certificate is an end entity
@@ -50,53 +48,50 @@ class TestCertificateAuthority private constructor(
         certificateAuthority: Boolean = false,
         /** `pathLenConstraint` of [certificateAuthority], omitted when `null`. */
         pathLength: Int? = null,
-    ): KeyMaterial = KeyWithFixedCert(
-        key = key,
-        certificate = certificateFor(
-            publicKey = key.publicKey,
-            subjectName = subjectName,
-            issuerName = name,
-            issuerKey = this.key,
-            validity = validity,
-            validFrom = validFrom,
-            extensions = if (certificateAuthority) extensions + basicConstraintsCa(pathLength) else extensions,
-        ),
-    )
+    ): KeyMaterial = (key ?: EphemeralKeyWithoutCert()).let { key ->
+        KeyWithFixedCert(
+            key = key,
+            certificate = certificateFor(
+                publicKey = key.publicKey,
+                subjectName = subjectName,
+                issuerName = name,
+                issuerKey = this.key,
+                validity = validity,
+                validFrom = validFrom,
+                extensions = if (certificateAuthority) extensions + basicConstraintsCa(pathLength) else extensions,
+            ),
+        )
+    }
 
     companion object {
         /** Builds a certificate for [publicKey], signed by [issuerKey]. */
         private suspend fun certificateFor(
-            publicKey: CryptoPublicKey,
+            publicKey: PublicKey,
             subjectName: String,
             issuerName: String,
             issuerKey: KeyMaterial,
             validity: Duration = 5.minutes,
             validFrom: Instant = Clock.System.now(),
-            extensions: List<X509CertificateExtension> = listOf(),
-        ): X509Certificate {
-            val algorithm = issuerKey.signatureAlgorithm.toX509SignatureAlgorithm().getOrThrow()
+            extensions: List<CertificateExtension> = listOf(),
+        ): Certificate {
             val notBefore = validFrom.truncateToSeconds()
             val tbsCertificate = TbsCertificate(
-                version = 2,
-                serialNumber = Random.nextBytes(8),
-                issuerName = listOf(RelativeDistinguishedName(commonName(issuerName))),
-                subjectName = listOf(RelativeDistinguishedName(commonName(subjectName))),
-                validFrom = Asn1Time(notBefore),
-                validUntil = Asn1Time((notBefore + validity).truncateToSeconds()),
-                signatureAlgorithm = algorithm,
+                serialNumber = BigInteger.fromLong(Random.nextLong(1, Long.MAX_VALUE)),
+                issuerName = Name(listOf(RelativeDistinguishedName(CommonName(issuerName)))),
+                subjectName = Name(listOf(RelativeDistinguishedName(CommonName(subjectName)))),
+                validFrom = notBefore,
+                validUntil = (notBefore + validity).truncateToSeconds(),
+                signatureAlgorithm = issuerKey.signatureAlgorithm,
                 publicKey = publicKey,
                 extensions = extensions,
             )
-            val signature = issuerKey.sign(tbsCertificate.encodeToDer()).asKmmResult().getOrThrow()
-            return X509Certificate(tbsCertificate, algorithm, signature)
+            return issuerKey.sign(tbsCertificate)
         }
-
-        private fun commonName(value: String) =
-            AttributeTypeAndValue.CommonName(Asn1String.UTF8(value))
 
         suspend operator fun invoke(
             name: String = "Test CA ${Random.nextInt()}",
-            key: EphemeralKeyWithoutCert = EphemeralKeyWithoutCert(),
+            /** The key of the authority, a new ephemeral one if `null`. */
+            key: EphemeralKeyWithoutCert? = null,
             validity: Duration = 5.minutes,
             /**
              * Whether this authority's own certificate asserts `BasicConstraints` with `cA` set. Set to `false`
@@ -105,30 +100,32 @@ class TestCertificateAuthority private constructor(
             certificateAuthority: Boolean = true,
             /** `pathLenConstraint` of [certificateAuthority], omitted when `null`. */
             pathLength: Int? = null,
-        ) = TestCertificateAuthority(
-            name = name,
-            key = key,
-            validity = validity,
-            certificate = certificateFor(
-                publicKey = key.publicKey,
-                subjectName = name,
-                issuerName = name,
-                issuerKey = key,
+        ) = (key ?: EphemeralKeyWithoutCert()).let { key ->
+            TestCertificateAuthority(
+                name = name,
+                key = key,
                 validity = validity,
-                extensions = if (certificateAuthority) listOf(basicConstraintsCa(pathLength)) else listOf(),
+                certificate = certificateFor(
+                    publicKey = key.publicKey,
+                    subjectName = name,
+                    issuerName = name,
+                    issuerKey = key,
+                    validity = validity,
+                    extensions = if (certificateAuthority) listOf(basicConstraintsCa(pathLength)) else listOf(),
+                )
             )
-        )
+        }
     }
 
 }
 
 private class KeyWithFixedCert(
     private val key: EphemeralKeyWithoutCert,
-    private val certificate: X509Certificate,
+    private val certificate: Certificate,
 ) : KeyMaterial, Signer by key {
     override val identifier: String get() = key.identifier
     override fun getUnderLyingSigner(): Signer = key.getUnderLyingSigner()
-    override suspend fun getCertificate(): X509Certificate = certificate
+    override suspend fun getCertificate(): Certificate = certificate
 }
 
 /**
@@ -138,11 +135,5 @@ private class KeyWithFixedCert(
  * Without it [at.asitplus.wallet.lib.etsi.isTrustedBy] refuses to let the certificate issue anything, so a test
  * authority that omitted this would be rejected as a trust anchor.
  */
-private fun basicConstraintsCa(pathLength: Int? = null) = X509CertificateExtension(
-    oid = KnownOIDs.basicConstraints_2_5_29_19,
-    critical = true,
-    value = Asn1EncapsulatingOctetString(listOf(Asn1.Sequence {
-        +Asn1.Bool(true)
-        pathLength?.let { +Asn1.Int(it) }
-    })),
-)
+private fun basicConstraintsCa(pathLength: Int? = null) =
+    BasicConstraints(ca = true, pathLenConstraint = pathLength?.toUInt(), critical = true)

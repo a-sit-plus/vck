@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
 
 /**
@@ -24,7 +24,7 @@ data class PreparedCredentialStorage internal constructor(
      * read, e.g. an SD-JWT VC whose `cnf` has a `kid` instead of a `jwk`; see
      * [SubjectCredentialStore.StoreEntry.isHolderBound] to tell the last two apart.
      */
-    val holderKey: CryptoPublicKey?,
+    val holderKey: PublicKey?,
 ) {
     init {
         require(credential != null || validation.unacceptedCredential == null) {

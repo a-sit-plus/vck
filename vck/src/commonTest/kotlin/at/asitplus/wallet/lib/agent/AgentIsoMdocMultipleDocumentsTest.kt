@@ -44,17 +44,23 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 val AgentIsoMdocMultipleDocumentsTest by matrixSuite {
 
     fixture {
+        val issuerKey = runBlocking { EphemeralKeyWithSelfSignedCert() }
+        val statusListKey = runBlocking { EphemeralKeyWithSelfSignedCert() }
+        val holderKey = runBlocking { EphemeralKeyWithSelfSignedCert() }
         object {
             val issuerCredentialStore = InMemoryIssuerCredentialStore()
             val issuer = IssuerAgent(
-                keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                keyMaterial = issuerKey,
                 issuerCredentialStore = issuerCredentialStore,
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             )
-            val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
+            val statusListIssuer = StatusListAgent(
+                keyMaterial = statusListKey,
+                issuerCredentialStore = issuerCredentialStore,
+            )
             val validator = statusCheckingValidator(statusListIssuer, StatusListTokenFormat.CWT)
-            val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
+            val holderKeyMaterial = holderKey
             val holder = HolderAgent(keyMaterial = holderKeyMaterial).also {
                 runBlocking {
                     it.storeCredential(

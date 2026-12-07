@@ -21,11 +21,14 @@ import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.signum.indispensable.CryptoPrivateKey
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PrivateKey
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.EcdsaPrivateKey
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.asymmetric.HPKE
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -75,10 +78,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.encodeToByteArray
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Tests [DcApiVerifier] against a simulated wallet performing an ISO/IEC 18013-7 Annex C
@@ -126,13 +129,16 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial, issuer)
             }
             val storedCredentials = holderAgent.getCredentials().shouldNotBeNull()
+            val storedMdocId = storedCredentials.single().calcDcApiId()
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 /** The identifier of the stored mdoc, as the platform passes it back when the user selects it. */
-                val mdocCredentialId = storedCredentials.single().calcDcApiId()
+                val mdocCredentialId = storedMdocId
                 val dcApiHolder = DcApiHolder(holder = holderAgent)
                 val ephemeralKeyStore = DefaultMapStore<String, String>()
                 val stateToIsoMdocRequestStore = DefaultMapStore<String, IsoMdocRequest>()
                 val verifier = DcApiVerifier(
+                    keyMaterial = verifierKey,
                     clientIdScheme = ClientIdScheme.PreRegistered(
                         clientId = "dc-api-rp-${uuid4()}",
                         redirectUri = "https://example.com/callback",
@@ -197,9 +203,9 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 }
 
                 /** The ephemeral encryption key the verifier created for the request identified by [state]. */
-                suspend fun storedEphemeralKey(state: String): CryptoPrivateKey.EC.WithPublicKey =
-                    CryptoPrivateKey.decodeFromPem(ephemeralKeyStore.get(state).shouldNotBeNull()).getOrThrow()
-                        .shouldBeInstanceOf<CryptoPrivateKey.EC.WithPublicKey>()
+                suspend fun storedEphemeralKey(state: String): EcdsaPrivateKey.WithPublicKey =
+                    PrivateKey.fromAsn1(ephemeralKeyStore.get(state).shouldNotBeNull())
+                        .shouldBeInstanceOf<EcdsaPrivateKey.WithPublicKey>()
 
                 suspend fun walletResponse(
                     isoMdocRequest: IsoMdocRequest,
@@ -225,7 +231,7 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 encryptionInfo.type shouldBe TYPE_DCAPI
                 encryptionInfo.encryptionParameters.nonce.shouldNotBeNull()
                 // the recipient key is ephemeral for this request, its private part kept for [validateIsoResponse]
-                encryptionInfo.encryptionParameters.recipientPublicKey.toCryptoPublicKey().getOrThrow() shouldBe
+                encryptionInfo.encryptionParameters.recipientPublicKey.toPublicKey() shouldBe
                         f.storedEphemeralKey(transactionId).publicKey
             }
 
@@ -611,7 +617,7 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
             it.itemsRequest.value.requestInfo.shouldNotBeNull().euWrprc shouldBe euWrprc
         }
 
-        fun transcriptFor(origin: String) = IsoMdocDcapiResponseBuilder.sessionTranscriptFor(
+        suspend fun transcriptFor(origin: String) = IsoMdocDcapiResponseBuilder.sessionTranscriptFor(
             RequestParametersFrom.IsoMdocDcApi(
                 parameters = RequestParametersFrom.IsoMdocDcApi.IsoMdocRequestWrapper(isoMdocRequest),
                 jsonString = "",
@@ -619,8 +625,8 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
             )
         )
         ReaderAuthenticationVerifier().authenticate(isoMdocRequest.deviceRequest, transcriptFor(callingOrigin))
-            .getOrThrow().chains.shouldBeSingleton().first().first().encodeToDer() shouldBe
-                wrpac.getCertificate()!!.encodeToDer()
+            .getOrThrow().chains.shouldBeSingleton().first().first().asn1.toDer() shouldBe
+                wrpac.getCertificate()!!.asn1.toDer()
         ReaderAuthenticationVerifier()
             .authenticate(isoMdocRequest.deviceRequest, transcriptFor("https://other.example.com"))
             .isFailure shouldBe true
@@ -643,7 +649,7 @@ private suspend fun createWalletResponse(
     createDeviceResponse(holder, isoMdocRequest, origin, requestedCredential),
 )
 
-private fun sessionTranscriptFor(isoMdocRequest: IsoMdocRequest, origin: String) = SessionTranscript.DcApi(
+private suspend fun sessionTranscriptFor(isoMdocRequest: IsoMdocRequest, origin: String) = SessionTranscript.DcApi(
     DCAPIHandover(
         type = TYPE_DCAPI,
         hash = coseCompliantSerializer.encodeToByteArray(
@@ -675,14 +681,14 @@ private suspend fun createDeviceResponse(
 }
 
 /** Encrypts [deviceResponse] as the wallet does for ISO/IEC 18013-7 Annex C, for the calling [origin]. */
-private fun sealDeviceResponse(
+private suspend fun sealDeviceResponse(
     isoMdocRequest: IsoMdocRequest,
     origin: String,
     deviceResponse: DeviceResponse,
 ): DCAPIResponse {
     val sealed = hpke.SealBase(
         pkR = isoMdocRequest.encryptionInfo.encryptionParameters.recipientPublicKey
-            .toCryptoPublicKey().getOrThrow() as CryptoPublicKey.EC,
+            .toPublicKey() as EcdsaPublicKey,
         info = coseCompliantSerializer.encodeToByteArray(sessionTranscriptFor(isoMdocRequest, origin)),
         aad = byteArrayOf(),
         pt = coseCompliantSerializer.encodeToByteArray(deviceResponse),

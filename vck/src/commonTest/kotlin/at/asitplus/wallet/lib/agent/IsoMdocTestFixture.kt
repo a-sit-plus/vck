@@ -78,7 +78,10 @@ internal suspend fun createIsoMdocFixture(mode: IsoRevocationMode, format: Statu
         identifier = "https://issuer.example.com/".toUri(),
         randomSource = RandomSource.Default
     )
-    val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
+    val statusListIssuer = StatusListAgent(
+        keyMaterial = EphemeralKeyWithSelfSignedCert(),
+        issuerCredentialStore = issuerCredentialStore,
+    )
     val validator = CredentialValidator(
         statusValidator = StatusValidator(statusListTokenResolver(statusListIssuer, format, mode.revocationKind))
     )

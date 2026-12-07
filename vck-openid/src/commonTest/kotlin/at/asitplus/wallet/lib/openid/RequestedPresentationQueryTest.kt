@@ -13,14 +13,10 @@ import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.openid.dcql.DCQLTrustedAuthorityQueryEntryAuthorityKeyIdentifier
 import at.asitplus.openid.dcql.toIso180137AnnexCDeviceRequest
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
-import at.asitplus.signum.indispensable.asn1.KnownOIDs
-import at.asitplus.signum.indispensable.asn1.encoding.Asn1
-import at.asitplus.signum.indispensable.asn1.subjectKeyIdentifier
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.pki.X509Certificate
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
+import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.extn.SubjectKeyIdentifier
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
 import at.asitplus.wallet.lib.ClaimSelection
@@ -334,11 +330,6 @@ val RequestedPresentationQueryTest by matrixSuite {
 private data class SameRequest(val name: String, val presentation: suspend () -> RequestedPresentation)
 
 /** A self-signed certificate with the subject key identifier [keyIdentifier], as of a certificate authority. */
-private suspend fun authority(keyIdentifier: ByteArray): X509Certificate = EphemeralKeyWithSelfSignedCert(
-    extensions = listOf(
-        X509CertificateExtension(
-            oid = KnownOIDs.subjectKeyIdentifier,
-            value = Asn1EncapsulatingOctetString(listOf(Asn1.OctetString(keyIdentifier))),
-        )
-    )
+private suspend fun authority(keyIdentifier: ByteArray): Certificate = EphemeralKeyWithSelfSignedCert(
+    extensions = listOf(SubjectKeyIdentifier(keyIdentifier))
 ).getCertificate().shouldNotBeNull()

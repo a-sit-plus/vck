@@ -26,6 +26,7 @@ import com.nimbusds.jose.crypto.RSASSASigner
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.JWK
 import io.kotest.assertions.withClue
+import io.kotest.engine.runBlocking
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
@@ -33,9 +34,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.interfaces.ECPrivateKey
-import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPrivateKey
-import java.security.interfaces.RSAPublicKey
 import kotlin.random.Random
 
 @OptIn(HazardousMaterials::class)
@@ -52,23 +51,23 @@ val JwsServiceJvmTest by matrixSuite {
             ("RSA" to 3072),
             ("RSA" to 4096)
         )
-    val rsaVersions: MutableList<X509SignatureAlgorithm> = mutableListOf(
-        X509SignatureAlgorithm.RS256,
-        X509SignatureAlgorithm.RS384,
-        X509SignatureAlgorithm.RS512,
-        X509SignatureAlgorithm.PS256,
-        X509SignatureAlgorithm.PS384,
-        X509SignatureAlgorithm.PS512
+    val rsaVersions: MutableList<RsaAlgorithm> = mutableListOf(
+        SignatureAlgorithm.RSAwithSHA256andPKCS1Padding,
+        SignatureAlgorithm.RSAwithSHA384andPKCS1Padding,
+        SignatureAlgorithm.RSAwithSHA512andPKCS1Padding,
+        SignatureAlgorithm.RSAwithSHA256andPSSPadding,
+        SignatureAlgorithm.RSAwithSHA384andPSSPadding,
+        SignatureAlgorithm.RSAwithSHA512andPSSPadding,
     )
 
     configurations.forEach { thisConfiguration ->
         repeat(2) { number ->
 
-            val algo = when (thisConfiguration.first) {
+            val algo: SignatureAlgorithm = when (thisConfiguration.first) {
                 "EC" -> when (thisConfiguration.second) {
-                    256 -> X509SignatureAlgorithm.ES256
-                    384 -> X509SignatureAlgorithm.ES384
-                    521 -> X509SignatureAlgorithm.ES512
+                    256 -> SignatureAlgorithm.ECDSAwithSHA256
+                    384 -> SignatureAlgorithm.ECDSAwithSHA384
+                    521 -> SignatureAlgorithm.ECDSAwithSHA512
                     else -> throw IllegalArgumentException("Unknown EC Curve size") // necessary(compiler), but otherwise redundant else-branch
                 }
 
@@ -80,27 +79,36 @@ val JwsServiceJvmTest by matrixSuite {
                 else -> throw IllegalArgumentException("Unknown Key Type") // -||-
             }
 
-            val ephemeralKey = EphemeralKey {
-                if (algo is X509SignatureAlgorithm.ECDSA)
-                    ec {
-                        curve = when (thisConfiguration.second) {
-                            256 -> ECCurve.SECP_256_R_1
-                            384 -> ECCurve.SECP_384_R_1
-                            521 -> ECCurve.SECP_521_R_1
-                            else -> throw IllegalArgumentException("Unknown EC Curve size") // necessary(compiler), but otherwise redundant else-branch
+            // An ephemeral signer signs with one algorithm, so it is created for the one under test
+            val ephemeralKey = runBlocking {
+                Signer.Ephemeral {
+                    when (algo) {
+                        is EcdsaAlgorithm -> ec {
+                            curve = when (thisConfiguration.second) {
+                                256 -> ECCurve.SECP_256_R_1
+                                384 -> ECCurve.SECP_384_R_1
+                                521 -> ECCurve.SECP_521_R_1
+                                else -> throw IllegalArgumentException("Unknown EC Curve size") // necessary(compiler), but otherwise redundant else-branch
+                            }
                         }
-                        digests = setOf(curve.nativeDigest)
-                    }
-                else
-                    rsa {
-                        this.bits = thisConfiguration.second
-                    }
-            }.getOrThrow()
 
-            val jvmVerifier = if (algo is X509SignatureAlgorithm.ECDSA)
-                ECDSAVerifier(ephemeralKey.publicKey.toJcaPublicKey().getOrThrow() as ECPublicKey)
-            else RSASSAVerifier(ephemeralKey.publicKey.toJcaPublicKey().getOrThrow() as RSAPublicKey)
-            val jvmSigner = if (algo is X509SignatureAlgorithm.ECDSA)
+                        is RsaAlgorithm -> rsa {
+                            bits = thisConfiguration.second
+                            digest = algo.digest as WellKnownDigest
+                            padding = algo.parameters.type
+                        }
+
+                        else -> throw IllegalArgumentException("Unknown Key Type")
+                    }
+                }
+            }
+
+            val jvmVerifier = when (val publicKey = ephemeralKey.publicKey) {
+                is EcdsaPublicKey -> ECDSAVerifier(publicKey.toJcaPublicKey())
+                is RsaPublicKey -> RSASSAVerifier(publicKey.toJcaPublicKey())
+                else -> throw IllegalArgumentException("Unknown Key Type")
+            }
+            val jvmSigner = if (algo is EcdsaAlgorithm)
                 ECDSASigner(ephemeralKey.jcaPrivateKey as ECPrivateKey)
             else RSASSASigner(ephemeralKey.jcaPrivateKey as RSAPrivateKey)
 

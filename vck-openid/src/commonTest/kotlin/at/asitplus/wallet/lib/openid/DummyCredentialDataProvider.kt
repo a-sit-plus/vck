@@ -15,7 +15,7 @@ package at.asitplus.wallet.lib.openid
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupid.EuPidCredential
 import at.asitplus.wallet.eupid.EuPidDataElements
@@ -172,7 +172,7 @@ object DummyCredentialDataProvider {
     ).getOrThrow()
 
     fun getCredential(
-        subjectPublicKey: CryptoPublicKey,
+        subjectPublicKey: PublicKey,
         credentialScheme: CredentialScheme,
         representation: CredentialRepresentation,
     ): KmmResult<CredentialToBeIssued> = catching {

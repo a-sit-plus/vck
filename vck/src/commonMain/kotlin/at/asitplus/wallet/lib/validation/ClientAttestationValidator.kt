@@ -1,10 +1,12 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
+import at.asitplus.signum.indispensable.sign.RsaPublicKey
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
@@ -124,7 +126,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
         requireNotNull(payload.expiration) { "client attestation has no exp" }
         val confirmationKey = payload.confirmationClaim?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
         requireNotNull(confirmationKey) { "client attestation has no cnf" }
-        require(confirmationKey is CryptoPublicKey.EC || confirmationKey is CryptoPublicKey.RSA) {
+        require(confirmationKey is EcdsaPublicKey || confirmationKey is RsaPublicKey) {
             "client attestation confirmation key is not asymmetric"
         }
         require(!payload.walletName.isNullOrBlank()) { "client attestation has no wallet_name" }
@@ -172,7 +174,7 @@ data class ClientAttestationPossession(
 /** The [report] of a client attestation, and its [confirmationKey] if it has been accepted. */
 data class ClientAttestationValidationResult(
     val report: ValidationReport,
-    val confirmationKey: CryptoPublicKey?,
+    val confirmationKey: PublicKey?,
 ) {
     init {
         require(report.checks is ClientAttestationChecks) { "Report has to be a client attestation report" }

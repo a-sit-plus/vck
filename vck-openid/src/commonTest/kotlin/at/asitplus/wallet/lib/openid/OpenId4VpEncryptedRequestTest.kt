@@ -2,11 +2,11 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.JarRequestParameters
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
@@ -45,13 +45,14 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             val holderAgent = HolderAgent(holderKeyMaterial).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial)
             }
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 val holderAgent = holderAgent
                 val clientId = "PRE-REGISTERED-CLIENT-${uuid4()}"
                 val redirectUrl = "https://example.com/rp/${uuid4()}"
                 val walletUrl = "https://example.com/wallet/${uuid4()}"
                 val requestUrl = "https://example.com/request/${uuid4()}"
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial = verifierKey
                 val clientIdScheme = ClientIdScheme.PreRegistered(clientId, redirectUrl)
                 val verifierOid4vp = OpenId4VpVerifier(
                     keyMaterial = verifierKeyMaterial,
@@ -68,7 +69,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
                     decryptionKeyMaterial = null,
                     signAuthnRequest = SignJwt(verifierKeyMaterial, JwsHeaderClientIdScheme(clientIdScheme)),
                     nonceService = DefaultNonceService(),
-                    supportedAlgorithms = setOf(SignatureAlgorithm.ECDSAwithSHA256),
+                    supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256),
                     stateToAuthnRequestStore = DefaultMapStore(),
                     supportedJweEncryptionAlgorithms = JweEncryption.entries.toSet(),
                 )

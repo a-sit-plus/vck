@@ -91,6 +91,7 @@ import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import com.benasher44.uuid.uuid4
 import io.github.aakira.napier.Napier
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.engine.runBlocking
 import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -121,7 +122,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
     fixture {
         object {
             val countdownLatch = Mutex(true)
-            val keyMaterial = EphemeralKeyWithoutCert()
+            val keyMaterial = runBlocking { EphemeralKeyWithoutCert() }
             val holderAgent = HolderAgent(keyMaterial)
             lateinit var wallet: OpenId4VpKtorHolder
             lateinit var url: String
@@ -271,13 +272,14 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                     JarRequestParameters.RequestUriMethod.GET,
                 redirectUriAfterPost: String? = null,
                 decryptionKeyMaterial: KeyMaterial? = null,
-                verifierKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+                /** The key of the verifier, a new ephemeral one if `null`. */
+                verifierKeyMaterial: KeyMaterial? = null,
                 validate: (KmmResult<AuthnResponseResult>) -> Unit,
             ) {
                 val requestEndpointPath = "/request/${uuid4()}"
                 val redirectUri = "http://rp.example.com/cb"
                 val verifier = OpenId4VpVerifier(
-                    keyMaterial = verifierKeyMaterial,
+                    keyMaterial = verifierKeyMaterial ?: EphemeralKeyWithoutCert(),
                     clientIdScheme = ClientIdScheme.PreRegistered(clientId, redirectUri),
                     decryptionKeyMaterial = decryptionKeyMaterial,
                     // the test issuers are on no trust list, and no status list token resolver is configured
@@ -488,6 +490,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
         test("request object is not fetched through a redirect, even if the app's client follows redirects") {
             val requestUrl = "http://rp.example.com/request/${uuid4()}"
             val (url, jar) = OpenId4VpVerifier(
+                keyMaterial = EphemeralKeyWithoutCert(),
                 clientIdScheme = ClientIdScheme.PreRegistered(uuid4().toString(), "http://rp.example.com/cb"),
             ).createAuthnRequest(
                 OpenId4VpRequestOptions(

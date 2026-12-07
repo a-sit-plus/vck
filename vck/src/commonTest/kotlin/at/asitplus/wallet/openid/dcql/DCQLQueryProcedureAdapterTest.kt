@@ -1,5 +1,6 @@
 package at.asitplus.wallet.openid.dcql
 
+import at.asitplus.awesn1.Asn1EncapsulatingOctetString
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
@@ -7,7 +8,6 @@ import at.asitplus.iso.Document
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.openid.dcql.DCQLQuery
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
@@ -29,7 +29,6 @@ import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.cbor.certificateChain
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.rfc3986.toUri
-import at.asitplus.wallet.lib.procedures.dcql.AuthorityKeyIdentifier
 import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
 import at.asitplus.wallet.lib.validation.CredentialTrustScope
 import at.asitplus.wallet.lib.validation.CredentialTrustScopes
@@ -46,6 +45,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
@@ -112,6 +112,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         val issuer = IssuerAgent(
             identifier = "https://issuer.example.com/".toUri(),
             randomSource = RandomSource.Default,
+            keyMaterial = EphemeralKeyWithoutCert(),
         )
         val stored = holder.storeCredential(issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput())
             .getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.SdJwt>()
@@ -139,7 +140,8 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         val issuerIdentifier = "https://issuer.example.com/"
         val issuer = IssuerAgent(
             identifier = issuerIdentifier.toUri(),
-            randomSource = RandomSource.Default
+            randomSource = RandomSource.Default,
+            keyMaterial = EphemeralKeyWithoutCert(),
         )
         val holderKeyMaterial = EphemeralKeyWithoutCert()
         val holder = HolderAgent(
@@ -231,10 +233,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         val aki = Random.nextBytes(20)
         val issuerKeyMaterial = EphemeralKeyWithSelfSignedCert(
             extensions = listOf(
-                X509CertificateExtension(
-                    oid = AuthorityKeyIdentifier.oid,
-                    value = Asn1EncapsulatingOctetString(listOf(AuthorityKeyIdentifier(aki).encodeToTlv()))
-                )
+                AuthorityKeyIdentifier(keyIdentifier = aki)
             )
         )
         val issuer = IssuerAgent(
@@ -339,10 +338,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
             randomSource = RandomSource.Default,
             keyMaterial = EphemeralKeyWithSelfSignedCert(
                 extensions = listOf(
-                    X509CertificateExtension(
-                        oid = AuthorityKeyIdentifier.oid,
-                        value = Asn1EncapsulatingOctetString(listOf(AuthorityKeyIdentifier(aki).encodeToTlv()))
-                    )
+                    AuthorityKeyIdentifier(keyIdentifier = aki)
                 )
             ),
         )
@@ -427,10 +423,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         val aki = Random.nextBytes(20)
         val authority = EphemeralKeyWithSelfSignedCert(
             extensions = listOf(
-                X509CertificateExtension(
-                    oid = AuthorityKeyIdentifier.oid,
-                    value = Asn1EncapsulatingOctetString(listOf(AuthorityKeyIdentifier(aki).encodeToTlv()))
-                )
+                AuthorityKeyIdentifier(keyIdentifier = aki)
             )
         )
         val signerKey = EphemeralKeyWithSelfSignedCert()
@@ -517,10 +510,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
             randomSource = RandomSource.Default,
             keyMaterial = EphemeralKeyWithSelfSignedCert(
                 extensions = listOf(
-                    X509CertificateExtension(
-                        oid = AuthorityKeyIdentifier.oid,
-                        value = Asn1EncapsulatingOctetString(listOf(AuthorityKeyIdentifier(aki).encodeToTlv()))
-                    )
+                    AuthorityKeyIdentifier(keyIdentifier = aki)
                 )
             ),
         )

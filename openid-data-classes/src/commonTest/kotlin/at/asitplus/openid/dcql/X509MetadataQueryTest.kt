@@ -1,8 +1,8 @@
 package at.asitplus.openid.dcql
 
+import at.asitplus.awesn1.ObjectIdentifier
 import at.asitplus.csc.bindings.X509KeyInfo
 import at.asitplus.csc.datamodel.basic.Hash
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json

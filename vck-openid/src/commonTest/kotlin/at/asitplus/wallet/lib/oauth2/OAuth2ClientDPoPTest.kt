@@ -33,6 +33,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
+import kotlinx.coroutines.runBlocking
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 
@@ -194,7 +195,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
                     tokenType shouldBe TOKEN_TYPE_DPOP
                     confirmationClaim shouldBe ConfirmationClaim(
                         jsonWebKeyThumbprint = it.clientKey.jsonWebKey.jwkThumbprint
-                            .removePrefix("urn:ietf:params:oauth:jwk-thumbprint:sha256:")
+                            .substringAfterLast(':') // RFC 9278 URN to the bare thumbprint (RFC 7638)
                     )
                 }
 

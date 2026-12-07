@@ -6,6 +6,7 @@ import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.pki.CertificateChain
+import at.asitplus.signum.indispensable.pki.x500.DNSName
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 
 /**
@@ -81,7 +82,10 @@ sealed class ClientIdScheme(
     ) {
 
         init {
-            require(chain.first().tbsCertificate.subjectAlternativeNames?.dnsNames?.contains(clientIdDnsName) == true) {
+            require(
+                chain.first().tbsCertificate.subjectAlternativeNames?.generalNames.orEmpty()
+                    .any { it is DNSName && it.value == clientIdDnsName }
+            ) {
                 "Client Identifier $clientIdDnsName not in DNS names in leaf certificate"
             }
         }
@@ -98,14 +102,28 @@ sealed class ClientIdScheme(
      * All Verifier metadata other than the public key MUST be obtained from the `client_metadata` parameter.
      * Example Client Identifier: `x509_hash:Uvo3HtuIxuhC92rShpgqcT3YXwrqRxWEviRiA0OZszk`.
      */
-    class CertificateHash(
+    class CertificateHash private constructor(
         val chain: CertificateChain,
         redirectUri: String,
+        hash: String,
     ) : ClientIdScheme(
         scheme = OpenIdConstants.ClientIdScheme.X509Hash,
-        clientIdWithoutPrefix = chain.first().encodeToDer().sha256().encodeToString(Base64UrlStrict),
+        clientIdWithoutPrefix = hash,
         redirectUri = redirectUri,
-    )
+    ) {
+        companion object {
+            /** Hashing suspends, so the client identifier is computed here instead of in a constructor. */
+            @Throws(Throwable::class, CancellationException::class)
+            suspend operator fun invoke(
+                chain: CertificateChain,
+                redirectUri: String,
+            ) = CertificateHash(
+                chain = chain,
+                redirectUri = redirectUri,
+                hash = chain.first().asn1.toDer().sha256().encodeToString(Base64UrlStrict),
+            )
+        }
+    }
 
     /**
      * This value indicates that the Verifier's Redirect URI (or Response URI when Response Mode `direct_post` is

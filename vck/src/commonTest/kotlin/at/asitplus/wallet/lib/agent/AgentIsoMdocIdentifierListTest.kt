@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex
@@ -110,7 +110,7 @@ val AgentIsoMdocIdentifierListTest by matrixSuite {
 private fun Issuer.IssuedCredential.Iso.issuedIdentifierListInfo(): IdentifierListInfo =
     issuerSigned.issuerAuth.payload.shouldNotBeNull().status.shouldNotBeNull().shouldBeInstanceOf<IdentifierListInfo>()
 
-private suspend fun IssuerAgent.issueIdentifierListIsoMdoc(subjectPublicKey: CryptoPublicKey) = issueCredential(
+private suspend fun IssuerAgent.issueIdentifierListIsoMdoc(subjectPublicKey: PublicKey) = issueCredential(
     DummyCredentialDataProvider.getCredential(
         subjectPublicKey = subjectPublicKey,
         credentialScheme = ConstantIndex.AtomicAttribute2023,

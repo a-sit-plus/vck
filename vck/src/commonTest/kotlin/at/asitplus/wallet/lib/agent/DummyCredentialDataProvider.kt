@@ -17,7 +17,7 @@ import at.asitplus.catching
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH
@@ -104,7 +104,7 @@ object DummyCredentialDataProvider {
     ).getOrThrow()
 
     fun getCredential(
-        subjectPublicKey: CryptoPublicKey,
+        subjectPublicKey: PublicKey,
         credentialScheme: CredentialScheme,
         representation: CredentialRepresentation,
         revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
@@ -152,7 +152,7 @@ object DummyCredentialDataProvider {
     }
 
     fun getCredentialForClaim(
-        subjectPublicKey: CryptoPublicKey,
+        subjectPublicKey: PublicKey,
         credentialScheme: CredentialScheme,
         representation: CredentialRepresentation,
         claim: ClaimToBeIssued

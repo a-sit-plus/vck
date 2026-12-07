@@ -140,16 +140,14 @@ val OpenId4VciKtorClientMultipleCredentialsTest by matrixSuite {
         requireTimeliness = true,
     )
 
-    fun setup(): Context {
-        val walletProvider = runBlocking { TestWalletProvider() }
+    suspend fun setup(): Context {
+        val walletProvider = TestWalletProvider()
         val credentialKeyMaterial = EphemeralKeyWithoutCert()
         val clientAuthKeyMaterial = EphemeralKeyWithoutCert()
-        val credentialSchemes = runBlocking {
-            setOf(
-                AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT),
-                AttributeIndex.resolveIdentifier(EU_PID_DOCTYPE, ISO_MDOC),
-            )
-        }
+        val credentialSchemes = setOf(
+            AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT),
+            AttributeIndex.resolveIdentifier(EU_PID_DOCTYPE, ISO_MDOC),
+        )
         val publicContext = "https://issuer.example.com"
         val authorizationService = SimpleAuthorizationService(
             strategy = CredentialAuthorizationServiceStrategy(credentialSchemes),
@@ -161,7 +159,7 @@ val OpenId4VciKtorClientMultipleCredentialsTest by matrixSuite {
             clientAuthenticationService = AttestationBasedClientAuthenticationService(
                 clientAttestationValidator = walletProvider.clientAttestationValidator,
             ),
-            tokenService = TokenService.jwt(issueRefreshTokens = true),
+            tokenService = TokenService.jwt(keyMaterial = EphemeralKeyWithoutCert(), issueRefreshTokens = true),
         )
         val openId4VciServer = OpenId4VciServer(
             authorizationService = authorizationService,

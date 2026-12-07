@@ -19,12 +19,15 @@ import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.signum.indispensable.CryptoPrivateKey
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PrivateKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.SecretExposure
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.EcdsaPrivateKey
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.asymmetric.HPKE
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
@@ -96,8 +99,8 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
         val plaintext = "device-response".encodeToByteArray()
 
         val pkR = fixture.walletRequest.parameters.isoMdocRequest.encryptionInfo.encryptionParameters
-            .recipientPublicKey.toCryptoPublicKey().getOrThrow()
-            .shouldBeInstanceOf<CryptoPublicKey.EC>()
+            .recipientPublicKey.toPublicKey()
+            .shouldBeInstanceOf<EcdsaPublicKey>()
 
         val sealed = hpke.SealBase(
             pkR = pkR,
@@ -106,8 +109,8 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             pt = plaintext,
         )
 
-        val skR = CryptoPrivateKey.decodeFromPem(fixture.verifierKeyPem).getOrThrow()
-            .shouldBeInstanceOf<CryptoPrivateKey.EC.WithPublicKey>()
+        val skR = PrivateKey.fromAsn1(fixture.verifierKeyPem)
+            .shouldBeInstanceOf<EcdsaPrivateKey.WithPublicKey>()
 
         hpke.OpenBase(
             enc = sealed.encapsulatedSecret,
@@ -237,7 +240,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
     test("Annex C holder creates presentation request") {
         val fixture = dcapiFixture()
 
-        val presentationRequest = Iso180137AnnexCHolder()
+        val presentationRequest = Iso180137AnnexCHolder(HolderAgent(EphemeralKeyWithoutCert()))
             .createPresentationRequest(fixture.walletRequest)
             .getOrThrow()
 
@@ -484,7 +487,7 @@ private suspend fun DcapiFixture.defaultPresentation(holder: Holder) = holder
     .toDefaultCredentialPresentation().getOrThrow() as CredentialPresentation.IsoDeviceRetrievalPresentation
 
 private fun isoCredential(
-    subjectPublicKey: CryptoPublicKey,
+    subjectPublicKey: PublicKey,
     scheme: IsoMdocCredentialScheme = ConstantIndex.AtomicAttribute2023,
     elementIdentifier: String = ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME,
     elementValue: String = "Susanne",

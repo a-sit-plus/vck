@@ -1,22 +1,26 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.catching
+import at.asitplus.signum.dsl.DSLConfigureFn
+import at.asitplus.signum.dsl.EphemeralSignerConfiguration
+import at.asitplus.signum.dsl.ec
 import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JwkType
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
-import at.asitplus.signum.indispensable.pki.X509Certificate
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
-import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
-import at.asitplus.signum.supreme.asKmmResult
-import at.asitplus.signum.supreme.sign.EphemeralKey
-import at.asitplus.signum.supreme.sign.Signer
+import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.CertificateExtension
+import at.asitplus.signum.indispensable.sign.Signer
+import at.asitplus.signum.indispensable.sign.sign
+import at.asitplus.signum.indispensable.sign.signature
 import io.github.aakira.napier.Napier
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.JvmOverloads
 import kotlin.random.Random
 
@@ -32,7 +36,7 @@ interface KeyMaterial : Signer {
      * May be used to transport the signing key for a COSE structure.
      * a `null` value signifies that raw public keys are used and no certificate is present
      */
-    suspend fun getCertificate(): X509Certificate?
+    suspend fun getCertificate(): Certificate?
 
     val jsonWebKey: JsonWebKey
         get() = publicKey.toJsonWebKey(null)
@@ -50,61 +54,115 @@ interface PublishedKeyMaterial : KeyMaterial {
 }
 
 abstract class KeyWithSelfSignedCert(
-    private val extensions: List<X509CertificateExtension>,
+    private val extensions: List<CertificateExtension>,
     private val customKeyId: String,
     private val lifetimeInSeconds: Long,
 ) : KeyMaterial {
     override val identifier: String get() = customKeyId
     private val crtMut = Mutex()
-    private var _certificate: X509Certificate? = null
+    private var _certificate: Certificate? = null
 
-    override suspend fun getCertificate(): X509Certificate? {
+    override suspend fun getCertificate(): Certificate? {
         crtMut.withLock {
-            if (_certificate == null) _certificate = X509Certificate.generateSelfSignedCertificate(
+            if (_certificate == null) _certificate = Certificate.generateSelfSignedCertificate(
                 publicKey,
-                signatureAlgorithm.toX509SignatureAlgorithm().getOrThrow(),
+                signatureAlgorithm,
                 lifetimeInSeconds = lifetimeInSeconds,
                 extensions = extensions,
             ) {
-                sign(it).asKmmResult()
+                catching { sign(it).signature }
             }.onFailure { Napier.e("Could not self-sign Cert", it) }.getOrNull()
         }
         return _certificate
     }
 }
 
+/** The configuration of the ephemeral signing keys created in [EphemeralKeyWithoutCert] and [EphemeralKeyWithSelfSignedCert]. */
+private val defaultEphemeralSignerConfiguration: DSLConfigureFn<EphemeralSignerConfiguration> = {
+    ec {
+        curve = ECCurve.SECP_256_R_1
+        digest = Digest.SHA256
+    }
+}
+
+private fun randomKeyId() = Random.nextBytes(8).encodeToString(Base16Strict).lowercase()
+
 /**
  * Generate new key material with a random key, and a self-signed certificate, e.g. used in tests
  */
-class EphemeralKeyWithSelfSignedCert @JvmOverloads constructor(
-    val key: EphemeralKey = EphemeralKey {
-        ec {
-            curve = ECCurve.SECP_256_R_1
-            digests = setOf(Digest.SHA256)
-        }
-    }.getOrThrow(),
-    extensions: List<X509CertificateExtension> = listOf(),
-    customKeyId: String = Random.nextBytes(8).encodeToString(Base16Strict).lowercase(),
-    lifetimeInSeconds: Long = 30,
-) : KeyWithSelfSignedCert(extensions, customKeyId, lifetimeInSeconds), Signer by key.signer().getOrThrow() {
-    override fun getUnderLyingSigner(): Signer = key.signer().getOrThrow()
+class EphemeralKeyWithSelfSignedCert private constructor(
+    val signer: Signer,
+    extensions: List<CertificateExtension>,
+    customKeyId: String,
+    lifetimeInSeconds: Long,
+) : KeyWithSelfSignedCert(extensions, customKeyId, lifetimeInSeconds), Signer by signer {
+    override fun getUnderLyingSigner(): Signer = signer
+
+    companion object {
+        /**
+         * Creates an ephemeral key as configured in [configure], by default on P-256 with SHA-256.
+         */
+        @Throws(Throwable::class, CancellationException::class)
+        suspend operator fun invoke(
+            configure: DSLConfigureFn<EphemeralSignerConfiguration> = defaultEphemeralSignerConfiguration,
+            extensions: List<CertificateExtension> = listOf(),
+            customKeyId: String = randomKeyId(),
+            lifetimeInSeconds: Long = 30,
+        ): EphemeralKeyWithSelfSignedCert = EphemeralKeyWithSelfSignedCert(
+            signer = Signer.Ephemeral(configure),
+            extensions = extensions,
+            customKeyId = customKeyId,
+            lifetimeInSeconds = lifetimeInSeconds,
+        )
+
+        /**
+         * Uses [signer] as the key.
+         */
+        @JvmOverloads
+        operator fun invoke(
+            signer: Signer,
+            extensions: List<CertificateExtension> = listOf(),
+            customKeyId: String = randomKeyId(),
+            lifetimeInSeconds: Long = 30,
+        ): EphemeralKeyWithSelfSignedCert = EphemeralKeyWithSelfSignedCert(
+            signer = signer,
+            extensions = extensions,
+            customKeyId = customKeyId,
+            lifetimeInSeconds = lifetimeInSeconds,
+        )
+    }
 }
 
 /**
  * Generate new key material with a random key, e.g. used in tests
  */
-class EphemeralKeyWithoutCert @JvmOverloads constructor(
-    val key: EphemeralKey = EphemeralKey {
-        ec {
-            curve = ECCurve.SECP_256_R_1
-            digests = setOf(Digest.SHA256)
-        }
-    }.getOrThrow(),
-    val customKeyId: String = Random.nextBytes(8).encodeToString(Base16Strict).lowercase(),
-) : KeyMaterial, Signer by key.signer().getOrThrow() {
+class EphemeralKeyWithoutCert private constructor(
+    val signer: Signer,
+    val customKeyId: String,
+) : KeyMaterial, Signer by signer {
     override val identifier: String = customKeyId
-    override fun getUnderLyingSigner(): Signer = key.signer().getOrThrow()
-    override suspend fun getCertificate(): X509Certificate? = null
+    override fun getUnderLyingSigner(): Signer = signer
+    override suspend fun getCertificate(): Certificate? = null
+
+    companion object {
+        /**
+         * Creates an ephemeral key as configured in [configure], by default on P-256 with SHA-256.
+         */
+        @Throws(Throwable::class, CancellationException::class)
+        suspend operator fun invoke(
+            configure: DSLConfigureFn<EphemeralSignerConfiguration> = defaultEphemeralSignerConfiguration,
+            customKeyId: String = randomKeyId(),
+        ): EphemeralKeyWithoutCert = EphemeralKeyWithoutCert(Signer.Ephemeral(configure), customKeyId)
+
+        /**
+         * Uses [signer] as the key.
+         */
+        @JvmOverloads
+        operator fun invoke(
+            signer: Signer,
+            customKeyId: String = randomKeyId(),
+        ): EphemeralKeyWithoutCert = EphemeralKeyWithoutCert(signer, customKeyId)
+    }
 }
 
 /**
@@ -112,7 +170,7 @@ class EphemeralKeyWithoutCert @JvmOverloads constructor(
  */
 abstract class SignerBasedKeyMaterial @JvmOverloads constructor(
     val signer: Signer,
-    val customKeyId: String = Random.nextBytes(8).encodeToString(Base16Strict).lowercase(),
+    val customKeyId: String = randomKeyId(),
 ) : KeyMaterial, Signer by signer {
     override val identifier = customKeyId
     override fun getUnderLyingSigner() = signer

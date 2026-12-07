@@ -96,6 +96,7 @@ val OpenId4VciKtorClientIntegratedDPoPTest by matrixSuite {
                     clientAttestationValidator = walletProvider.clientAttestationValidator,
                 ),
                 tokenService = TokenService.jwt(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     issueRefreshTokens = true
                 ),
             )

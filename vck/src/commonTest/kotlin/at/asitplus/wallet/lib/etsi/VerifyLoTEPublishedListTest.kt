@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.etsi
 
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.fromAsn1
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.FixedTimeClock
@@ -27,13 +28,11 @@ import kotlin.time.Instant
 val VerifyLoTEPublishedListTest by matrixSuite {
 
     val signedLote = Resource("lote/pid-providers-development.jws").readText().trim()
-    val sealCertificate = X509Certificate.decodeFromPem(
-        Resource("lote/TEST_SEAL_EC_DIGIT_25A_20251031-01.cer").readText()
-    ).getOrThrow()
+    val sealCertificate = Certificate.fromAsn1(Resource("lote/TEST_SEAL_EC_DIGIT_25A_20251031-01.cer").readText())
 
     fun verifier(
         at: Instant,
-        signer: X509Certificate = sealCertificate
+        signer: Certificate = sealCertificate
     ) = VerifyLoTE(
         trustedSigners = TrustedCertificates { setOf(signer) },
         clock = FixedTimeClock(at.toEpochMilliseconds())

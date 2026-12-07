@@ -41,7 +41,7 @@ import at.asitplus.openid.SupportedCredentialFormatW3cVcJwt
 import at.asitplus.openid.SupportedCredentialFormatW3cVcJwtJsonLd
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.openid.decodeFromQuery
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
@@ -109,7 +109,7 @@ class OpenId4VciClient @JvmOverloads constructor(
          * The keys to attest, in order, the one signing a `jwt` proof first (TS3, 2.2.2.1); empty if the loader
          * chooses them.
          */
-        val keys: List<CryptoPublicKey> = emptyList(),
+        val keys: List<PublicKey> = emptyList(),
     )
 
     sealed interface CredentialRequest {
@@ -120,7 +120,7 @@ class OpenId4VciClient @JvmOverloads constructor(
          * The keys this request's proofs prove, which the issued credentials have to be bound to. Recorded at creation,
          * as a proof may name its key by `kid` only; empty if unknown, e.g. for a parsed request.
          */
-        val proofKeys: Set<CryptoPublicKey>
+        val proofKeys: Set<PublicKey>
 
         /**
          * Whether the issued credentials have to be bound to a key: the configuration lists
@@ -135,7 +135,7 @@ class OpenId4VciClient @JvmOverloads constructor(
          */
         data class Plain @JvmOverloads constructor(
             val request: CredentialRequestParameters,
-            override val proofKeys: Set<CryptoPublicKey> = emptySet(),
+            override val proofKeys: Set<PublicKey> = emptySet(),
             override val holderBindingRequired: Boolean = true,
         ) : CredentialRequest {
             override val credentialResponseEncryptionKeyId: String?
@@ -149,7 +149,7 @@ class OpenId4VciClient @JvmOverloads constructor(
         data class Encrypted @JvmOverloads constructor(
             val request: JweEncrypted,
             override val credentialResponseEncryptionKeyId: String? = null,
-            override val proofKeys: Set<CryptoPublicKey> = emptySet(),
+            override val proofKeys: Set<PublicKey> = emptySet(),
             override val holderBindingRequired: Boolean = true,
         ) : CredentialRequest
 
@@ -529,7 +529,7 @@ class OpenId4VciClient @JvmOverloads constructor(
     /** The [parameters] of a request with a proof of [proofKeys], before encryption. */
     private class RequestWithProof(
         val parameters: CredentialRequestParameters,
-        val proofKeys: Set<CryptoPublicKey>,
+        val proofKeys: Set<PublicKey>,
         val holderBindingRequired: Boolean,
     )
 

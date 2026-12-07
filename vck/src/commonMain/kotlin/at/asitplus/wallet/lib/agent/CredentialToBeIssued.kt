@@ -13,11 +13,11 @@ package at.asitplus.wallet.lib.agent
  */
 
 import at.asitplus.iso.IssuerSignedItem
+import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentString
-import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.CryptoPublicKey
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
@@ -32,14 +32,14 @@ import kotlin.time.Instant
 sealed class CredentialToBeIssued {
     abstract val expiration: Instant
     abstract val scheme: CredentialScheme
-    abstract val subjectPublicKey: CryptoPublicKey
+    abstract val subjectPublicKey: PublicKey
     abstract val userInfo: OidcUserInfoExtended
 
     data class VcJwt(
         val subject: JsonElement,
         override val expiration: Instant,
         override val scheme: VcJwtCredentialScheme,
-        override val subjectPublicKey: CryptoPublicKey,
+        override val subjectPublicKey: PublicKey,
         override val userInfo: OidcUserInfoExtended,
     ) : CredentialToBeIssued()
 
@@ -47,7 +47,7 @@ sealed class CredentialToBeIssued {
         val claims: Collection<ClaimToBeIssued>,
         override val expiration: Instant,
         override val scheme: SdJwtCredentialScheme,
-        override val subjectPublicKey: CryptoPublicKey,
+        override val subjectPublicKey: PublicKey,
         override val userInfo: OidcUserInfoExtended,
         /** Implement to add type metadata field */
         val modifyHeader: JwsHeaderModifierFun = JwsHeaderModifierFun { it },
@@ -58,7 +58,7 @@ sealed class CredentialToBeIssued {
         val issuerSignedItems: List<IssuerSignedItem>,
         override val expiration: Instant,
         override val scheme: IsoMdocCredentialScheme,
-        override val subjectPublicKey: CryptoPublicKey,
+        override val subjectPublicKey: PublicKey,
         override val userInfo: OidcUserInfoExtended,
         val revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
         val digest: Digest = Digest.SHA256

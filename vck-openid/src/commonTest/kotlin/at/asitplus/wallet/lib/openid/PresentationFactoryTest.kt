@@ -3,12 +3,12 @@ package at.asitplus.wallet.lib.openid
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.openid.SupportedAlgorithmsContainerIso
 import at.asitplus.openid.VpFormatsSupported
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.CreatePresentationResult
@@ -29,7 +29,7 @@ val PresentationFactoryTest by matrixSuite {
     fixture {
         object {
             val presentationFactory = PresentationFactory(
-                supportedAlgorithms = setOf(SignatureAlgorithm.ECDSAwithSHA256)
+                supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256)
             )
 
             // supportsAlgorithm only looks at the kind of presentation, so these need not carry any credential

@@ -2,6 +2,8 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -50,7 +52,8 @@ val OpenId4VpTransactionDataBindingTest by matrixSuite {
                 },
                 "transaction_data": ["$encoded"]
             }""".trimIndent()
-            val failure = OpenId4VpHolder().prepareAuthorizationResponse(input).exceptionOrNull()
+            val failure = OpenId4VpHolder(HolderAgent(EphemeralKeyWithoutCert()))
+                .prepareAuthorizationResponse(input).exceptionOrNull()
 
             if (rejected) {
                 failure.shouldBeInstanceOf<OAuth2Exception.InvalidTransactionData>()
