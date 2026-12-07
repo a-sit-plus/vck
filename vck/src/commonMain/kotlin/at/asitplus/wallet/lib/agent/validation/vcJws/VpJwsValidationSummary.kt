@@ -14,7 +14,7 @@ package at.asitplus.wallet.lib.agent.validation.vcJws
  * see the "LICENSE" file for more details
  */
 
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 
 data class VpJwsValidationSummary(
     val inconsistentIssuerError: InconsistentIssuerError?,
@@ -24,7 +24,7 @@ data class VpJwsValidationSummary(
     ).all { it }
 
     data class InconsistentIssuerError(
-        val vpPublicKey: CryptoPublicKey?,
+        val vpPublicKey: PublicKey?,
         val vpIssuer: String,
     )
 }

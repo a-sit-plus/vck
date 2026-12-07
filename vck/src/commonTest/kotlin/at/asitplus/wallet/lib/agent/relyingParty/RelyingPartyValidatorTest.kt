@@ -47,7 +47,7 @@ import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.cosef.toCoseKey
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -92,15 +92,15 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.builtins.ByteArraySerializer
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import kotlinx.serialization.builtins.ByteArraySerializer
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 val RelyingPartyValidatorTest by matrixSuite {
 
@@ -632,7 +632,7 @@ val RelyingPartyValidatorTest by matrixSuite {
             relyingParty.shouldNotBeNull().apply {
                 identifier.shouldBeNull()
                 registrationCertificates.shouldBeEmpty()
-                accessCertificateChain.first().encodeToDer() shouldBe fixture.wrpacChain.first().encodeToDer()
+                accessCertificateChain.first().asn1.toDer() shouldBe fixture.wrpacChain.first().asn1.toDer()
             }
         }
         fixture.validator().validate(deviceRequest, transcript, policy).apply {
@@ -736,8 +736,8 @@ val RelyingPartyValidatorTest by matrixSuite {
 
         validator.validate(deviceRequest, transcript, policy).apply {
             report.decision shouldBe ACCEPTED
-            relyingParty.shouldNotBeNull().accessCertificateChain.first().encodeToDer() shouldBe
-                    fixture.wrpacChain.first().encodeToDer()
+            relyingParty.shouldNotBeNull().accessCertificateChain.first().asn1.toDer() shouldBe
+                    fixture.wrpacChain.first().asn1.toDer()
         }
     }
 
@@ -1240,14 +1240,14 @@ private suspend fun readerAuthAll(
     unsigned: DeviceRequest,
     transcript: SessionTranscript,
     key: KeyMaterial,
-    chain: List<X509Certificate>,
+    chain: List<Certificate>,
 ): CoseSigned<ByteArray> = signDetached(key, chain, ReaderAuthenticationAll.detachedPayload(unsigned, transcript))
 
 /** The `readerAuth` of [docRequest] over [transcript] by the WRPAC. */
 private suspend fun WrpFixture.readerAuth(docRequest: DocRequest, transcript: SessionTranscript) =
     signDetached(wrpKey, wrpacChain, ReaderAuthentication.detachedPayload(docRequest, transcript))
 
-private suspend fun signDetached(key: KeyMaterial, chain: List<X509Certificate>, payload: ByteArray) =
+private suspend fun signDetached(key: KeyMaterial, chain: List<Certificate>, payload: ByteArray) =
     SignCoseDetached<ByteArray>(
         key,
         unprotectedHeaderModifier = { header, _ -> header?.copy(certificateChain = chain.map { it.encodeToDer() }) },
@@ -1307,14 +1307,14 @@ private suspend fun WrpFixture.validateWrprc(
 private suspend fun WrpFixture.validateAccessCertificate(
     anchor: TestCertificateAuthority,
     leaf: KeyMaterial,
-    vararg intermediates: X509Certificate,
+    vararg intermediates: Certificate,
 ): String {
     val chain = listOf(leaf.getCertificate().shouldNotBeNull(), *intermediates)
     val fixture = copy(
         trustAnchors = TrustedCertificates { setOf(anchor.certificate) },
         wrpacChain = chain,
         wrpKey = leaf,
-        clientId = "x509_hash:${chain.first().encodeToDer().sha256().encodeToString(Base64UrlStrict)}",
+        clientId = "x509_hash:${chain.first().asn1.toDer().sha256().encodeToString(Base64UrlStrict)}",
     )
     val result = fixture.validate(fixture.request(buildWrpPayload(wrpIdentifier)))
 

@@ -41,7 +41,8 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
                 it.storeForTest(
                     IssuerAgent(
                         identifier = "https://issuer.example.com/".toUri(),
-                        randomSource = RandomSource.Default
+                        randomSource = RandomSource.Default,
+                        keyMaterial = EphemeralKeyWithoutCert(),
                     ).issueCredential(
                         CredentialToBeIssued.VcSd(
                             claims = listOf(
@@ -62,12 +63,13 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
                     holderKeyMaterial,
                 )
             }
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
 
                 val randomRegion = randomRegion
                 val randomCountry = randomCountry
 
-                val verifierKeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial = verifierKey
                 val clientId = "https://example.com/rp/${uuid4()}"
                 val walletUrl = "https://example.com/wallet/${uuid4()}"
 

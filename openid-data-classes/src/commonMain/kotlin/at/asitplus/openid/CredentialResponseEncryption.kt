@@ -27,7 +27,7 @@ data class CredentialResponseEncryption(
     val jweEncryptionString: String,
 ) {
     val jweEncryption: JweEncryption? =
-        JweEncryption.entries.firstOrNull { it.identifier == jweEncryptionString }
+        jweEncryptionString.toJweEncryption()
 
     constructor(
         jsonWebKey: JsonWebKey,

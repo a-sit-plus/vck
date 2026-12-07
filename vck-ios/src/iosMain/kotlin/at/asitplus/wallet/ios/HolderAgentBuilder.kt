@@ -17,6 +17,7 @@ import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.zk.iso.IsoMdocZkEngine
+import kotlinx.coroutines.runBlocking
 import kotlin.time.Clock
 
 /** Swift-friendly configuration for [HolderAgent], as Swift can not use default arguments of Kotlin constructors. */
@@ -24,7 +25,7 @@ class HolderAgentBuilder(
     val keyMaterial: KeyMaterial,
     val subjectCredentialStore: SubjectCredentialStore,
 ) {
-    constructor() : this(EphemeralKeyWithoutCert(), InMemorySubjectCredentialStore())
+    constructor() : this(runBlocking { EphemeralKeyWithoutCert() }, InMemorySubjectCredentialStore())
 
     // Used for the default verifiablePresentationFactory only.
     var signVerifiablePresentation: SignJwtFun<VerifiablePresentationJws> =

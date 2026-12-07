@@ -6,12 +6,12 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.AuthenticationResponseParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.ResponseParametersFrom
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
@@ -63,10 +63,11 @@ val OpenId4VpVerifierLifecycleTest by matrixSuite {
             get() = clientMetadata?.jsonWebKeySet?.keys?.getEncryptionTargetKey()?.keyId
     }
 
-    class UrlVerifier {
+    class UrlVerifier(keyMaterial: KeyMaterial) {
         val stores = Stores()
         val clientId = "https://example.com/rp/${uuid4()}"
         val verifier = OpenId4VpVerifier(
+            keyMaterial = keyMaterial,
             clientIdScheme = ClientIdScheme.RedirectUri(clientId),
             ephemeralEncryptionKeyService = stores.keyService,
             nonceService = stores.nonces,
@@ -91,15 +92,11 @@ val OpenId4VpVerifierLifecycleTest by matrixSuite {
         }
     }
 
-    class DcVerifier(keyMaterial: KeyMaterial, certificate: X509Certificate) {
+    class DcVerifier(keyMaterial: KeyMaterial, clientIdScheme: ClientIdScheme) {
         val stores = Stores()
         val verifier = DcApiVerifier(
             keyMaterial = keyMaterial,
-            // a scheme that conveys the encryption key in the request, as required for `dc_api.jwt`
-            clientIdScheme = ClientIdScheme.CertificateHash(
-                chain = listOf(certificate),
-                redirectUri = "https://example.com/callback",
-            ),
+            clientIdScheme = clientIdScheme,
             ephemeralEncryptionKeyService = stores.keyService,
             nonceService = stores.nonces,
             stateToAuthnRequestStore = stores.requests,
@@ -124,10 +121,21 @@ val OpenId4VpVerifierLifecycleTest by matrixSuite {
         }
     }
 
-    suspend fun dcVerifier() = EphemeralKeyWithSelfSignedCert().let { DcVerifier(it, it.getCertificate()!!) }
+    suspend fun urlVerifier() = UrlVerifier(EphemeralKeyWithoutCert())
+
+    suspend fun dcVerifier() = EphemeralKeyWithSelfSignedCert().let {
+        DcVerifier(
+            keyMaterial = it,
+            // a scheme that conveys the encryption key in the request, as required for `dc_api.jwt`
+            clientIdScheme = ClientIdScheme.CertificateHash(
+                chain = listOf(it.getCertificate()!!),
+                redirectUri = "https://example.com/callback",
+            ),
+        )
+    }
 
     test("a plaintext response for direct_post.jwt fails, consuming request, nonce and key") {
-        val f = UrlVerifier()
+        val f = urlVerifier()
         val state = uuid4().toString()
         val request = f.createRequest(state, OpenIdConstants.ResponseMode.DirectPostJwt)
 
@@ -149,7 +157,7 @@ val OpenId4VpVerifierLifecycleTest by matrixSuite {
     }
 
     test("a Digital Credentials API response to the URL verifier fails, consuming the request") {
-        val f = UrlVerifier()
+        val f = urlVerifier()
         val state = uuid4().toString()
         val request = f.createRequest(state, OpenIdConstants.ResponseMode.DirectPost)
         val response = ResponseParametersFrom.DcApi.createFromOpenId4VpResponse(
@@ -181,7 +189,7 @@ val OpenId4VpVerifierLifecycleTest by matrixSuite {
     }
 
     test("a response with an unknown state changes nothing") {
-        val f = UrlVerifier()
+        val f = urlVerifier()
         val state = uuid4().toString()
         val request = f.createRequest(state, OpenIdConstants.ResponseMode.DirectPostJwt)
 
@@ -203,7 +211,7 @@ val OpenId4VpVerifierLifecycleTest by matrixSuite {
     }
 
     test("of concurrent responses to one request, at most one is processed") {
-        val f = UrlVerifier()
+        val f = urlVerifier()
         val state = uuid4().toString()
         val request = f.createRequest(state, OpenIdConstants.ResponseMode.DirectPost)
         val response = ResponseParametersFrom.Post(AuthenticationResponseParameters(state = state))

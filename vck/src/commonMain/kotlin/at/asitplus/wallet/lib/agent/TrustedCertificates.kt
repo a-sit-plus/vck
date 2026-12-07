@@ -1,7 +1,8 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.etsi.isIssuerOf
 import at.asitplus.wallet.lib.etsi.isTrustedBy
@@ -18,7 +19,7 @@ import kotlin.time.Instant
  * transported with a credential or token belongs to an issuer we trust.
  */
 fun interface TrustedCertificates {
-    suspend operator fun invoke(): Set<X509Certificate>
+    suspend operator fun invoke(): Set<Certificate>
 }
 
 /**
@@ -40,14 +41,13 @@ fun interface TrustedCertificates {
  * @return the signing certificate, for use in signature verification
  */
 // ponytail: single hop only, so we don't build a certificate path and never evaluate pathLenConstraint, and we
-// don't evaluate keyUsage -- Signum exposes no typed X.509 extensions, BasicConstraints is decoded in
-// at.asitplus.wallet.lib.etsi.basicConstraints, revisit once Signum ships its own
+// don't evaluate keyUsage -- revisit with the typed extensions and path validation of Signum's PKIX module
 suspend fun CertificateChain?.requireTrustedSigningCertificate(
     trustedIssuers: TrustedCertificates,
     at: Instant = Clock.System.now(),
     /** Whether a signing certificate contained in [trustedIssuers] counts as directly trusted. */
     allowDirectTrust: Boolean = true,
-): X509Certificate {
+): Certificate {
     val transported = this?.takeIf { it.isNotEmpty() }
         ?: throw IllegalArgumentException("No certificate transported with the signed object")
     val signingCertificate = transported.leaf
@@ -57,8 +57,8 @@ suspend fun CertificateChain?.requireTrustedSigningCertificate(
 
     // Compare the full certificate, not just its key: a listed signer does not confer trust on other
     // certificates sharing that key. DER comparison also works when the transported certificate was decoded anew.
-    fun isListed(certificate: X509Certificate) = trusted.any {
-        it.encodeToDer().contentEquals(certificate.encodeToDer())
+    fun isListed(certificate: Certificate) = trusted.any {
+        it.asn1.toDer().contentEquals(certificate.asn1.toDer())
     }
     // A transported anchor confers no trust, as it is compared to the listed ones anyway, so tolerate it at the end
     // of the chain, where signers transporting it put it

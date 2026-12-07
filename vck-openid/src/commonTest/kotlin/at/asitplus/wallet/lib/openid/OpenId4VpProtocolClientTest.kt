@@ -38,10 +38,14 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
+import kotlinx.coroutines.runBlocking
 
 val OpenId4VpProtocolClientTest by matrixSuite {
 
-    fun client(holder: OpenId4VpHolder = OpenId4VpHolder()) = OpenId4VpProtocolClient(openId4VpHolder = holder)
+    /** Uses a new holder unless [holder] is set. */
+    suspend fun client(holder: OpenId4VpHolder? = null) = OpenId4VpProtocolClient(
+        openId4VpHolder = holder ?: OpenId4VpHolder(HolderAgent(EphemeralKeyWithoutCert()))
+    )
 
     val response = AuthenticationResponseResult.Post(
         url = "https://verifier.example.com/response",
@@ -57,7 +61,7 @@ val OpenId4VpProtocolClientTest by matrixSuite {
 
     val walletUrl = "https://wallet.example.com/"
     val requestUrl = "https://verifier.example.com/request"
-    val verifierKeyMaterial = EphemeralKeyWithoutCert()
+    val verifierKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
     val verifier = OpenId4VpVerifier(
         keyMaterial = verifierKeyMaterial,
         clientIdScheme = ClientIdScheme.PreRegistered("PRE-REGISTERED-CLIENT", "https://verifier.example.com/cb"),
@@ -189,7 +193,10 @@ val OpenId4VpProtocolClientTest by matrixSuite {
     test("request object encrypted to the key advertised in wallet metadata is decrypted") {
         val request = byReference(RequestUriMethod.POST)
         val http = request.endpoint()
-        val holder = OpenId4VpHolder(ephemeralEncryptionKeyService = EphemeralEncryptionKeyService())
+        val holder = OpenId4VpHolder(
+            holder = HolderAgent(EphemeralKeyWithoutCert()),
+            ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(),
+        )
 
         http.execute(client(holder).prepareAuthorizationResponse(request.url))
             .request.decryptedFrom.shouldNotBeNull()
@@ -253,7 +260,7 @@ val OpenId4VpProtocolClientTest by matrixSuite {
             ),
             CreationOptions.SignedRequestByValue(walletUrl),
         ).getOrThrow()
-        val holder = OpenId4VpHolder()
+        val holder = OpenId4VpHolder(HolderAgent(EphemeralKeyWithoutCert()))
         val errorResponse = holder.createAuthnErrorResponse(
             OAuth2Exception.AccessDenied("user declined"),
             holder.prepareAuthorizationResponse(createdRequest.url).getOrThrow(),

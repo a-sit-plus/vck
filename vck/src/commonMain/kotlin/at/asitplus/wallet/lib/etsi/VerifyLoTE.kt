@@ -68,7 +68,7 @@ class VerifyLoTE @JvmOverloads constructor(
         val signingCertificate = jws.jwsHeader.certificateChain
             .requireTrustedSigningCertificate(trustedSigners, now)
         VerifyJwsObjectJades(VerifyJwsObjectFun {
-            verifyJwsSignature(it, signingCertificate.decodedPublicKey.getOrThrow())
+            verifyJwsSignature(it, signingCertificate.publicKey)
         }).invoke(jws).getOrThrow()
 
         val lote = jws.getPayload<TrustListPayload>().getOrThrow().loTe

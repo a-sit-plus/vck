@@ -1,5 +1,6 @@
 package at.asitplus.openid
 
+import at.asitplus.awesn1.ObjectIdentifier
 import at.asitplus.csc.bindings.QesSignatureRequest
 import at.asitplus.csc.datamodel.basic.AdesParameters
 import at.asitplus.csc.datamodel.basic.ConformanceLevel
@@ -10,8 +11,7 @@ import at.asitplus.csc.datamodel.basic.SignedEnvelopeProperty
 import at.asitplus.csc.datamodel.basic.SigningAlgorithm
 import at.asitplus.csc.datamodel.documents.AccessControlMethod
 import at.asitplus.csc.datamodel.documents.DocumentReference
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf

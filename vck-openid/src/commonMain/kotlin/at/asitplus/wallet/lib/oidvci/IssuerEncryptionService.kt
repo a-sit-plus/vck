@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.oidvci
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.CredentialRequestParameters
 import at.asitplus.openid.CredentialResponseParameters
 import at.asitplus.openid.SupportedAlgorithmsContainer
@@ -11,7 +12,6 @@ import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.jws.DecryptJwe
@@ -59,6 +59,12 @@ class IssuerEncryptionService @JvmOverloads constructor(
             )
         )
     else null
+
+    init {
+        require(metadataCredentialRequestEncryption != null || !(requireRequestEncryption || requireResponseEncryption)) {
+            "Requiring credential request or response encryption needs decryptionKeyMaterial"
+        }
+    }
 
     /** Advertised unconditionally: we can always encrypt a response to the key the client sends us. */
     val metadataCredentialResponseEncryption = SupportedAlgorithmsContainer(

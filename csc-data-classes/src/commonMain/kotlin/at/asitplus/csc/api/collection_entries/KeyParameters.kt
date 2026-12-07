@@ -1,10 +1,13 @@
 package at.asitplus.csc.api.collection_entries
 
+import at.asitplus.awesn1.KnownOIDs
+import at.asitplus.awesn1.ObjectIdentifier
+import at.asitplus.awesn1.ObjectIdentifierStringSerializer
+import at.asitplus.awesn1.ecdsaWithSHA256
+import at.asitplus.awesn1.ecdsaWithSHA384
+import at.asitplus.awesn1.ecdsaWithSHA512
 import at.asitplus.csc.api.CredentialInfo
 import at.asitplus.csc.api.toUIntFromJava
-import at.asitplus.signum.indispensable.X509SignatureAlgorithm
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifierStringSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.jvm.JvmOverloads
@@ -69,9 +72,9 @@ data class KeyParameters(
         require(
             algo.intersect(
                 listOf(
-                    X509SignatureAlgorithm.ES256.oid,
-                    X509SignatureAlgorithm.ES384.oid,
-                    X509SignatureAlgorithm.ES512.oid
+                    KnownOIDs.ecdsaWithSHA256,
+                    KnownOIDs.ecdsaWithSHA384,
+                    KnownOIDs.ecdsaWithSHA512
                 ).toSet()
             ) != emptySet<ObjectIdentifier>() || curve == null
         ) { "If curve is specified algorithm must be (supported) EC algorithm" }

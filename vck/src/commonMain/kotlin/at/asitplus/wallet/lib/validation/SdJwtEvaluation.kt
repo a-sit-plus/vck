@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catching
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.holderKey

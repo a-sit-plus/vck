@@ -55,7 +55,7 @@ class JwtTokenGenerationService @JvmOverloads constructor(
     /** Used as issuer for issued DPoP tokens. */
     internal val publicContext: String = "https://wallet.a-sit.at/authorization-server",
     /** Key material used to sign the DPoP tokens in [signToken]. */
-    private val keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+    private val keyMaterial: KeyMaterial,
     /** Used to sign DPoP (RFC 9449) access tokens, if supported by the client. */
     internal val signToken: SignJwtFun<OpenId4VciAccessToken> = SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
     /** Clock used to verify timestamps in access tokens and refresh tokens. */

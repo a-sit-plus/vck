@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.testballoon.matrix.fixture
@@ -21,6 +21,7 @@ import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -33,8 +34,8 @@ val VerifiablePresentationFactoryUnboundSdJwtTest by matrixSuite {
 
     fixture {
         object {
-            val factory =
-                VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert()))
+            val holderKey = runBlocking { EphemeralKeyWithoutCert() }
+            val factory = VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(holderKey))
 
             /** An SD-JWT VC without `cnf`, i.e. not holder-bound. */
             suspend fun unboundCredential(): SubjectCredentialStore.StoreEntry.SdJwt {

@@ -1,8 +1,9 @@
 package at.asitplus.wallet.ios
 
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweEncryption
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
@@ -13,10 +14,12 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
+import at.asitplus.wallet.lib.jws.SUPPORTED_JWE_ENCRYPTION_ALGORITHMS
 import at.asitplus.wallet.lib.openid.OpenId4VpHolder
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
+import kotlinx.coroutines.runBlocking
 
 /**
  * Swift-friendly configuration for [OpenId4VpHolder]. It sends no HTTP requests, see
@@ -26,7 +29,7 @@ class OpenId4VpHolderBuilder(
     val keyMaterial: KeyMaterial,
     val subjectCredentialStore: SubjectCredentialStore,
 ) {
-    constructor() : this(EphemeralKeyWithoutCert(), InMemorySubjectCredentialStore())
+    constructor() : this(runBlocking { EphemeralKeyWithoutCert() }, InMemorySubjectCredentialStore())
 
     // Null means: derive the value from the current keyMaterial in build().
     /** Holds the credentials and creates the verifiable presentation, see [HolderAgentBuilder]. */
@@ -34,7 +37,7 @@ class OpenId4VpHolderBuilder(
     /** Encrypts the authn response to the verifier, if this has been requested. */
     var encryptJarm: EncryptJweFun? = null
     /** Advertised in [OpenId4VpHolder.metadata] and compared against holder's requirements. */
-    var supportedAlgorithms: Set<SignatureAlgorithm> = setOf(SignatureAlgorithm.ECDSAwithSHA256)
+    var supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256)
     /** Advertised as `issuer` in [OpenId4VpHolder.metadata]. */
     var clientId: String = "https://wallet.a-sit.at/"
     /** Advertised as `authorization_endpoint` in [OpenId4VpHolder.metadata]. */
@@ -50,7 +53,7 @@ class OpenId4VpHolderBuilder(
     /** Set to accept encrypted authorization requests fetched with a POST (when RP supports that). */
     var ephemeralEncryptionKeyService: EphemeralEncryptionKeyService? = null
     /** Advertised in `wallet_metadata` to encrypt authorization requests. */
-    var supportedJweEncryptionAlgorithms: Set<JweEncryption> = JweEncryption.entries.toSet()
+    var supportedJweEncryptionAlgorithms: Set<JweEncryption> = SUPPORTED_JWE_ENCRYPTION_ALGORITHMS
     /** Set to reject a plain request object fetched with POST; needs [ephemeralEncryptionKeyService]. */
     var requireEncryptedRequests: Boolean = false
     /**

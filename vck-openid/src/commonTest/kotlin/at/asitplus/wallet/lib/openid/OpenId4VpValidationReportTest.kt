@@ -9,6 +9,7 @@ import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
+import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.StatusListAgent
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
@@ -106,7 +107,7 @@ private suspend fun trustedIssuance(): TrustedIssuance {
         statusListAgent = statusListAgent,
         randomSource = RandomSource.Default,
     )
-    return TrustedIssuance(ca, statusListAgent, issuer)
+    return TrustedIssuance(ca, statusListAgent, issuer, EphemeralKeyWithoutCert())
 }
 
 /** An issuer and a status list issuer with certificates of one authority, and a holder. */
@@ -114,8 +115,8 @@ private class TrustedIssuance(
     val ca: TestCertificateAuthority,
     val statusListAgent: StatusListAgent,
     val issuer: IssuerAgent,
+    val holderKey: KeyMaterial,
 ) {
-    val holderKey = EphemeralKeyWithoutCert()
     val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
 
     fun validator() = CredentialValidator(
@@ -132,9 +133,10 @@ private class TrustedIssuance(
         ),
     )
 
-    fun verifier(credentialValidator: CredentialValidator): OpenId4VpVerifier {
+    suspend fun verifier(credentialValidator: CredentialValidator): OpenId4VpVerifier {
         val clientId = "https://example.com/rp/${uuid4()}"
         return OpenId4VpVerifier(
+            keyMaterial = EphemeralKeyWithoutCert(),
             clientIdScheme = ClientIdScheme.RedirectUri(clientId),
             credentialValidator = credentialValidator,
         )

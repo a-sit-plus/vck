@@ -34,12 +34,13 @@ internal class Issuance(
     val issuerCa: TestCertificateAuthority,
     val statusCa: TestCertificateAuthority,
 ) {
-    val holderKey = EphemeralKeyWithoutCert()
+    lateinit var holderKey: EphemeralKeyWithoutCert
     private val store = InMemoryIssuerCredentialStore()
     lateinit var statusListAgent: StatusListAgent
     lateinit var issuer: IssuerAgent
 
     suspend fun setUp() = apply {
+        holderKey = EphemeralKeyWithoutCert()
         statusListAgent = StatusListAgent(keyMaterial = statusCa.issue(), issuerCredentialStore = store)
         issuer = IssuerAgent(
             keyMaterial = issuerCa.issue(),

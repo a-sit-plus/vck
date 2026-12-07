@@ -225,7 +225,7 @@ internal class VpTokenValidator(
         credentialFormat: CredentialFormatEnum,
         relatedPresentation: JsonElement,
         context: PresentationContext,
-        createSessionTranscript: (challenge: String) -> SessionTranscript,
+        createSessionTranscript: suspend (challenge: String) -> SessionTranscript,
     ): List<PresentationValidationResult> = catchingUnwrapped {
         when (credentialFormat) {
             CredentialFormatEnum.DC_SD_JWT -> listOf(

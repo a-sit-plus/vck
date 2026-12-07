@@ -20,14 +20,11 @@ public extension KotlinByteArray {
     var bytes: [UInt8] { Array(data) }
 }
 
-/// Unwraps without calling Kotlin's unannotated, potentially fatal getOrThrow export.
+/// Unwraps `result`, or throws the error of its Kotlin exception.
 /// Always returns an optional: Objective-C export loses the nullability of Kotlin's T.
-/// Use `result.swiftResult(as: String.self).get()` for a checked non-optional value,
+/// Use `result.swiftResult(as: String.self).get()` of KmmResult for a checked non-optional value,
 /// or request `String?.self` to allow a successful null.
-public func kotlinValue<T>(_ result: KmmResult<T>) throws -> T? {
-    if let cause = result.exceptionOrNull() { try SwiftErrorBridge.shared.rethrow(cause: cause) }
-    return result.getOrNull()
-}
+public func kotlinValue<T>(_ result: KmmResult<T>) throws -> T? { try result.getOrThrow() }
 
 public extension Error {
     /// The Kotlin exception behind this error, if Kotlin threw it.
@@ -43,23 +40,6 @@ public extension Error {
             current = throwable.cause
         }
         return nil
-    }
-}
-
-@objc public protocol KmmResultSwiftConvertible {
-    var erasedKmmResult: KmmResult<AnyObject> { get }
-}
-
-extension KmmResult: KmmResultSwiftConvertible {
-    // Objective-C generics are erased; the protocol lets Swift extend the result without capturing T.
-    public var erasedKmmResult: KmmResult<AnyObject> { (self as AnyObject) as! KmmResult<AnyObject> }
-}
-
-public extension KmmResultSwiftConvertible {
-    /// Converts to Swift's Result, checking the requested success type (including bridged arrays).
-    func swiftResult<Value>(as type: Value.Type) -> Result<Value, Error> {
-        let result = erasedKmmResult
-        return Result { try callbackArgument(kotlinValue(result), as: type) }
     }
 }
 

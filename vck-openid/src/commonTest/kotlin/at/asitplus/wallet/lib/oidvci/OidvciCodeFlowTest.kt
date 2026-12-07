@@ -71,6 +71,7 @@ import io.kotest.matchers.string.shouldNotBeEmpty
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.base64.Base64
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -94,6 +95,7 @@ val OidvciCodeFlowTest by matrixSuite {
             var issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -331,6 +333,7 @@ val OidvciCodeFlowTest by matrixSuite {
             it.issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -607,6 +610,7 @@ val OidvciCodeFlowTest by matrixSuite {
                         strategy = CredentialAuthorizationServiceStrategy(setOf(scheme)),
                     ),
                     issuer = IssuerAgent(
+                        keyMaterial = EphemeralKeyWithoutCert(),
                         identifier = "https://secondissuer.example.com".toUri(),
                         randomSource = RandomSource.Default
                     ),

@@ -9,9 +9,10 @@ import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.asymmetric.HPKE
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
@@ -69,8 +70,8 @@ object IsoMdocDcapiResponseBuilder {
         val deviceResponseSerialized = coseCompliantSerializer.encodeToByteArray(result.deviceResponse)
 
         val encryptionParameters = isoMdocRequest.encryptionInfo.encryptionParameters
-        val publicKey = encryptionParameters.recipientPublicKey.toCryptoPublicKey().getOrThrow()
-        require(publicKey is CryptoPublicKey.EC) {
+        val publicKey = encryptionParameters.recipientPublicKey.toPublicKey()
+        require(publicKey is EcdsaPublicKey) {
             "Could not extract EC public key"
         }
 

@@ -16,7 +16,7 @@ import at.asitplus.openid.TokenIntrospectionResult
 import at.asitplus.openid.TokenRequestParameters
 import at.asitplus.openid.decodeFromFormUrlEncoded
 import at.asitplus.openid.toFormParameters
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.ClientStatus
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -61,7 +61,6 @@ import at.asitplus.wallet.lib.oidvci.OpenId4VciServer
 import at.asitplus.wallet.lib.oidvci.toHttpResponse
 import com.benasher44.uuid.uuid4
 import io.github.aakira.napier.Napier
-import io.kotest.engine.runBlocking
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.*
@@ -92,13 +91,13 @@ val OpenId4VciKtorClientExternalAuthorizationServerTest by matrixSuite {
         val client: OpenId4VciKtorClient,
     )
 
-    fun setup(
+    suspend fun setup(
         scheme: CredentialScheme,
         representation: CredentialRepresentation,
         attributes: Map<String, String>,
         validatePopAudience: Boolean = false,
     ): Context {
-        val walletProvider = runBlocking { TestWalletProvider() }
+        val walletProvider = TestWalletProvider()
         val credentialKeyMaterial = EphemeralKeyWithoutCert()
         val walletClientAuthKeyMaterial = EphemeralKeyWithoutCert()
         val issuerClientAuthKeyMaterial = EphemeralKeyWithoutCert()
@@ -140,7 +139,7 @@ val OpenId4VciKtorClientExternalAuthorizationServerTest by matrixSuite {
         val challengeEndpointPath = "/challenge"
         val issuerPublicContext = "https://issuer.example.com"
         val authServerPublicContext = "https://auth.example.com"
-        val tokenService = TokenService.jwt(issueRefreshTokens = true)
+        val tokenService = TokenService.jwt(keyMaterial = EphemeralKeyWithoutCert(), issueRefreshTokens = true)
         val externalAuthorizationServer = SimpleAuthorizationService(
             strategy = CredentialAuthorizationServiceStrategy(AttributeIndex.schemeSet),
             publicContext = authServerPublicContext,

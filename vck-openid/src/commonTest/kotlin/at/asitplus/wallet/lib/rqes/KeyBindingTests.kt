@@ -9,7 +9,7 @@ import at.asitplus.openid.decodeFromQuery
 import at.asitplus.openid.digest
 import at.asitplus.openid.formUrlEncode
 import at.asitplus.openid.toBase64UrlJsonString
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite

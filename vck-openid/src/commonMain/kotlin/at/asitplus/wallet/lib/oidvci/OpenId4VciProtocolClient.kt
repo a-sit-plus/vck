@@ -20,6 +20,7 @@ import at.asitplus.openid.SupportedCredentialFormatW3cVcJwtJsonLd
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.BodyContentTypes
+import at.asitplus.wallet.lib.DeferredKeyMaterial
 import at.asitplus.wallet.lib.HttpBody
 import at.asitplus.wallet.lib.HttpErrorResponseException
 import at.asitplus.wallet.lib.HttpExchange

@@ -655,7 +655,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         ResponseWithDpopNonce(response, tokenService.dpopNonce(), clientAuthenticationService.getAttestationChallenge())
     }
 
-    private fun validateCodeChallenge(codeVerifier: String?, codeChallenge: String) {
+    private suspend fun validateCodeChallenge(codeVerifier: String?, codeChallenge: String) {
         if (codeVerifier == null) {
             throw InvalidGrant("code_verifier missing")
         }

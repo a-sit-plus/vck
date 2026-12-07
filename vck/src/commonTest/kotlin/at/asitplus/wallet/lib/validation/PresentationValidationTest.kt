@@ -7,24 +7,25 @@ import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.digest
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.HMAC
-import at.asitplus.signum.indispensable.KeyAgreementPrivateValue
-import at.asitplus.signum.indispensable.KeyAgreementPublicValue
+import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
+import at.asitplus.signum.indispensable.agree.KeyAgreementPublicValue
+import at.asitplus.signum.indispensable.agree.keyAgreement
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseMac
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.kdf.HKDF
+import at.asitplus.signum.indispensable.kdf.deriveKey
+import at.asitplus.signum.indispensable.mac.HMAC
+import at.asitplus.signum.indispensable.mac.mac
 import at.asitplus.signum.indispensable.misc.bit
+import at.asitplus.signum.indispensable.sign.ECDSASigner
+import at.asitplus.signum.indispensable.sign.Signer
 import at.asitplus.signum.supreme.agree.Ephemeral
-import at.asitplus.signum.supreme.agree.keyAgreement
-import at.asitplus.signum.supreme.hash.digest
-import at.asitplus.signum.supreme.kdf.deriveKey
-import at.asitplus.signum.supreme.mac.mac
-import at.asitplus.signum.supreme.sign.Signer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Issuer
@@ -54,16 +55,15 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.serialization.builtins.ByteArraySerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import kotlinx.serialization.builtins.ByteArraySerializer
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonPrimitive
 
 private const val CHALLENGE = "challenge-1"
 private const val AUDIENCE = "x509_hash:verifier"
@@ -161,7 +161,7 @@ private suspend fun Issuance.macDocument(
     val issuerSigned = (issue(CredentialRepresentation.ISO_MDOC) as Issuer.IssuedCredential.Iso).issuerSigned
     val namespaces = ByteStringWrapper(DeviceNameSpaces(emptyMap()))
     val unsigned = Document(scheme.isoDocType, issuerSigned, DeviceSigned(namespaces, DeviceAuth()))
-    val sharedSecret = (holder.getUnderLyingSigner() as Signer.ECDSA).keyAgreement(eReaderKey).getOrThrow()
+    val sharedSecret = (holder.getUnderLyingSigner() as ECDSASigner).keyAgreement(eReaderKey).getOrThrow()
     val eMacKey = HKDF.SHA256(info = "EMacKey".encodeToByteArray()).deriveKey(
         salt = Digest.SHA256.digest(transcript.sessionTranscriptBytes()),
         ikm = sharedSecret,
@@ -437,7 +437,7 @@ val PresentationValidationTest by matrixSuite {
         "with a device MAC agreed with the reader's ephemeral key over the session transcript is accepted" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral().getOrThrow()
+            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
             val result = issuance.validatePresentation(
                 PresentationValidationInput.MdocDocument(issuance.macDocument(transcript, eReaderKey.publicValue)),
                 PresentationContext.forMdoc(transcript, eReaderKey),
@@ -453,8 +453,8 @@ val PresentationValidationTest by matrixSuite {
         "a device MAC agreed with another reader key, over another session transcript, or by another key, fails" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral().getOrThrow()
-            val otherReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral().getOrThrow()
+            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val otherReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
 
             listOf(
                 issuance.macDocument(transcript, otherReaderKey.publicValue),
@@ -471,7 +471,7 @@ val PresentationValidationTest by matrixSuite {
         "without the reader's ephemeral key the device MAC is blocked" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral().getOrThrow()
+            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
 
             issuance.validatePresentation(
                 PresentationValidationInput.MdocDocument(issuance.macDocument(transcript, eReaderKey.publicValue)),

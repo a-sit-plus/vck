@@ -44,6 +44,7 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Clock
@@ -354,7 +355,7 @@ val OAuth2ProtocolClientTest by matrixSuite {
     }
 
     testSuite("token introspection with JWT response") {
-        val serverKey = EphemeralKeyWithoutCert()
+        val serverKey = runBlocking { EphemeralKeyWithoutCert() }
         val verifier = VerifyJwsObjectTrusted(trustedKeys = { setOf(serverKey.jsonWebKey) })
 
         suspend fun jwtResponse(

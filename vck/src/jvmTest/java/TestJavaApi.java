@@ -24,11 +24,11 @@ import at.asitplus.wallet.lib.RequestedCredentialSet;
 import at.asitplus.wallet.lib.RequestedPresentation;
 import at.asitplus.wallet.lib.agent.ClaimToBeIssued;
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued;
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert;
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore;
 import at.asitplus.wallet.lib.agent.IssuerAgent;
 import at.asitplus.wallet.lib.agent.JavaStatusListIssuer;
 import at.asitplus.wallet.lib.agent.KeyMaterial;
+import at.asitplus.wallet.lib.agent.KeyStoreMaterial;
 import at.asitplus.wallet.lib.agent.RandomSource;
 import at.asitplus.wallet.lib.agent.StatusListAgent;
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate;
@@ -56,8 +56,10 @@ import kotlin.Pair;
 import kotlin.time.Clock;
 import kotlin.time.Instant;
 
+import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.security.KeyStore;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +91,7 @@ public class TestJavaApi {
         }
     }
 
-    public static void createsStatusListInfoFromJavaApi() throws MalformedURLException {
+    public static void createsStatusListInfoFromJavaApi() throws Exception {
         URL uri = new URL("https://example.com");
         StatusListInfo info = new StatusListInfo(uri.toString(), 0);
         assertStatusListInfo(info);
@@ -99,7 +101,7 @@ public class TestJavaApi {
             throw new AssertionError("empty store must not update a status");
         }
 
-        StatusListAgent issuer = new StatusListAgent();
+        StatusListAgent issuer = new StatusListAgent(keyStoreMaterial());
         if (issuer.revokeCredentialByIndexLong(0, 0)) {
             throw new AssertionError("empty issuer must not revoke a credential");
         }
@@ -180,11 +182,20 @@ public class TestJavaApi {
         }
     }
 
-    public static void createIssuerAgentFromJavaApi() throws MalformedURLException {
-        URL identifier = new URL("https://example.com");
-        new IssuerAgent(identifier.toString());
+    /** Ephemeral keys are created in a coroutine, so Java callers load theirs from a key store. */
+    private static KeyMaterial keyStoreMaterial() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("JKS");
+        try (InputStream input = TestJavaApi.class.getResourceAsStream("/pw_bar_kpw_foo_alias_foo.jks")) {
+            keyStore.load(input, "bar".toCharArray());
+        }
+        return new KeyStoreMaterial(keyStore, "foo", "foo".toCharArray());
+    }
 
-        KeyMaterial keyMaterial = new EphemeralKeyWithoutCert();
+    public static void createIssuerAgentFromJavaApi() throws Exception {
+        URL identifier = new URL("https://example.com");
+        KeyMaterial keyMaterial = keyStoreMaterial();
+        new IssuerAgent(identifier.toString(), keyMaterial);
+
         InMemoryIssuerCredentialStore store = new InMemoryIssuerCredentialStore();
         new IssuerAgent(
                 identifier.toString(),
@@ -198,7 +209,7 @@ public class TestJavaApi {
                 new SignCose<MobileSecurityObject>(
                         keyMaterial, new CoseHeaderNone(), new CoseHeaderCertificate()),
                 RandomSource.Secure.INSTANCE,
-                new StatusListAgent()
+                new StatusListAgent(keyMaterial)
         );
     }
 

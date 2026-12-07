@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.etsi.ListOfTrustedEntities
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.etsi.LoTEFilterService
 import at.asitplus.wallet.lib.etsi.LoteProfile
@@ -22,7 +22,7 @@ enum class TrustPurpose {
 data class CredentialTrustAnchorSet(
     /** Names the trust source in reports, e.g. the URL of a trust list. Never the certificates themselves. */
     val source: String,
-    val certificates: Set<X509Certificate>,
+    val certificates: Set<Certificate>,
 )
 
 /**

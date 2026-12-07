@@ -1,6 +1,6 @@
 package at.asitplus.etsi
 
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encoding.Decoder
@@ -10,13 +10,13 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 
 /** Rejects null certificate wire entries while retaining unavailable results from individual certificate parsers. */
-class EtsiX509CertificateListSerializer : KSerializer<List<X509Certificate?>> {
+class EtsiX509CertificateListSerializer : KSerializer<List<Certificate?>> {
     /** Array serializer retaining unavailable results from individual certificate parsers. */
     private val delegate = ListSerializer(EtsiX509CertificateSerializer())
     /** Descriptor of the certificate array in the JSON binding. */
     override val descriptor = delegate.descriptor
 
-    override fun deserialize(decoder: Decoder): List<X509Certificate?> {
+    override fun deserialize(decoder: Decoder): List<Certificate?> {
         if (decoder is JsonDecoder) {
             val entries = decoder.decodeJsonElement().jsonArray
             require(entries.isNotEmpty() && entries.none { it == JsonNull }) {
@@ -27,7 +27,7 @@ class EtsiX509CertificateListSerializer : KSerializer<List<X509Certificate?>> {
         return decoder.decodeSerializableValue(delegate)
     }
 
-    override fun serialize(encoder: Encoder, value: List<X509Certificate?>) {
+    override fun serialize(encoder: Encoder, value: List<Certificate?>) {
         require(value.isNotEmpty() && value.none { it == null }) {
             "Unavailable certificates cannot be emitted as valid certificate objects."
         }

@@ -1,3 +1,5 @@
+import at.asitplus.signum.Signum
+import at.asitplus.signum.indispensable.josef.installJosef
 import at.asitplus.testballoon.matrix.ExecutionMode
 import at.asitplus.testballoon.matrix.MatrixTestDefaults
 import de.infix.testBalloon.framework.core.TestSession
@@ -10,5 +12,6 @@ class TestConfig : TestSession(
     init {
         Napier.takeLogarithm()
         Napier.base(DebugAntilog())
+        Signum.installJosef()
     }
 }
