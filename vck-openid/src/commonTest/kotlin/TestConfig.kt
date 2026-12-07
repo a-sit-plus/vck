@@ -23,6 +23,7 @@ class TestConfig : TestSession(
     init {
         Napier.takeLogarithm()
         Napier.base(DebugAntilog())
+        LibraryInitializer.installSignum()
 
         LibraryInitializer.registerCredentialMetadataRegistry(
             StaticCredentialMetadataRegistry(

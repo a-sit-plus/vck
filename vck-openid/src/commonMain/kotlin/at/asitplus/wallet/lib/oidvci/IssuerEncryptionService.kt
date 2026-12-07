@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.oidvci
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.CredentialRequestParameters
 import at.asitplus.openid.CredentialResponseParameters
 import at.asitplus.openid.SupportedAlgorithmsContainer
@@ -41,7 +42,7 @@ class IssuerEncryptionService @JvmOverloads constructor(
     /** Whether credential request encryption is required, also needs [decryptionKeyMaterial]. */
     internal val requireRequestEncryption: Boolean = false,
     /** Key to offer for credential request encryption. */
-    private val decryptionKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+    private val decryptionKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
     /** Used to decrypt the credential request sent by the client. */
     private val decryptCredentialRequest: DecryptJweFun? = DecryptJwe(decryptionKeyMaterial),
 ) {

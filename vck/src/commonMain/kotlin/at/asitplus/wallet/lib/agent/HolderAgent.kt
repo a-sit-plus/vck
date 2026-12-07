@@ -4,7 +4,7 @@ import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.dcql.DCQLQuery
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
@@ -178,7 +178,7 @@ class HolderAgent private constructor(
     suspend fun storeCredentialBoundTo(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
-        expectedHolderKeys: Set<CryptoPublicKey>,
+        expectedHolderKeys: Set<PublicKey>,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<CredentialStorageResult> = catching {
         storeAccepted(
@@ -199,7 +199,7 @@ class HolderAgent private constructor(
     suspend fun prepareCredentialStorageBoundTo(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
-        expectedHolderKeys: Set<CryptoPublicKey>,
+        expectedHolderKeys: Set<PublicKey>,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<PreparedCredentialStorage> = catching {
         validate(credential, policy, expectedHolderKeys).let {
@@ -225,7 +225,7 @@ class HolderAgent private constructor(
         input: CredentialValidationInput,
         scheme: CredentialScheme,
         policy: ValidationPolicy,
-        expectedHolderKeys: Set<CryptoPublicKey>,
+        expectedHolderKeys: Set<PublicKey>,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<PreparedCredentialStorage> = catching {
         val validation = credentialValidator.validate(
@@ -367,7 +367,7 @@ class HolderAgent private constructor(
     }
 
     /** The key of the intact credential, `null` if it isn't intact or isn't holder-bound. */
-    private fun CredentialValidationResult.boundKey(): CryptoPublicKey? = when (val credential = unacceptedCredential) {
+    private fun CredentialValidationResult.boundKey(): PublicKey? = when (val credential = unacceptedCredential) {
         is ValidatedCredential.VcJwt -> credential.credential.holderKey()
         is ValidatedCredential.SdJwtVc -> credential.credential.holderKey()
         is ValidatedCredential.IsoMdoc -> credential.issuerSigned.issuerAuth.payload?.holderKey()
@@ -377,7 +377,7 @@ class HolderAgent private constructor(
     private suspend fun validate(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
-        expectedHolderKeys: Set<CryptoPublicKey>,
+        expectedHolderKeys: Set<PublicKey>,
     ): CredentialValidationResult = when (credential) {
         is Holder.StoreCredentialInput.Vc -> credentialValidator.validate(
             input = CredentialValidationInput.VcJwt(credential.vcJws),
@@ -403,7 +403,7 @@ class HolderAgent private constructor(
      * The key a credential has to be bound to if the caller gives none: the key of a holder with one key. A holder with
      * a [HolderKeyResolver] has none, which is the caller's mistake, unless [policy] needs no key.
      */
-    private fun defaultExpectedHolderKeys(policy: ValidationPolicy): Set<CryptoPublicKey> =
+    private fun defaultExpectedHolderKeys(policy: ValidationPolicy): Set<PublicKey> =
         singleKey?.let { setOf(it.publicKey) } ?: run {
             check(policy.holderBinding == HolderBindingPolicy.RequireNoKey) {
                 "A holder with a HolderKeyResolver needs the expected holder keys of a credential: use " +

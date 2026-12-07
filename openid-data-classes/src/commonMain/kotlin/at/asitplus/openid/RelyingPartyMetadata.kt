@@ -99,7 +99,7 @@ data class RelyingPartyMetadata(
      */
     @Transient
     val idTokenEncryptedResponseAlg: JweAlgorithm? = idTokenEncryptedResponseAlgString
-        ?.let { s -> JweAlgorithm.entries.firstOrNull { it.identifier == s } }
+        ?.toJweAlgorithm()
 
     /**
      * OIDC Registration: OPTIONAL. JWS alg algorithm REQUIRED for signing the ID Token issued to this Client.
@@ -121,7 +121,7 @@ data class RelyingPartyMetadata(
      */
     @Transient
     val encryptedResponseEncValues: Set<JweEncryption?>? = encryptedResponseEncValuesSupportedString
-        ?.mapNotNull { s -> JweEncryption.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJweEncryption() }?.toSet()
 
     /**
      * OIDC Registration: OPTIONAL. JWE enc algorithm REQUIRED for encrypting the ID Token issued to this Client.
@@ -130,6 +130,6 @@ data class RelyingPartyMetadata(
      */
     @Transient
     val idTokenEncryptedResponseEncoding: JweEncryption? = idTokenEncryptedResponseEncodingString
-        ?.let { s -> JweEncryption.entries.firstOrNull { it.identifier == s } }
+        ?.toJweEncryption()
 }
 

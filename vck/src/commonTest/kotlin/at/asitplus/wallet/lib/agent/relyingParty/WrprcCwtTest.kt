@@ -4,11 +4,12 @@ import at.asitplus.etsi.relyingParty.WrpClaim
 import at.asitplus.etsi.relyingParty.WrpClaimPathSegment
 import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.iso.DocRequestInfo
-import at.asitplus.signum.indispensable.CryptoSignature
+import at.asitplus.signum.indispensable.Signature
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -33,7 +34,7 @@ val WrprcCwtTest by matrixSuite {
             protectedHeader = CoseHeader(type = "rc-wrp+cwt", algorithm = CoseAlgorithm.Signature.RS256),
             unprotectedHeader = null,
             payload = payloadBytes,
-            signature = CryptoSignature.RSA(byteArrayOf()),
+            signature = RsaSignature(byteArrayOf()),
             payloadSerializer = ByteArraySerializer(),
         )
         val coseBytes = coseCompliantSerializer.encodeToByteArray(cose)

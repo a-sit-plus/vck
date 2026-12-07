@@ -7,7 +7,7 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OpenIdConstants.ISSUER_METADATA_JWT_TYPE
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.agent.validation.relyingParty.WrpRegistrationCertificate.WrpJwtRegistrationCertificate
@@ -267,7 +267,7 @@ data class IssuerMetadataValidation(
 @Serializable
 data class ValidatedCredentialIssuer(
     /** The access certificate (WRPAC) the metadata are signed with. */
-    val accessCertificateChain: List<@Serializable(with = Base64X509CertificateSerializer::class) X509Certificate>,
+    val accessCertificateChain: List<@Serializable(with = Base64X509CertificateSerializer::class) Certificate>,
     /**
      * The identifier in the WRPAC: of the provider, which its WRPRC is issued to, or of the intermediary its WRPRC
      * names, if [intermediated].

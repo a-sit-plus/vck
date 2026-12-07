@@ -1,9 +1,10 @@
 package at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate
 
+import at.asitplus.awesn1.Asn1Primitive
+import at.asitplus.awesn1.ObjectIdentifier
 import at.asitplus.catchingUnwrapped
-import at.asitplus.signum.indispensable.asn1.Asn1Primitive
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.pki.Certificate
 import kotlinx.serialization.Serializable
 
 
@@ -28,20 +29,24 @@ sealed interface WrpacIdentifier {
  * Extension function to extract access certificate identifier
  * See: ETSI TS 119 475 V1.2.1 - 5.1.2 and 5.1.4
  */
-fun X509Certificate.getWrpIdentifier() = catchingUnwrapped {
-    this.tbsCertificate.subjectName.firstOrNull { it.attrsAndValues.any { it.oid == OID_ORGANIZATION_IDENTIFIER } }
-        ?.attrsAndValues?.first { it.oid == OID_ORGANIZATION_IDENTIFIER }?.value.let {
-            (it as? Asn1Primitive)?.content?.decodeToString()
-        }?.let {
-            return@catchingUnwrapped WrpacIdentifier.WrpacLegalIdentifier(it)
-        }
+fun Certificate.getWrpIdentifier() = catchingUnwrapped {
+    subjectAttributeContent(OID_ORGANIZATION_IDENTIFIER)?.let {
+        return@catchingUnwrapped WrpacIdentifier.WrpacLegalIdentifier(it)
+    }
 
-    this.tbsCertificate.subjectName.firstOrNull { it.attrsAndValues.any { it.oid == OID_SERIAL_NUMBER } }
-        ?.attrsAndValues?.first { it.oid == OID_SERIAL_NUMBER }?.value.let {
-            (it as? Asn1Primitive)?.content?.decodeToString()
-        }?.let {
-            return@catchingUnwrapped WrpacIdentifier.WrpacNaturalIdentifier(it)
-        }
+    subjectAttributeContent(OID_SERIAL_NUMBER)?.let {
+        return@catchingUnwrapped WrpacIdentifier.WrpacNaturalIdentifier(it)
+    }
 
     throw Throwable("Unable to extract access certificate identifier")
 }
+
+/**
+ * The content of the first attribute with [oid] in the subject name, decoded as UTF-8 from its encoded value whatever
+ * its string type, or `null` if there is none or its value is not primitive.
+ */
+private fun Certificate.subjectAttributeContent(oid: ObjectIdentifier): String? =
+    tbsCertificate.subjectName.relativeDistinguishedNames
+        .flatMap { it.attrsAndValues }
+        .firstOrNull { it.oid == oid }
+        ?.let { (it.asn1.toRepresentation().value as? Asn1Primitive)?.content?.decodeToString() }

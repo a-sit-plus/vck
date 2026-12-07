@@ -33,7 +33,7 @@ data class SupportedAlgorithmsContainerSdJwt(
      */
     @Transient
     val sdJwtAlgorithms: Set<JwsAlgorithm>? = sdJwtAlgorithmStrings
-        ?.mapNotNull { s -> JwsAlgorithm.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJwsAlgorithm() }?.toSet()
 
     /**
      * OID4VP: OPTIONAL. A non-empty array containing fully-specified identifiers of cryptographic algorithms
@@ -43,7 +43,7 @@ data class SupportedAlgorithmsContainerSdJwt(
      */
     @Transient
     val kbJwtAlgorithms: Set<JwsAlgorithm>? = kbJwtAlgorithmStrings
-        ?.mapNotNull { s -> JwsAlgorithm.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJwsAlgorithm() }?.toSet()
 
 
 }

@@ -6,6 +6,7 @@ import at.asitplus.openid.OpenIdConstants
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AttributeIndex
@@ -17,6 +18,7 @@ import io.kotest.matchers.collections.shouldHaveSingleElement
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
@@ -35,6 +37,7 @@ val OidvciMetadataTest by matrixSuite {
             val issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -68,7 +71,10 @@ val OidvciMetadataTest by matrixSuite {
             )
             val issuer = OpenId4VciServer(
                 authorizationService = it.authorizationService,
-                issuer = IssuerAgent(identifier = "https://issuer.example.com".toUri()),
+                issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
+                    identifier = "https://issuer.example.com".toUri(),
+                ),
                 credentialSchemes = AttributeIndex.schemeSet,
                 issuerInfo = issuerInfo,
             )

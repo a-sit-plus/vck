@@ -3,7 +3,7 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.TransactionDataBase64Url
-import at.asitplus.signum.indispensable.KeyAgreementPrivateValue
+import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.data.KeyBindingJws
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws

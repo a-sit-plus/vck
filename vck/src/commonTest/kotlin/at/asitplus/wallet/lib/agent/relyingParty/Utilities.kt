@@ -2,6 +2,9 @@
 
 package at.asitplus.wallet.lib.agent.relyingParty
 
+import at.asitplus.awesn1.Asn1String
+import at.asitplus.awesn1.ObjectIdentifier
+import at.asitplus.awesn1.crypto.pki.X500AttributeTypeAndValue
 import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.etsi.relyingParty.WrpClaim
@@ -33,21 +36,17 @@ import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.asn1.Asn1Time
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
-import at.asitplus.signum.supreme.asKmmResult
 import at.asitplus.wallet.lib.DefaultZlibService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -66,8 +65,10 @@ import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SignJwt
+import com.ionspin.kotlin.bignum.integer.BigInteger
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlin.random.Random
 import kotlin.time.Clock.System
 import kotlin.time.Duration
@@ -75,7 +76,6 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
-import kotlinx.serialization.builtins.ByteArraySerializer
 
 const val CA_NAME = "MS Root CA"
 const val WRPAC_PROVIDER_NAME = "WRPAC Provider"
@@ -95,37 +95,40 @@ suspend fun issueWrpAccessCertificate(
     wrpacIdentifier: WrpacIdentifier,
     subjectPublicKey: EphemeralKeyWithoutCert,
     validity: Duration,
-): X509Certificate {
+): Certificate {
     val oid = when (wrpacIdentifier) {
         is WrpacIdentifier.WrpacLegalIdentifier -> OID_ORGANIZATION_IDENTIFIER
         is WrpacIdentifier.WrpacNaturalIdentifier -> OID_SERIAL_NUMBER
     }
-    val algorithm = issuer.signatureAlgorithm.toX509SignatureAlgorithm().getOrThrow()
     val notBefore = System.now().truncateToSeconds()
     val tbsCertificate = TbsCertificate(
-        version = 2,
-        serialNumber = Random.nextBytes(8),
-        issuerName = listOf(RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.UTF8(issuerName)))),
-        subjectName = listOf(
-            RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.UTF8(subjectName))),
-            RelativeDistinguishedName(
-                AttributeTypeAndValue.Other(oid, Asn1String.UTF8(wrpacIdentifier.identifier)),
-            ),
+        serialNumber = BigInteger.fromLong(Random.nextLong(1, Long.MAX_VALUE)),
+        issuerName = Name(listOf(RelativeDistinguishedName(CommonName(issuerName)))),
+        subjectName = Name(
+            listOf(
+                RelativeDistinguishedName(CommonName(subjectName)),
+                // Signum encodes no typed organizationIdentifier, so the attribute is decoded from its encoding,
+                // a UTF8String like before
+                RelativeDistinguishedName(
+                    AttributeTypeAndValue.fromAsn1(
+                        X500AttributeTypeAndValue(oid, Asn1String.UTF8(wrpacIdentifier.identifier).encodeToTlv())
+                    )
+                ),
+            )
         ),
-        validFrom = Asn1Time(notBefore),
-        validUntil = Asn1Time((notBefore + validity).truncateToSeconds()),
-        signatureAlgorithm = algorithm,
+        validFrom = notBefore,
+        validUntil = (notBefore + validity).truncateToSeconds(),
+        signatureAlgorithm = issuer.signatureAlgorithm,
         publicKey = subjectPublicKey.publicKey,
         extensions = listOf(),
     )
-    val signature = issuer.sign(tbsCertificate.encodeToDer()).asKmmResult().getOrThrow()
-    return X509Certificate(tbsCertificate, algorithm, signature)
+    return issuer.sign(tbsCertificate)
 }
 
 data class WrpFixture(
     val trustAnchors: TrustedCertificates,
     val wrpIdentifier: String,
-    val wrpacChain: List<X509Certificate>,
+    val wrpacChain: List<Certificate>,
     val clientId: String,
     val wrprcSigningKeyMaterial: KeyMaterial,
     /** The key of the WRPAC leaf, to sign requests with. */
@@ -165,7 +168,7 @@ suspend fun buildWrpFixture(
             .shouldNotBeNull()
     }
     val wrpacChain = listOf(wrpCert, wrpacProviderCert)
-    val clientId = "x509_hash:${wrpacChain.leaf.encodeToDer().sha256().encodeToString(Base64UrlStrict)}"
+    val clientId = "x509_hash:${wrpacChain.leaf.asn1.toDer().sha256().encodeToString(Base64UrlStrict)}"
 
     val wrprcProviderKey = EphemeralKeyWithoutCert()
     val wrprcSigningKeyMaterial = root.issue(

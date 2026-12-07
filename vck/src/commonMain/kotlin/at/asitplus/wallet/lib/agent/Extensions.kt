@@ -9,10 +9,10 @@ import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.Base64URLTransactionDataSerializer
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.digest
-import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.cbor.SignCoseDetachedFun
 import at.asitplus.wallet.lib.data.SdJwtConstants
@@ -20,7 +20,7 @@ import io.ktor.util.*
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.encodeToByteArray
 
-internal fun List<TransactionDataBase64Url>.hash(digest: Digest?): List<ByteArray> =
+internal suspend fun List<TransactionDataBase64Url>.hash(digest: Digest?): List<ByteArray> =
     map { transactionData -> transactionData.digest(digest ?: Digest.SHA256) }
 
 internal fun getCommonHashesAlgorithms(transactionData: List<TransactionDataBase64Url>?): Set<String>? {
@@ -45,7 +45,7 @@ fun Digest.toIanaName(): String =
         Digest.SHA256 -> SdJwtConstants.SHA_256
         Digest.SHA384 -> SdJwtConstants.SHA_384
         Digest.SHA512 -> SdJwtConstants.SHA_512
-        Digest.SHA1 -> throw IllegalArgumentException("SHA1 not supported")
+        else -> throw IllegalArgumentException("$this not supported")
     }
 
 // see https://www.iana.org/assignments/named-information/named-information.xhtml

@@ -25,5 +25,5 @@ data class SupportedAlgorithmsContainerJwt(
      */
     @Transient
     val algorithms: Set<JsonWebAlgorithm>? = algorithmStrings
-        ?.mapNotNull { s -> JsonWebAlgorithm.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJsonWebAlgorithm() }?.toSet()
 }

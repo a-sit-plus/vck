@@ -28,13 +28,18 @@ val Project.VcLibVersions get() = VcLibVersions(this)
 inline fun Project.commonApiDependencies(): List<String> {
     project.AspVersions.versions["signum"] = VcLibVersions.signum
     project.AspVersions.versions["supreme"] = VcLibVersions.supreme
-
+    project.AspVersions.versions["awesn1"] = VcLibVersions.awesn1
 
     return listOf(
         coroutines(),
+        datetime(),
         addDependency("at.asitplus.signum:supreme", "supreme"),
         addDependency("at.asitplus.signum:indispensable-cosef", "signum"),
         addDependency("at.asitplus.signum:indispensable-josef", "signum"),
+        addDependency("at.asitplus.signum:indispensable-pkix", "signum"),
+        addDependency("at.asitplus.awesn1:core", "awesn1"),
+        addDependency("at.asitplus.awesn1:crypto", "awesn1"),
+        addDependency("at.asitplus.awesn1:oids", "awesn1"),
     )
 }
 

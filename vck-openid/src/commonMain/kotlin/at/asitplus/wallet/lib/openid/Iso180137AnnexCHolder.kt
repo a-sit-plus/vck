@@ -22,7 +22,9 @@ import kotlin.jvm.JvmOverloads
  * both protocols are transported through the same browser API.
  */
 class Iso180137AnnexCHolder @JvmOverloads constructor(
-    private val holder: Holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert())),
+    private val holder: Holder = HolderAgent(
+        holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert.createBlocking()),
+    ),
 ) {
 
     @Deprecated(

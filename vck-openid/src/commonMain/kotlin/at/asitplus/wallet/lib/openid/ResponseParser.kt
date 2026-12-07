@@ -24,7 +24,7 @@ import kotlin.jvm.JvmOverloads
  * Parses authentication responses for [OpenId4VpVerifier]
  */
 class ResponseParser @JvmOverloads constructor(
-    private val decryptJwe: DecryptJweFun = DecryptJwe(EphemeralKeyWithoutCert()),
+    private val decryptJwe: DecryptJweFun = DecryptJwe(EphemeralKeyWithoutCert.createBlocking()),
     private val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
 ) {
     /**

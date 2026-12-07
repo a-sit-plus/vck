@@ -15,6 +15,8 @@ package at.asitplus.wallet.lib.agent
  */
 
 import at.asitplus.KmmResult
+import at.asitplus.awesn1.ObjectIdentifier
+import at.asitplus.awesn1.crypto.X509AlgorithmIdentifier
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.DeviceAuth
@@ -32,13 +34,15 @@ import at.asitplus.openid.dcql.DCQLClaimsQueryResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.indispensable.equalsCryptographically
+import at.asitplus.signum.SignumInternals
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
+import at.asitplus.signum.indispensable.equalsCryptographically
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.supreme.hash.digest
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.cbor.CoseHeaderNone
 import at.asitplus.wallet.lib.cbor.SignCoseDetached
@@ -408,7 +412,7 @@ class VerifiablePresentationFactory private constructor(
      * Bindings 1.0.0 section 7.2.1.2. The SD-JWT input intentionally differs from ETSI 119 432 B.6.3's UTF-8 JSON input.
      * Parsing is only used to identify the request and its algorithm; never reserialize JSON before hashing.
      */
-    private fun PresentationRequestParameters.qesApprovalDigest(encodedTransactionData: Boolean): ByteArray? {
+    private suspend fun PresentationRequestParameters.qesApprovalDigest(encodedTransactionData: Boolean): ByteArray? {
         val matching = (qesApprovalTransactionData ?: transactionData).orEmpty().mapNotNull { transactionData ->
             val decoded = transactionData.content.decodeToByteArray(Base64UrlStrict)
             val json = Json.parseToJsonElement(decoded.decodeToString()).jsonObject
@@ -421,7 +425,7 @@ class VerifiablePresentationFactory private constructor(
         }
         if (matching.size > 1) throw PresentationException("Only one qesApprovalRequest may be presented")
         val (encoded, decoded, approvalRequest) = matching.singleOrNull() ?: return null
-        val digest = Digest.entries.firstOrNull { it.oid == approvalRequest.hashAlgorithmOid }
+        val digest = approvalRequest.hashAlgorithmOid.toDigest()
             ?: throw PresentationException("Unsupported qesApproval hash algorithm ${approvalRequest.hashAlgorithmOid}")
         val input = if (encodedTransactionData) encoded.encodeToByteArray() else decoded
         return digest.digest(input)
@@ -457,3 +461,8 @@ class VerifiablePresentationFactory private constructor(
     }
 }
 
+/** Decodes this OID as a digest algorithm identifier, or `null` if no installed provider knows it. */
+@OptIn(SignumInternals::class) // Signum 4 keeps Digest.Unknown internal, unlike SignatureAlgorithm.Unknown
+private fun ObjectIdentifier.toDigest(): Digest? =
+    catchingUnwrapped { Digest.fromAsn1(X509AlgorithmIdentifier(this, null)) }.getOrNull()
+        ?.takeUnless { it is Digest.Unknown }

@@ -27,13 +27,14 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.maps.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 
 val OpenId4VpCombinedProtocolTwoStepTest by matrixSuite {
 
     fixture {
         object {
-            val holderKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
-            val verifierKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
+            val holderKeyMaterial: KeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
+            val verifierKeyMaterial: KeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
             val clientId: String = "https://example.com/rp/${uuid4()}"
             val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
             val holderOid4vp: OpenId4VpHolder = OpenId4VpHolder(

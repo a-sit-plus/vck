@@ -52,7 +52,7 @@ data class SupportedAlgorithmsContainer(
      */
     @Transient
     val supportedAlgorithms: Set<JsonWebAlgorithm>? = supportedAlgorithmsStrings
-        ?.mapNotNull { s -> JsonWebAlgorithm.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJsonWebAlgorithm() }?.toSet()
 
     /**
      * OID4VCI: REQUIRED. Array containing a list of the JWE (RFC7516) encryption algorithms (enc values) (RFC7518)
@@ -61,5 +61,5 @@ data class SupportedAlgorithmsContainer(
      */
     @Transient
     val supportedEncryptionAlgorithms: Set<JweEncryption>? = supportedEncryptionAlgorithmsStrings
-        ?.mapNotNull { s -> JweEncryption.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJweEncryption() }?.toSet()
 }

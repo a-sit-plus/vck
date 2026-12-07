@@ -1,10 +1,10 @@
 package at.asitplus.wallet.lib.etsi
 
-import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
-import at.asitplus.signum.indispensable.asn1.KnownOIDs
-import at.asitplus.signum.indispensable.asn1.basicConstraints_2_5_29_19
-import at.asitplus.signum.indispensable.asn1.encoding.Asn1
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
+import at.asitplus.awesn1.Asn1EncapsulatingOctetString
+import at.asitplus.awesn1.KnownOIDs
+import at.asitplus.awesn1.basicConstraints_2_5_29_19
+import at.asitplus.awesn1.encoding.Asn1
+import at.asitplus.signum.indispensable.pki.CertificateExtension
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
@@ -25,19 +25,19 @@ val BasicConstraintsTest by matrixSuite {
     "an authority asserts BasicConstraints with cA set" {
         val ca = TestCertificateAuthority()
 
-        ca.certificate.basicConstraints.shouldNotBeNull().certificateAuthority shouldBe true
+        ca.certificate.basicConstraints.shouldNotBeNull().ca shouldBe true
         ca.certificate.isCertificateAuthority shouldBe true
     }
 
     "pathLenConstraint is decoded when the authority carries one" {
         val ca = TestCertificateAuthority(pathLength = 0)
 
-        ca.certificate.basicConstraints.shouldNotBeNull().pathLengthConstraint shouldBe 0
+        ca.certificate.basicConstraints.shouldNotBeNull().pathLenConstraint shouldBe 0u
     }
 
     "an authority omitting pathLenConstraint reports none, rather than a default" {
         TestCertificateAuthority().certificate.basicConstraints.shouldNotBeNull()
-            .pathLengthConstraint.shouldBeNull()
+            .pathLenConstraint.shouldBeNull()
     }
 
     // Absent and "present, saying not a CA" are different statements, even though neither may issue.
@@ -54,7 +54,7 @@ val BasicConstraintsTest by matrixSuite {
     "a malformed BasicConstraints extension is rejected rather than ignored" {
         val malformed = TestCertificateAuthority().issue(
             extensions = listOf(
-                X509CertificateExtension(
+                CertificateExtension(
                     oid = KnownOIDs.basicConstraints_2_5_29_19,
                     critical = true,
                     value = Asn1EncapsulatingOctetString(listOf(Asn1.Bool(true))),

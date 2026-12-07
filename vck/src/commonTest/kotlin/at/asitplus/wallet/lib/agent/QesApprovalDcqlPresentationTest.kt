@@ -5,8 +5,8 @@ import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.AllMandatoryClaimsMatchingResult
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLQuery
-import at.asitplus.signum.indispensable.Digest
-import at.asitplus.signum.supreme.hash.digest
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueAndStoreIsoMdoc
@@ -208,7 +208,7 @@ private enum class QesCredentialFormat(
         }""".trimIndent()
     )
 
-    fun digest(raw: String, encoded: String, algorithm: Digest) =
+    suspend fun digest(raw: String, encoded: String, algorithm: Digest) =
         algorithm.digest((if (this == SdJwt) encoded else raw).encodeToByteArray())
 }
 

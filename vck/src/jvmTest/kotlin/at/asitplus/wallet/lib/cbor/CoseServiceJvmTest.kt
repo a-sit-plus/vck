@@ -1,8 +1,8 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.signum.HazardousMaterials
-import at.asitplus.signum.indispensable.CryptoSignature
 import at.asitplus.signum.indispensable.ECCurve
+import at.asitplus.signum.indispensable.Signature
 import at.asitplus.signum.indispensable.X509SignatureAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseInput
@@ -11,6 +11,7 @@ import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.cosef.toCoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.toCoseKey
 import at.asitplus.signum.indispensable.nativeDigest
+import at.asitplus.signum.indispensable.sign.EcdsaSignature
 import at.asitplus.signum.indispensable.toJcaPublicKey
 import at.asitplus.signum.supreme.hazmat.jcaPrivateKey
 import at.asitplus.signum.supreme.sign.EphemeralKey
@@ -30,6 +31,7 @@ import com.authlete.cose.constants.COSEAlgorithms
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.assertions.withClue
+import io.kotest.engine.runBlocking
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.base16.Base16
@@ -207,8 +209,8 @@ val CoseServiceJvmTest by matrixSuite {
     }
 }
 
-private fun CryptoSignature.RawByteEncodable.encodeToString(): String =
-    (this as CryptoSignature.EC.DefiniteLength).rawByteArray.encodeToString(Base16())
+private fun Signature.RawByteEncodable.encodeToString(): String =
+    (this as EcdsaSignature.DefiniteLength).rawByteArray.encodeToString(Base16())
 
 private fun COSESign1.toCoseSigned(): CoseSigned<ByteArray> =
     CoseSigned.deserialize(ByteArraySerializer(), this.encode()).getOrThrow()

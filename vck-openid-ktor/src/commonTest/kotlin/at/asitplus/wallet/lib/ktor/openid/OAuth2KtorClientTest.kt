@@ -34,7 +34,6 @@ import at.asitplus.wallet.lib.oidvci.CredentialAuthorizationServiceStrategy
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.oidvci.OpenId4VciServer
 import io.github.aakira.napier.Napier
-import io.kotest.engine.runBlocking
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -58,13 +57,13 @@ val OAuth2KtorClientTest by matrixSuite {
         val client: OAuth2KtorClient,
     )
 
-    fun setup(
+    suspend fun setup(
         strategy: CredentialAuthorizationServiceStrategy,
         requestObjectSigningAlgorithms: Set<JwsAlgorithm.Signature>?,
         requirePAR: Boolean,
         verifyTokenIntrospectionJwt: VerifyJwsObjectFun? = null,
     ): Context {
-        val walletProvider = runBlocking { TestWalletProvider() }
+        val walletProvider = TestWalletProvider()
         val clientAuthKeyMaterial = EphemeralKeyWithoutCert()
         val authorizationEndpointPath = "/authorize"
         val tokenEndpointPath = "/token"
@@ -85,6 +84,7 @@ val OAuth2KtorClientTest by matrixSuite {
                 nonceService = proofNonceService,
             ),
             tokenService = TokenService.jwt(
+                keyMaterial = EphemeralKeyWithoutCert(),
                 issueRefreshTokens = true,
                 dpopNonceService = proofNonceService,
             ),
@@ -93,6 +93,7 @@ val OAuth2KtorClientTest by matrixSuite {
         )
         val openId4VciServer = OpenId4VciServer(
             issuer = IssuerAgent(
+                keyMaterial = EphemeralKeyWithoutCert(),
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             ),

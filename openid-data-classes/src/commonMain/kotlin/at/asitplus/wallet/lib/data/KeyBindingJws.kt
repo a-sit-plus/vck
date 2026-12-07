@@ -1,9 +1,9 @@
 package at.asitplus.wallet.lib.data
 
 import at.asitplus.csc.bindings.QesApprovalBinding
-import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.contentEqualsIfArray
 import at.asitplus.signum.indispensable.contentHashCodeIfArray
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.io.ByteArrayBase64Serializer
 import at.asitplus.signum.indispensable.io.ByteArrayBase64UrlSerializer
 import at.asitplus.signum.indispensable.io.InstantLongSerializer

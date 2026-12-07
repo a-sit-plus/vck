@@ -54,7 +54,7 @@ class OAuth2Client(
     private val stateToCodeStore: MapStore<String, String> = DefaultMapStore(),
     /** Set this variable to use JAR (JWT-secured authorization requests, RFC 9101), as mandated by OpenID4VC HAIP. */
     val signPushedAuthorizationRequest: SignJwtFun<AuthenticationRequestParameters>? =
-        SignJwt(EphemeralKeyWithSelfSignedCert(), JwsHeaderCertOrJwk()),
+        SignJwt(EphemeralKeyWithSelfSignedCert.createBlocking(), JwsHeaderCertOrJwk()),
     private val randomSource: RandomSource = RandomSource.Default
 ) {
 

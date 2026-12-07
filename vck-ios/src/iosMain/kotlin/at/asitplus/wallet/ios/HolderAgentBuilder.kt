@@ -24,7 +24,7 @@ class HolderAgentBuilder(
     val keyMaterial: KeyMaterial,
     val subjectCredentialStore: SubjectCredentialStore,
 ) {
-    constructor() : this(EphemeralKeyWithoutCert(), InMemorySubjectCredentialStore())
+    constructor() : this(EphemeralKeyWithoutCert.createBlocking(), InMemorySubjectCredentialStore())
 
     // Used for the default verifiablePresentationFactory only.
     var signVerifiablePresentation: SignJwtFun<VerifiablePresentationJws> =

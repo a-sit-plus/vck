@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.equalsCryptographically
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.agent.validation.TimeScope
@@ -46,7 +46,7 @@ internal sealed interface FormatEvaluation {
  */
 internal fun HolderBindingPolicy.check(
     context: CredentialValidationContext,
-    holderKey: CryptoPublicKey?,
+    holderKey: PublicKey?,
     isHolderBound: Boolean,
 ): CheckOutcome = when (this) {
     HolderBindingPolicy.None -> NotApplicable

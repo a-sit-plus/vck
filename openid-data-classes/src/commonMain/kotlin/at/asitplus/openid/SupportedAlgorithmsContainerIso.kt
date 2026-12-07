@@ -54,7 +54,7 @@ data class SupportedAlgorithmsContainerIso(
      */
     @Transient
     val issuerAuthAlgorithms: Set<CoseAlgorithm>? = issuerAuthAlgorithmInts
-        ?.mapNotNull { s -> CoseAlgorithm.entries.firstOrNull { it.coseValue == s } }?.toSet()
+        ?.mapNotNull { it.toCoseAlgorithm() }?.toSet()
 
     /**
      * OID4VP: OPTIONAL. A non-empty array containing cryptographic algorithm identifiers. The Credential MUST be
@@ -73,5 +73,5 @@ data class SupportedAlgorithmsContainerIso(
      */
     @Transient
     val deviceAuthAlgorithms: Set<CoseAlgorithm>? = deviceAuthAlgorithmInts
-        ?.mapNotNull { s -> CoseAlgorithm.entries.firstOrNull { it.coseValue == s } }?.toSet()
+        ?.mapNotNull { it.toCoseAlgorithm() }?.toSet()
 }

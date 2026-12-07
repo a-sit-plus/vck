@@ -1,5 +1,6 @@
 package at.asitplus.csc
 
+import at.asitplus.awesn1.ObjectIdentifier
 import at.asitplus.csc.bindings.QesApprovalBinding
 import at.asitplus.csc.bindings.QesApprovalDocument
 import at.asitplus.csc.bindings.QesResponse
@@ -12,7 +13,6 @@ import at.asitplus.csc.datamodel.basic.SignatureQualifier
 import at.asitplus.csc.datamodel.documents.DocumentData
 import at.asitplus.csc.datamodel.documents.DocumentInfo
 import at.asitplus.csc.datamodel.documents.DocumentReference
-import at.asitplus.signum.indispensable.asn1.ObjectIdentifier
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
