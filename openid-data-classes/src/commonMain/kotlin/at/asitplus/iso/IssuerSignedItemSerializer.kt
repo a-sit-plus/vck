@@ -18,8 +18,6 @@ import kotlinx.serialization.encoding.CompositeEncoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.encoding.encodeStructure
-import net.orandja.obor.data.CborMap
-import net.orandja.obor.data.CborText
 import kotlin.time.Instant
 
 open class IssuerSignedItemSerializer(
@@ -133,31 +131,25 @@ open class IssuerSignedItemSerializer(
         throw IllegalArgumentException("Could not decode value for $elementIdentifier")
     }
 
-    internal fun deserializeFromOborMap(item: CborMap): IssuerSignedItem = item.toIssuerSignedItem()
-
-    private fun CborMap.toIssuerSignedItem(): IssuerSignedItem {
-        val digestId = coseCompliantSerializer.decodeFromByteArray(
-            ULong.serializer(),
-            first { (it.key as CborText).value == PROP_DIGEST_ID }.value.cbor
-        ).toUInt()
-        val random = coseCompliantSerializer.decodeFromByteArray(
-            ByteArraySerializer(),
-            first { (it.key as CborText).value == PROP_RANDOM }.value.cbor
-        )
-        val elementId = (first { (it.key as CborText).value == PROP_ELEMENT_ID }.value as CborText)
-            .value
+    /** Decodes the `IssuerSignedItem` [item] of an [IssuerSignedList], see [IssuerSignedListSerializer]. */
+    internal fun deserializeFromList(item: CborRaw): IssuerSignedItem {
+        val entries = item.entriesByTextKey("IssuerSignedItem")
+        fun entry(name: String) = entries[name] ?: throw IllegalArgumentException("Missing $name")
+        val digestId = entry(PROP_DIGEST_ID).decodeAs(ULong.serializer()).toUInt()
+        val random = entry(PROP_RANDOM).decodeAs(ByteArraySerializer())
+        val elementId = entry(PROP_ELEMENT_ID).text()
         if (elementIdentifier.isNotBlank() && elementIdentifier != elementId) {
             throw IllegalArgumentException("Element identifier mismatch")
         }
 
-        val elementValueContainer = first { (it.key as CborText).value == PROP_ELEMENT_VALUE }.value
+        val elementValueBytes = entry(PROP_ELEMENT_VALUE).encoded
         val elementValue = CborCredentialSerializer.lookupSerializer(namespace, elementId)?.let {
             catchingUnwrapped {
-                coseCompliantSerializer.decodeFromByteArray(it, elementValueContainer.cbor)
+                coseCompliantSerializer.decodeFromByteArray(it, elementValueBytes)
             }.getOrElse {
-                decodeGenericElementValue(elementValueContainer.cbor)
+                decodeGenericElementValue(elementValueBytes)
             }
-        } ?: decodeGenericElementValue(elementValueContainer.cbor)
+        } ?: decodeGenericElementValue(elementValueBytes)
 
         return IssuerSignedItem(digestId, random, elementId, elementValue)
     }

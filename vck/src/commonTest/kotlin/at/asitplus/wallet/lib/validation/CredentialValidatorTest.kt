@@ -12,6 +12,7 @@ import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
@@ -31,6 +32,8 @@ import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.CoseHeaderNone
 import at.asitplus.wallet.lib.cbor.SignCose
+import at.asitplus.wallet.lib.cbor.cborHead
+import at.asitplus.wallet.lib.cbor.cborMap
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
@@ -73,9 +76,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import net.orandja.obor.codec.Cbor
-import net.orandja.obor.data.CborMap
-import net.orandja.obor.data.CborObject
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -528,28 +528,42 @@ val CredentialValidatorTest by matrixSuite {
             result.checks.disclosedItems.size shouldBe issuerSigned.items().values.sumOf { it.size }
         }
 
-        "items encoded in another key order than this library uses match their digests" {
-            val issuance = issuance()
-            val issued = issuance.mdoc()
+        /** An mdoc whose items are encoded by [encode] from their bytes, and whose MSO holds their digests. */
+        suspend fun Issuance.mdocWithItemsEncoded(encode: (ByteArray) -> ByteArray): IssuerSigned {
+            val issued = mdoc()
             val mso = issued.issuerAuth.payload.shouldNotBeNull()
             val namespaces = issued.namespaces.shouldNotBeNull().mapValues { (_, list) ->
-                IssuerSignedList(list.entries.map { ByteStringWrapper(it.value, it.serialized.inReversedKeyOrder()) })
+                IssuerSignedList(list.entries.map { ByteStringWrapper(it.value, encode(it.serialized)) })
             }
             val digests = namespaces.mapValues { (_, list) ->
                 ValueDigestList(list.entries.map { ValueDigest(it.value.digestId, mso.digest.digest(it.itemBytes())) })
             }
-            val reissued = IssuerSigned.fromIssuerSignedLists(
+            return IssuerSigned.fromIssuerSignedLists(
                 namespacedItems = namespaces,
                 issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
-                    issuance.issuer.keyMaterial,
+                    issuer.keyMaterial,
                     CoseHeaderMdoc,
                     CoseHeaderNone(),
                     CoseHeaderCertificate()
                 ).invoke(null, mso.copy(valueDigests = digests), MobileSecurityObject.serializer())
                     .getOrThrow(),
             )
+        }
+
+        "items encoded in another key order than this library uses match their digests" {
+            val issuance = issuance()
+            val reissued = issuance.mdocWithItemsEncoded { it.inReversedKeyOrder() }
 
             issuance.validateMdoc(reissued).report.decision shouldBe ACCEPTED
+        }
+
+        "items in a non-preferred encoding match their digests, as their bytes are kept as received" {
+            val issuance = issuance()
+            val reissued = issuance.mdocWithItemsEncoded { it.withNonPreferredMapSize() }
+
+            val result = issuance.validateMdoc(reissued)
+
+            result.report.decision shouldBe ACCEPTED
         }
 
         "an MSO with digests of another algorithm than SHA-256 is accepted" {
@@ -620,11 +634,19 @@ private fun CoseSign1<CoseHeaderMdoc, MobileSecurityObject>.withSignatureOf(othe
     )
 
 /** This encoded issuer-signed item with its keys in reverse order, as CBOR does not mandate an order. */
-private fun ByteArray.inReversedKeyOrder(): ByteArray {
-    val item = Cbor.decodeFromByteArray<CborObject>(this) as CborMap
-    val reversed = item.toList().asReversed().map { it.key to it.value }
-    return Cbor.encodeToByteArray<CborMap>(CborObject.orderedMap(*reversed.toTypedArray()))
+private fun ByteArray.inReversedKeyOrder(): ByteArray =
+    cborMap(*CborRaw.deserialize(this).entries().asReversed().map { (key, value) -> key.encoded to value.encoded }
+        .toTypedArray())
         .also { it.contentEquals(this) shouldBe false }
+
+/**
+ * This encoded issuer-signed item with the size of its map in two bytes instead of one: valid CBOR, but not its
+ * preferred encoding (RFC 8949, 4.1).
+ */
+private fun ByteArray.withNonPreferredMapSize(): ByteArray {
+    val size = CborRaw.deserialize(this).entries().size
+    first() shouldBe cborHead(5, size.toULong()).single()
+    return byteArrayOf(0xB8.toByte(), size.toByte()) + copyOfRange(1, this.size)
 }
 
 /** `IssuerSignedItemBytes`, the input of its digest (ISO/IEC 18013-5:2021, 9.1.2.5). */

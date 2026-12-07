@@ -187,6 +187,14 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `StatusListCwt.encodeForPublication` writes tag 18 once, also for a token received with the tag
     - Fix: `IssuerSignedItem`, `ZkSignedItem` and `ZkSystemSpec` decode their entries in any order, e.g. an
       `elementValue` before its `elementIdentifier`, and decode with Signum 4's `coseCompliantSerializer`
+- Signum 4, CBOR cleanup:
+    - VC-K no longer depends on obor (`net.orandja.obor`): it reads CBOR with Signum's `CborRaw`
+    - Fix: An `IssuerSignedList` keeps each `IssuerSignedItem` as received, where it kept obor's re-encoding, so the
+      digests in the MSO match items in a non-preferred encoding, e.g. a length in more bytes than needed
+    - BREAKING: Remove `NormalizedX509Serializer` and `ZkDocumentDataWrapperSerializer`:
+      `ZkDocumentData.certificateChain` uses Signum's `X5ChainSerializer`, which reads a single certificate or an
+      array of them, and `ZkDocument.zkDocumentDataBytes` keeps the bytes as received, so it encodes byte-exactly again
+    - `IdentifierInfoKey` reads an integer key before a text string, and rejects one out of the `Int` range
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

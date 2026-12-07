@@ -18,6 +18,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.validation.relyingParty.ReaderAuthenticationVerifier
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.SignCoseDetached
+import at.asitplus.wallet.lib.cbor.withReversedKeys
 import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldBeSingleton
@@ -26,11 +27,6 @@ import io.kotest.matchers.shouldBe
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
-import net.orandja.obor.codec.Cbor
-import net.orandja.obor.data.CborArray
-import net.orandja.obor.data.CborMap
-import net.orandja.obor.data.CborMapEntry
-import net.orandja.obor.data.CborObject
 
 val ReaderAuthenticationVerifierTest by matrixSuite {
     val transcript = SessionTranscript.DcApi(DCAPIHandover(DCAPIHandover.TYPE_DCAPI, ByteArray(32)))
@@ -322,14 +318,3 @@ private fun CoseSign1<CoseHeaderMdoc, ByteArray>.withItems(
 ) = CoseSign1<CoseHeaderMdoc, ByteArray>(
     byteArrayOf(0x84.toByte()) + items()[0].encoded + unprotectedHeader + payload + signature
 )
-
-/** This encoded CBOR with the keys of all its maps reversed, which encodes the same value differently. */
-private fun ByteArray.withReversedKeys(): ByteArray =
-    Cbor.encodeToByteArray<CborObject>(Cbor.decodeFromByteArray<CborObject>(this).withReversedKeys())
-        .also { it.contentEquals(this) shouldBe false }
-
-private fun CborObject.withReversedKeys(): CborObject = when (this) {
-    is CborMap -> CborObject.orderedMap(elements.asReversed().map { CborMapEntry(it.key, it.value.withReversedKeys()) })
-    is CborArray -> CborArray(elements.map { it.withReversedKeys() }.toMutableList(), indefinite)
-    else -> this
-}

@@ -1,6 +1,7 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -8,7 +9,6 @@ import kotlinx.serialization.SealedSerializationApi
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.cbor.ValueTags
-import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.StructureKind
@@ -17,18 +17,16 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.encoding.decodeStructure
 import kotlinx.serialization.encoding.encodeCollection
-import net.orandja.obor.codec.Cbor
-import net.orandja.obor.data.CborMap
-import net.orandja.obor.data.CborObject
 
 /**
  * Serializes [IssuerSignedList.entries] as an "inline list",
  * having serialized instances of [IssuerSignedItem] as the values.
  *
- * An entry is written with the bytes it carries in [ByteStringWrapper.serialized], i.e. the encoded
- * `IssuerSignedItem` it was decoded from, because the digests in the MSO are calculated over exactly these
+ * A decoded entry keeps the bytes of the encoded `IssuerSignedItem` as received in [ByteStringWrapper.serialized], and
+ * an entry is written with these bytes, because the digests in the MSO are calculated over exactly these
  * `IssuerSignedItemBytes` (ISO/IEC 18013-5:2021, 9.1.2.5), and CBOR allows an issuer to encode an item differently
- * from this library, e.g. in another key order. Only an entry without bytes is encoded from its value.
+ * from this library, e.g. in another key order or with longer encodings of its lengths and integers. Only an entry
+ * without bytes is encoded from its value.
  */
 open class IssuerSignedListSerializer(private val namespace: String) : KSerializer<IssuerSignedList> {
 
@@ -83,10 +81,9 @@ open class IssuerSignedListSerializer(private val namespace: String) : KSerializ
                     break
                 }
                 val readBytes = decoder.decodeSerializableValue(ByteArraySerializer())
-                val item = Cbor.decodeFromByteArray<CborObject>(readBytes) as CborMap
                 entries += ByteStringWrapper(
-                    IssuerSignedItemSerializer(namespace, "").deserializeFromOborMap(item),
-                    item.cbor
+                    IssuerSignedItemSerializer(namespace, "").deserializeFromList(CborRaw.deserialize(readBytes)),
+                    readBytes
                 )
             }
         }
