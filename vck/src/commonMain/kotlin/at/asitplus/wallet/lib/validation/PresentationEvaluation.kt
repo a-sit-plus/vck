@@ -4,7 +4,7 @@ import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.digest
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.digest.digest
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.matchesIdentifier
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.KeyBindingJws
@@ -12,6 +12,7 @@ import at.asitplus.wallet.lib.data.VcDataModelConstants
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws
 import at.asitplus.wallet.lib.deviceAuthenticationBytes
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import at.asitplus.wallet.lib.verifyDeviceMac
 import kotlinx.serialization.json.JsonObject
@@ -107,8 +108,8 @@ internal suspend fun evaluateSdJwtPresentation(
     }
     val keyBinding = catchingUnwrapped {
         require(keyBindingJwt.isNotEmpty()) { "The request requires a key binding JWT" }
-        JwsCompactTyped<KeyBindingJws>(keyBindingJwt).also {
-            val type = it.jws.jwsHeader.type
+        JwsCompact<JwsHeaderLegacy, KeyBindingJws>(keyBindingJwt).also {
+            val type = it.header.type
             // RFC 9901, 4.3 and 7.3 step 5.d
             require(type.equals(JwsContentTypeConstants.KB_JWT, ignoreCase = true)) {
                 "Invalid type of key binding JWT: $type"
@@ -123,8 +124,8 @@ internal suspend fun evaluateSdJwtPresentation(
     // never with a key it asserts itself; that key is only authoritative once the issuer signature verified.
     val signature = when {
         issuerSigned == null -> Blocked(IllegalStateException("The issuer signature of the SD-JWT did not verify"))
-        else -> issuerSigned.credential.confirmationClaim?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
-            ?.let { signatureCheck.verify(keyBinding.jws, key = it).outcome }
+        else -> issuerSigned.credential.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
+            ?.let { signatureCheck.verify(keyBinding, key = it).outcome }
             ?: Failed(IllegalArgumentException("The SD-JWT has no cnf key to verify the key binding JWT with"))
     }
     val verified = keyBinding.takeIf { signature == Passed }
@@ -194,7 +195,7 @@ internal suspend fun evaluateVpJwtPresentation(
     complete: CredentialValidationCompletion,
 ): PresentationEvaluation {
     val vpJws = catchingUnwrapped {
-        JwsCompactTyped<VerifiablePresentationJws>(input.compact).also {
+        JwsCompact<JwsHeaderLegacy, VerifiablePresentationJws>(input.compact).also {
             require(it.payload.vp.type == VcDataModelConstants.VERIFIABLE_PRESENTATION) {
                 "Not a verifiable presentation"
             }
@@ -205,7 +206,7 @@ internal suspend fun evaluateVpJwtPresentation(
         return PresentationEvaluation(blockedPresentationChecks(Failed(it)))
     }
     val payload = vpJws.payload
-    val verification = signatureCheck.verify(vpJws.jws)
+    val verification = signatureCheck.verify(vpJws)
     val holderKey = verification.key?.takeIf { it.matchesIdentifier(payload.issuer) }
     val signature = when {
         verification.outcome != Passed -> verification.outcome
@@ -223,7 +224,7 @@ internal suspend fun evaluateVpJwtPresentation(
         )
         complete(evaluation, holderBinding)
     }
-    val claims = vpJws.jws.getPayload<JsonObject>().getOrNull()?.takeIf { signature == Passed }
+    val claims = catchingUnwrapped { vpJws.raw.getPayload<JsonObject>() }.getOrNull()?.takeIf { signature == Passed }
     val checks = PresentationChecks(
         parsing = Passed,
         signature = signature,
@@ -292,7 +293,7 @@ internal suspend fun evaluateMdocPresentation(
     val credential = complete(evaluation, HolderBindingPolicy.None)
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.IsoMdoc
     val deviceKey: PublicKey? =
-        issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo?.deviceKey?.toCryptoPublicKey()?.getOrNull()
+        issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo?.deviceKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
     val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
     val deviceMac = document.deviceSigned.deviceAuth.deviceMac
     val transcript = context.sessionTranscript

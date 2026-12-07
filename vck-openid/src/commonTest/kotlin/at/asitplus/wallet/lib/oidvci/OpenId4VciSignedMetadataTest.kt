@@ -15,6 +15,7 @@ import at.asitplus.openid.IssuerInfo
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.truncateToSeconds
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
@@ -226,7 +227,10 @@ private class SigningIssuer private constructor(
         issuer = IssuerAgent(keyMaterial = issuerKey, identifier = ISSUER.toUri()),
         credentialSchemes = AttributeIndex.schemeSet,
         publicContext = ISSUER,
-        signMetadata = SignJwt(accessKey, { header, _ -> header.copy(certificateChain = listOf(accessCertificate)) }),
+        signMetadata = SignJwt(
+            accessKey,
+            { header, _ -> header.copy(certificateChain = listOf(accessCertificate.asn1.toDer())) },
+        ),
         issuerInfo = listOf(
             IssuerInfo(
                 format = REGISTRATION_CERT_FORMAT,

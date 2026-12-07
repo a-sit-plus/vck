@@ -40,17 +40,22 @@ class IssuerEncryptionService @JvmOverloads constructor(
     private val supportedJweEncryptionAlgorithms: Set<JweEncryption> = setOf(JweEncryption.A256GCM),
     /** Whether credential request encryption is required, also needs [decryptionKeyMaterial]. */
     internal val requireRequestEncryption: Boolean = false,
-    /** Key to offer for credential request encryption. */
-    private val decryptionKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+    /**
+     * Key to offer for credential request encryption. Without one, credential request encryption is not advertised,
+     * and so credential response encryption can't be used either, see [validateRequestEncryption].
+     */
+    // TODO(Signum 4 migration): defaulted to an ephemeral key, which can't be created in a constructor anymore;
+    //  pending a decision, see SIGNUM4_MIGRATION_PLAN.md, Findings.
+    private val decryptionKeyMaterial: KeyMaterial? = null,
     /** Used to decrypt the credential request sent by the client. */
-    private val decryptCredentialRequest: DecryptJweFun? = DecryptJwe(decryptionKeyMaterial),
+    private val decryptCredentialRequest: DecryptJweFun? = decryptionKeyMaterial?.let { DecryptJwe(it) },
 ) {
 
     /**
      * Advertised whenever we are able to decrypt credential requests. Requiring response encryption implies requiring
      * request encryption, since the client's response encryption key may only be sent in an encrypted request.
      */
-    val metadataCredentialRequestEncryption = if (decryptCredentialRequest != null)
+    val metadataCredentialRequestEncryption = if (decryptCredentialRequest != null && decryptionKeyMaterial != null)
         SupportedAlgorithmsContainer(
             supportedEncryptionAlgorithmsStrings = supportedJweEncryptionAlgorithms.map { it.identifier }.toSet(),
             encryptionRequired = requireRequestEncryption || requireResponseEncryption,
@@ -111,7 +116,7 @@ class IssuerEncryptionService @JvmOverloads constructor(
     ): KmmResult<CredentialRequestParameters> = catching {
         if (decryptCredentialRequest == null)
             throw InvalidEncryptionParameters("Client sent encrypted request, we can't decode it")
-        val jwe = JweEncrypted.deserialize(input).getOrElse {
+        val jwe = catchingUnwrapped { JweEncrypted.deserialize(input) }.getOrElse {
             throw InvalidEncryptionParameters("Parsing of JWE failed", it)
         }
         decrypt(jwe).getOrThrow()

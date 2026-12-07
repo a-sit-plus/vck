@@ -2,7 +2,7 @@
 
 package at.asitplus.iso
 
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
@@ -48,7 +48,7 @@ data class DeviceRequest(
     val deviceRequestInfo: ByteStringWrapper<DeviceRequestInfo>? = null,
     /** Authenticates every document request and [deviceRequestInfo] (ISO/IEC DIS 18013-5:2026, 12.5.4). */
     @SerialName("readerAuthAll")
-    val readerAuthAll: Array<CoseSigned<ByteArray>>? = null,
+    val readerAuthAll: Array<@Serializable(with = CoseSign1BytesSerializer::class) CoseSign1<CoseHeaderLegacy, ByteArray>>? = null,
 ) {
     init {
         require(docRequests.isNotEmpty()) { "A DeviceRequest requests at least one document" }

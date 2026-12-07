@@ -1,6 +1,6 @@
 package at.asitplus.iso
 
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -60,7 +60,7 @@ data class DeviceSigned(
          */
         fun fromDeviceSignedItems(
             namespacedItems: Map<String, List<DeviceSignedItem>>,
-            deviceAuth: CoseSigned<ByteArray>,
+            deviceAuth: CoseSign1<CoseHeaderLegacy, ByteArray>,
         ): DeviceSigned = DeviceSigned(
             namespaces = ByteStringWrapper(DeviceNameSpaces(namespacedItems.map { (namespace, value) ->
                 namespace to DeviceSignedItemList(value)

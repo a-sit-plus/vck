@@ -15,13 +15,13 @@ import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
@@ -29,6 +29,7 @@ import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN
 import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.PreRegisteredClients
@@ -287,7 +288,8 @@ private class RelyingParty(
             ),
             CreationOptions.SignedRequestByReference("haip://", requestUrl),
         ).getOrThrow()
-        return JwsCompactTyped<AuthenticationRequestParameters>(created.loadRequestObject!!(null).getOrThrow()).payload
+        val requestObject = created.loadRequestObject!!(null).getOrThrow()
+        return JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(requestObject).payload
     }
 
     /**
@@ -315,7 +317,7 @@ private class RelyingParty(
             JsonObject.serializer(),
         ).getOrThrow()
         return RequestParametersFrom.Jws(
-            jws = JwsCompact(signed.toString()),
+            jws = signed.raw,
             parameters = joseCompliantSerializer
                 .decodeFromJsonElement(AuthenticationRequestParameters.serializer(), payload),
         )

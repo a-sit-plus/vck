@@ -46,7 +46,7 @@ data class SupportedCredentialFormatIsoMdoc(
         supportedSigningAlgorithms: Set<SignatureAlgorithm>
     ) = copy(
         supportedSigningAlgorithmsJson = supportedSigningAlgorithms.mapNotNull {
-            it.toCoseAlgorithm().getOrNull()?.coseValue?.let { JsonPrimitive(it) }
+            catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull()?.coseValue?.let { JsonPrimitive(it) }
         }.toSet()
     )
 

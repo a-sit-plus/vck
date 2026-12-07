@@ -10,7 +10,7 @@ import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JwkType
-import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.signum.indispensable.josef.jsonWebKey
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateExtension
 import at.asitplus.signum.indispensable.sign.Signer
@@ -39,7 +39,7 @@ interface KeyMaterial : Signer {
     suspend fun getCertificate(): Certificate?
 
     val jsonWebKey: JsonWebKey
-        get() = publicKey.toJsonWebKey(null)
+        get() = publicKey.jsonWebKey.copy(keyId = null)
 }
 
 /**
@@ -50,7 +50,7 @@ interface PublishedKeyMaterial : KeyMaterial {
     val keySetUrl: String?
 
     override val jsonWebKey: JsonWebKey
-        get() = publicKey.toJsonWebKey(identifier)
+        get() = publicKey.jsonWebKey.copy(keyId = identifier)
 }
 
 abstract class KeyWithSelfSignedCert(
@@ -191,7 +191,7 @@ abstract class SignerBasedPublishedKeyMaterial(
 
 /** The single place turning our key material into a JSON Web Key advertised for response encryption. */
 fun KeyMaterial.toEncryptionJsonWebKey(): JsonWebKey {
-    publicKey.toJsonWebKey(identifier).run {
+    publicKey.jsonWebKey.copy(keyId = identifier).run {
         require(this.type == JwkType.EC) { "Only EC keys are supported for encryption" }
         return copy(algorithm = JweAlgorithm.ECDH_ES, publicKeyUse = "enc")
     }

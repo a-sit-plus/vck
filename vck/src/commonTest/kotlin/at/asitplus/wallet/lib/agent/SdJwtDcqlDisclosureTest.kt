@@ -61,5 +61,5 @@ private fun query(path: DCQLClaimsPathPointer, vararg values: String) = DCQLJson
     values = values.takeIf { it.isNotEmpty() }?.map { DCQLExpectedClaimValue.StringValue(it) },
 )
 
-private fun SdJwtDecodedExample.storeEntry() =
+private suspend fun SdJwtDecodedExample.storeEntry() =
     SubjectCredentialStore.StoreEntry.SdJwt.fromString(serialized).getOrThrow()

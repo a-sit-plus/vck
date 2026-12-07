@@ -2,10 +2,10 @@ package at.asitplus.openid
 
 import at.asitplus.signum.indispensable.io.InstantLongSerializer
 import at.asitplus.signum.indispensable.io.TransformingSerializerTemplate
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
-import at.asitplus.signum.indispensable.josef.JwsCompactStringSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.JwsTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.JwsTypedSerializerTemplate
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
@@ -154,11 +154,11 @@ data class TokenIntrospectionResponse(
  * `Content-Type: application/token-introspection+jwt`.
  *
  *
- * *Contains [Serializer] but not marked as serializable, see [JwsCompactStringSerializer]*
+ * *Contains [Serializer] but not marked as serializable, see [at.asitplus.signum.indispensable.josef.JwsCompactRawStringSerializer]*
  */
 @JvmInline
 value class TokenIntrospectionJwtResponse(
-    val value: JwsCompactTyped<TokenIntrospectionJwtPayload>
+    val value: JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>
 ) : TokenIntrospectionResult {
 
     override fun toString(): String = value.toString()
@@ -170,16 +170,15 @@ value class TokenIntrospectionJwtResponse(
         decodeAs = ::TokenIntrospectionJwtResponse,
     )
 
-    @Suppress("DEPRECATION")
     private object InternalTypedSerializer :
-        KSerializer<JwsCompactTyped<TokenIntrospectionJwtPayload>> by JwsTypedSerializerTemplate(
-            JwsCompactStringSerializer,
+        KSerializer<JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>> by JwsTypedSerializerTemplate(
+            JwsHeaderLegacy.serializer(),
             TokenIntrospectionJwtPayload.serializer(),
-        )
+        ).jwsCompactSerializer()
 
     companion object {
         operator fun invoke(jwtString: String): TokenIntrospectionJwtResponse =
-            TokenIntrospectionJwtResponse(JwsTyped(jwtString))
+            TokenIntrospectionJwtResponse(JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>(jwtString))
     }
 }
 

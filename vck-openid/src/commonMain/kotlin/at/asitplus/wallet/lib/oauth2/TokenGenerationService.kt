@@ -6,12 +6,11 @@ import at.asitplus.openid.OpenIdConstants.TOKEN_TYPE_BEARER
 import at.asitplus.openid.OpenIdConstants.TOKEN_TYPE_DPOP
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -127,7 +126,7 @@ class JwtTokenGenerationService @JvmOverloads constructor(
 
 
     private val JsonWebKey.jwkThumbprintPlain
-        get() = this.jwkThumbprint.removePrefix("urn:ietf:params:oauth:jwk-thumbprint:sha256:")
+        get() = this.jwkThumbprint.substringAfterLast(':') // RFC 9278 URN to the bare thumbprint (RFC 7638)
 
     /**
      * Not consuming: one access token may authorize several credential requests, so the entry has to survive

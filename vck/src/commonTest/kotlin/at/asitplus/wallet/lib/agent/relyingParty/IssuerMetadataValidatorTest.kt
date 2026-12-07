@@ -10,6 +10,7 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OpenIdConstants.ISSUER_METADATA_JWT_TYPE
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.truncateToSeconds
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -406,7 +407,10 @@ private suspend fun WrpFixture.signedMetadata(
     key: KeyMaterial = wrpKey,
     type: String = ISSUER_METADATA_JWT_TYPE,
     chain: List<Certificate> = wrpacChain,
-): String = SignJwt<IssuerMetadata>(key, { header, _ -> header.copy(certificateChain = chain) })(
+): String = SignJwt<IssuerMetadata>(
+    key,
+    { header, _ -> header.copy(certificateChain = chain.map { it.asn1.toDer() }) },
+)(
     type = type,
     payload = metadata ?: metadata(),
     serializer = IssuerMetadata.serializer(),

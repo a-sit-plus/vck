@@ -22,12 +22,16 @@ class SdJwtDecoded internal constructor(
     val sdJwtSigned: SdJwtSigned,
     processed: ProcessedDisclosures,
 ) {
-    /**
-     * Applies every disclosure of [sdJwtSigned] that its issuer-signed payload references, hashed with the algorithm
-     * of `_sd_alg`, or SHA-256 if it is absent (RFC 9901, 4.1.1) or not understood. Invalid disclosures are ignored.
-     */
-    @Throws(IllegalArgumentException::class)
-    constructor(sdJwtSigned: SdJwtSigned) : this(sdJwtSigned, sdJwtSigned.processDisclosures())
+    companion object {
+        /**
+         * Applies every disclosure of [sdJwtSigned] that its issuer-signed payload references, hashed with the
+         * algorithm of `_sd_alg`, or SHA-256 if it is absent (RFC 9901, 4.1.1) or not understood. Invalid disclosures
+         * are ignored.
+         */
+        @Throws(IllegalArgumentException::class, CancellationException::class)
+        suspend operator fun invoke(sdJwtSigned: SdJwtSigned): SdJwtDecoded =
+            SdJwtDecoded(sdJwtSigned, sdJwtSigned.processDisclosures())
+    }
 
     /**
      * The issuer-signed payload with every valid disclosure applied: `_sd` and `_sd_alg` are removed, empty objects and
@@ -74,8 +78,8 @@ class SdJwtDecoded internal constructor(
     override fun toString(): String = "SdJwtDecoded(reconstructedJsonObject=$reconstructedJsonObject)"
 }
 
-private fun SdJwtSigned.processDisclosures(): ProcessedDisclosures {
-    val payload = jws.getPayload<JsonObject>().getOrThrow()
+private suspend fun SdJwtSigned.processDisclosures(): ProcessedDisclosures {
+    val payload = jws.getPayload<JsonObject>()
     val digest = payload[SdJwtConstants.SD_ALG]?.jsonPrimitive?.content.toDigest() ?: Digest.SHA256
     return processDisclosures(rawDisclosures, payload, digest)
 }

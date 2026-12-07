@@ -125,16 +125,16 @@ internal fun pointer(vararg segments: Any?) = DCQLClaimsPathPointer(
  */
 internal suspend fun sdJwtDecodedExample(): SdJwtDecodedExample {
     val disclosures = linkedMapOf<String, String>()
-    fun disclose(name: String, content: JsonArray): String =
+    suspend fun disclose(name: String, content: JsonArray): String =
         content.toString().encodeToByteArray().encodeToString(Base64UrlStrict)
             .also { disclosures[name] = it }
             .hashDisclosure()
 
     fun salt() = Random.nextBytes(16).encodeToString(Base64UrlStrict)
-    fun property(name: String, claimName: String, value: JsonElement) =
+    suspend fun property(name: String, claimName: String, value: JsonElement) =
         disclose(name, buildJsonArray { add(salt()); add(claimName); add(value) })
 
-    fun element(name: String, value: String) = disclose(name, buildJsonArray { add(salt()); add(value) })
+    suspend fun element(name: String, value: String) = disclose(name, buildJsonArray { add(salt()); add(value) })
     fun decoy() = Random.nextBytes(32).encodeToString(Base64UrlStrict)
     fun digests(vararg digests: String) = buildJsonArray { digests.forEach { add(it) } }
     fun elementDigest(digest: String) = buildJsonObject { put("...", digest) }
@@ -171,7 +171,7 @@ internal suspend fun sdJwtDecodedExample(): SdJwtDecodedExample {
         payload,
         JsonObject.serializer(),
     ).getOrThrow()
-    val serialized = (listOf(jws.jws.toString()) + disclosures.values).joinToString("~", postfix = "~")
+    val serialized = (listOf(jws.raw.toString()) + disclosures.values).joinToString("~", postfix = "~")
     val decoded = SdJwtDecoded(SdJwtSigned.parseCatching(serialized).getOrThrow())
     return SdJwtDecodedExample(serialized, decoded, disclosures)
 }

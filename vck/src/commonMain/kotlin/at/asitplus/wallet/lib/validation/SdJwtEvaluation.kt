@@ -11,6 +11,7 @@ import at.asitplus.wallet.lib.data.SdJwtConstants
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
@@ -69,11 +70,11 @@ internal suspend fun evaluateSdJwtVc(
 
 private data class ParsedSdJwt(
     val sdJwtSigned: SdJwtSigned,
-    val signedPayload: JsonObject,
+    val jws: JwsCompact<JwsHeaderLegacy, JsonObject>,
     val credential: VerifiableCredentialSdJwt,
     val digest: Digest,
 ) {
-    val jws: JwsCompact get() = sdJwtSigned.jws
+    val signedPayload: JsonObject get() = jws.payload
 }
 
 /**
@@ -86,15 +87,14 @@ private fun parseIssued(compact: String): ParsedSdJwt {
     require(parts.last().isEmpty()) { "An issued SD-JWT ends with ~, it carries no key binding JWT" }
     val disclosures = parts.subList(1, parts.size - 1)
     require(disclosures.none { it.isEmpty() }) { "An SD-JWT contains no empty disclosure" }
-    val jws = JwsCompact(parts.first())
-    val type = jws.jwsHeader.type
+    val jws = JwsCompact<JwsHeaderLegacy, JsonObject>(parts.first())
+    val type = jws.header.type
     // The legacy vc+sd-jwt is rejected (draft-ietf-oauth-sd-jwt-vc-19, 2.2.1: "typ value MUST use dc+sd-jwt")
     require(type.equals(JwsContentTypeConstants.SD_JWT, ignoreCase = true)) { "Invalid type of SD-JWT VC: $type" }
-    val signedPayload = jws.getPayload<JsonObject>().getOrThrow()
-    val credential = jws.getPayload<VerifiableCredentialSdJwt>().getOrThrow()
+    val credential = jws.raw.getPayload<VerifiableCredentialSdJwt>()
     // A hash algorithm that is not understood rejects the SD-JWT (RFC 9901, 7.1 step 2.d), SHA-256 by default (4.1.1)
     val digest = sdJwtDigest(credential.selectiveDisclosureAlgorithm)
-    return ParsedSdJwt(SdJwtSigned.issued(jws, disclosures), signedPayload, credential, digest)
+    return ParsedSdJwt(SdJwtSigned.issued(jws.raw, disclosures), jws, credential, digest)
 }
 
 /** The hash function of `_sd_alg`, SHA-256 by default (RFC 9901, 4.1.1); one that is not understood throws. */

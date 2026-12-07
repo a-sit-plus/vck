@@ -38,9 +38,9 @@ import at.asitplus.openid.dcql.DCQLQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLSdJwtCredential
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.openid.dcql.DCQLVcJwsCredential
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.cbor.authorityKeyIdentifiers
@@ -48,7 +48,10 @@ import at.asitplus.wallet.lib.data.CredentialToJsonConverter
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElementOrNull
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SdJwtSigned
+import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.authorityKeyIdentifiers
@@ -239,14 +242,14 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
         documentType = schemeIdentifier
     )
 
-    private fun SubjectCredentialStore.StoreEntry.SdJwt.toDCQLCredential() = DCQLSdJwtCredential(
+    private suspend fun SubjectCredentialStore.StoreEntry.SdJwt.toDCQLCredential() = DCQLSdJwtCredential(
         claimStructure = DCQLCredentialClaimStructure.JsonBasedStructure(
             CredentialToJsonConverter.toJsonElement(this)
         ),
         satisfiesCryptographicHolderBinding = isHolderBound(),
         authorityKeyIdentifiers = SdJwtSigned.parseCatching(
             vcSerialized
-        ).getOrThrow().jws.jwsHeader.certificateChain.toDCQLAuthorityKeyIdentifiers(),
+        ).getOrThrow().jws.jwsHeader.toDCQLAuthorityKeyIdentifiers(),
         type = sdJwt.verifiableCredentialType,
     )
 
@@ -255,15 +258,19 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
             CredentialToJsonConverter.toJsonElement(this.vc)
         ),
         satisfiesCryptographicHolderBinding = isHolderBound(),
-        authorityKeyIdentifiers = JwsCompactTyped<VerifiableCredentialJws>(
+        authorityKeyIdentifiers = JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
             vcSerialized
-        ).jws.jwsHeader.certificateChain.toDCQLAuthorityKeyIdentifiers(),
+        ).header.toDCQLAuthorityKeyIdentifiers(),
         types = vc.vc.type,
     )
 
-    /** The authority key identifiers of the certificates of this chain, which is validated elsewhere. */
-    private fun List<Certificate>?.toDCQLAuthorityKeyIdentifiers() =
-        orEmpty().mapNotNull { it.authorityKeyIdentifier }.map { DCQLAuthorityKeyIdentifier(it) }
+    /**
+     * The authority key identifiers of the certificates of the `x5c` of this header, which is validated elsewhere.
+     * Empty without a chain, or if it can not be read, so that nothing matches.
+     */
+    private fun JwsHeader.toDCQLAuthorityKeyIdentifiers() =
+        catchingUnwrapped { parseCertificateChain() }.getOrNull().orEmpty()
+            .mapNotNull { it.authorityKeyIdentifier }.map { DCQLAuthorityKeyIdentifier(it) }
 }
 
 /**

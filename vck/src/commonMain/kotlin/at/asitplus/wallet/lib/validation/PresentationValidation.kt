@@ -4,9 +4,10 @@ import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.KeyBindingJws
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import kotlin.jvm.JvmOverloads
 
@@ -106,7 +107,7 @@ sealed interface ValidatedPresentation {
          * The signed key binding JWT, present if the request required holder binding and the holder proved possession
          * of the bound key. A key binding JWT the request did not require is not checked, and therefore not present.
          */
-        val keyBinding: JwsCompactTyped<KeyBindingJws>?,
+        val keyBinding: JwsCompact<JwsHeaderLegacy, KeyBindingJws>?,
     ) : ValidatedPresentation {
         override val credentials get() = listOf(credential)
 

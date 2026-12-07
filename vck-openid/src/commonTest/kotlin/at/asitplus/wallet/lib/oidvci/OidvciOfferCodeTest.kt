@@ -52,7 +52,9 @@ val OidvciOfferCodeTest by matrixSuite {
             )
             val oauth2Client = OAuth2Client()
             val client = OpenId4VciClient(
-                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+                proofCreators = listOf(
+                    JwtProofCreator(runBlocking { EphemeralKeyWithoutCert() }, oauth2Client.clientId)
+                )
             )
             val state = uuid4().toString()
 

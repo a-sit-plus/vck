@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.signum.indispensable.josef.jsonWebKey
 
 
 /**
@@ -10,7 +10,7 @@ import at.asitplus.signum.indispensable.josef.toJsonWebKey
 fun PublicKey.matchesIdentifier(input: String): Boolean {
     if (didEncoded == input)
         return true
-    with(toJsonWebKey()) {
+    with(jsonWebKey) {
         if (jwkThumbprint == input)
             return true
         if (didEncoded == input)

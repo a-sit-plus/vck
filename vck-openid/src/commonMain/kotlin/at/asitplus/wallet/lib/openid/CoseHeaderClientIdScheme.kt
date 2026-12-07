@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.openid
 
-import at.asitplus.signum.indispensable.cosef.CoseHeader
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.cbor.CoseHeaderIdentifierFun
 
@@ -10,13 +11,13 @@ import at.asitplus.wallet.lib.cbor.CoseHeaderIdentifierFun
  */
 class CoseHeaderClientIdScheme(val clientIdScheme: ClientIdScheme) : CoseHeaderIdentifierFun<KeyMaterial> {
     override suspend operator fun invoke(
-        it: CoseHeader?,
+        it: CoseHeaderLegacy,
         keyMaterial: KeyMaterial,
-    ) = it?.copy(
+    ) = it.copy(
         certificateChain = when (clientIdScheme) {
-            is ClientIdScheme.CertificateHash -> clientIdScheme.chain.map { it.encodeToDer() }
-            is ClientIdScheme.CertificateSanDns -> clientIdScheme.chain.map { it.encodeToDer() }
-            else -> keyMaterial.getCertificate()?.let { listOf(it.encodeToDer()) }
+            is ClientIdScheme.CertificateHash -> clientIdScheme.chain.map { it.asn1.toDer() }
+            is ClientIdScheme.CertificateSanDns -> clientIdScheme.chain.map { it.asn1.toDer() }
+            else -> keyMaterial.getCertificate()?.let { listOf(it.asn1.toDer()) }
         }
     )
 }

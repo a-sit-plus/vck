@@ -1,11 +1,7 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.Signature
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -670,13 +666,7 @@ val DeviceRequestMatchingTest by matrixSuite {
 
         test("an mdoc of IssuerSigned has its issuer-signed items by name space and identifier") {
             val credential = fullCredential()
-            val issuerAuth = CoseSigned.create(
-                CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
-                null,
-                null,
-                RsaSignature(byteArrayOf()),
-                MobileSecurityObject.serializer(),
-            )
+            val issuerAuth = detachedCoseSign1<MobileSecurityObject>()
             val issuerSigned = IssuerSigned.fromIssuerSignedItems(
                 namespacedItems = mapOf(NAMESPACE to credential.issuerSignedItems.values.toList()),
                 issuerAuth = issuerAuth,

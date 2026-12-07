@@ -4,10 +4,11 @@ import at.asitplus.openid.ClientNonceResponse
 import at.asitplus.openid.CredentialResponseParameters
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.signum.indispensable.josef.JweEncrypted
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.MediaTypes
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.oauth2.AuthorizationServerFixture
 import at.asitplus.wallet.lib.oauth2.DPoPNonce
 import at.asitplus.wallet.lib.oauth2.bodyContentType
@@ -44,7 +45,7 @@ val OpenId4VciServerResponsesTest by matrixSuite {
                         headers[HttpHeaders.Vary] shouldBe HttpHeaders.Accept
                         if (expected == signed) {
                             bodyContentType shouldBe MediaTypes.Application.JWT
-                            JwsCompactTyped<IssuerMetadata>(bodyText).payload.credentialIssuer shouldBe
+                            JwsCompact<JwsHeaderLegacy, IssuerMetadata>(bodyText).payload.credentialIssuer shouldBe
                                     server.metadata.credentialIssuer
                         } else {
                             bodyContentType shouldBe MediaTypes.Application.JSON
@@ -88,7 +89,7 @@ val OpenId4VciServerResponsesTest by matrixSuite {
         test("encrypted as JWT, not cached") {
             val jwe = "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSJ9..aXY.Y2lwaGVydGV4dA.dGFn"
 
-            OpenId4VciServer.CredentialResponse.Encrypted(JweEncrypted.deserialize(jwe).getOrThrow())
+            OpenId4VciServer.CredentialResponse.Encrypted(JweEncrypted.deserialize(jwe))
                 .toHttpResponse().apply {
                     status shouldBe HttpStatusCode.OK
                     bodyContentType shouldBe MediaTypes.Application.JWT

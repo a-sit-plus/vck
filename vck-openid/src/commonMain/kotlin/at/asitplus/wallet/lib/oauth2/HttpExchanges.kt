@@ -7,8 +7,7 @@ import at.asitplus.openid.AttestationChallengeResponse
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.HttpErrorResponseException
 import at.asitplus.wallet.lib.HttpExchange
@@ -16,6 +15,8 @@ import at.asitplus.wallet.lib.HttpStep
 import at.asitplus.wallet.lib.PreparedHttpRequest
 import at.asitplus.wallet.lib.ProtocolRequest
 import at.asitplus.wallet.lib.ReceivedHttpResponse
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import io.ktor.http.*
 
 /** How an [AuthenticatedExchange] authenticates its request. */
@@ -61,7 +62,7 @@ internal class AuthenticatedExchange<T>(
     private var state: State = State.Start
 
     /** Loaded for each attempt before fetching a challenge, so that a request that cannot authenticate is never sent. */
-    private var instanceAttestation: JwsCompactTyped<JsonWebToken>? = null
+    private var instanceAttestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null
 
     override suspend fun next(response: ReceivedHttpResponse?): KmmResult<HttpStep<T>> = catching {
         val current = state

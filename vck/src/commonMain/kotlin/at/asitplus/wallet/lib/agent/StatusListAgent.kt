@@ -1,11 +1,13 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.openid.truncateToSeconds
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.DefaultZlibService
 import at.asitplus.wallet.lib.ZlibService
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
@@ -32,6 +34,7 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import io.github.aakira.napier.Napier
@@ -73,7 +76,7 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListJwt(
         time: Instant?,
         kind: RevocationList.Kind
-    ): JwsCompactTyped<StatusListTokenPayload> =
+    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload> =
         issueStatusListJwt(time.toTimePeriod(), kind)
 
     /**
@@ -83,13 +86,13 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListCwt(
         time: Instant?,
         kind: RevocationList.Kind
-    ): CoseSigned<ByteArray> =
+    ): CoseSign1<CoseHeaderLegacy, ByteArray> =
         issueStatusListCwt(time.toTimePeriod(), kind)
 
     override suspend fun issueStatusListJwt(
         timePeriod: Int,
         kind: RevocationList.Kind
-    ): JwsCompactTyped<StatusListTokenPayload> =
+    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload> =
         catching {
             require(kind == STATUS_LIST) { "JWT only supports revocation list kind StatusList" }
         }.transform {
@@ -105,8 +108,8 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListCwt(timePeriod: Int, kind: RevocationList.Kind) =
         with(buildStatusListTokenPayload(timePeriod, kind)) {
             signStatusListCwt(
-                protectedHeader = CoseHeader(type = kind.mediaType()),
-                unprotectedHeader = null,
+                header = CoseHeaderLegacy(type = kind.mediaType()),
+                unprotectedLabels = setOf(),
                 payload = coseCompliantSerializer.encodeToByteArray(this),
                 serializer = ByteArraySerializer(),
             ).getOrElse {

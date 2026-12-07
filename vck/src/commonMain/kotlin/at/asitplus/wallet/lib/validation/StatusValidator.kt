@@ -10,6 +10,7 @@ import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
 import at.asitplus.wallet.lib.agent.validation.RevocationListLookup
 import at.asitplus.wallet.lib.agent.validation.TimeScope
+import at.asitplus.wallet.lib.cbor.protectedType
 import at.asitplus.wallet.lib.data.MediaTypes
 import at.asitplus.wallet.lib.data.StatusListCwt
 import at.asitplus.wallet.lib.data.StatusListJwt
@@ -165,8 +166,8 @@ class StatusValidator @JvmOverloads constructor(
         val parsing = catchingUnwrapped {
             requireNotNull(payload) { "The status list token payload can not be decoded" }
             val type = when (token) {
-                is StatusListJwt -> token.value.jws.jwsHeader.type
-                is StatusListCwt -> token.value.protectedHeader.type
+                is StatusListJwt -> token.value.header.type
+                is StatusListCwt -> token.value.protectedType
             }
             val expected = when (token) {
                 is StatusListJwt -> MediaTypes.STATUSLIST_JWT
@@ -180,7 +181,7 @@ class StatusValidator @JvmOverloads constructor(
             require(type.equals(expected, ignoreCase = true)) { "Invalid type of status list token: $type" }
         }.toOutcome()
         val signature = when (token) {
-            is StatusListJwt -> signatureCheck.verify(token.value.jws)
+            is StatusListJwt -> signatureCheck.verify(token.value)
             is StatusListCwt -> signatureCheck.verify(token.value)
         }
         val verified = VerifiedToken(

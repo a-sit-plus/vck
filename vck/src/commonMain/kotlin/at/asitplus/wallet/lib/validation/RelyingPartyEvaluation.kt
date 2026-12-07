@@ -3,13 +3,15 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.catchingUnwrapped
 import at.asitplus.etsi.relyingParty.WrpConstants
 import at.asitplus.etsi.relyingParty.WrpPayload
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.VerifierInfo
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.pki.leaf
@@ -25,9 +27,11 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.ge
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrprcRequestValidator
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.isValid
+import at.asitplus.wallet.lib.cbor.protectedType
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
@@ -181,14 +185,14 @@ internal suspend fun evaluateRegistrationCertificate(
 ): RegistrationCertificateEvaluation {
     val payload = certificate.payload
     val verification = when (certificate) {
-        is WrpJwtRegistrationCertificate -> signatureCheck.verify(certificate.jwsTyped.jws)
+        is WrpJwtRegistrationCertificate -> signatureCheck.verify(certificate.jwsTyped)
         is WrpCwtRegistrationCertificate -> signatureCheck.verify(certificate.cose)
     }
     val chain = verification.certificateChain
     val header = catchingUnwrapped {
         val type = when (certificate) {
-            is WrpJwtRegistrationCertificate -> certificate.jwsTyped.jws.jwsHeader.type
-            is WrpCwtRegistrationCertificate -> certificate.cose.protectedHeader.type
+            is WrpJwtRegistrationCertificate -> certificate.jwsTyped.header.type
+            is WrpCwtRegistrationCertificate -> certificate.cose.protectedType
         }
         val expected = when (certificate) {
             is WrpJwtRegistrationCertificate -> WRPRC_JWT_TYPE
@@ -325,7 +329,7 @@ private suspend fun requireRegistered(requests: List<WrpCredentialRequest>, payl
 /**
  * Parses the only registration certificate in [this], keeping the cause in the exception if it can not be parsed.
  */
-internal fun Collection<VerifierInfo>.parseSingleRegistrationCertificate(): JwsCompactTyped<WrpPayload> {
+internal fun Collection<VerifierInfo>.parseSingleRegistrationCertificate(): JwsCompact<JwsHeaderLegacy, WrpPayload> {
     val registrationCertificates = filter { it.format.equals(REGISTRATION_CERT_FORMAT, ignoreCase = true) }
     if (registrationCertificates.isEmpty()) {
         throw MissingRegistrationCertificateException("No WRPRC in verifier_info")
@@ -344,15 +348,15 @@ internal fun Collection<VerifierInfo>.parseSingleRegistrationCertificate(): JwsC
  * compact serialization (ETSI TS 119 472-2 V1.1.1 OIDFVP-HAIP_COMMON_RO_REQ-09, RO-16 in later versions), or as the
  * compact serialization itself, as OpenID4VP 1.0 (5.1) allows and verifiers like the EUDI reference implementation send.
  */
-internal fun parseRegistrationCertificateJwt(data: String): JwsCompactTyped<WrpPayload> =
+internal fun parseRegistrationCertificateJwt(data: String): JwsCompact<JwsHeaderLegacy, WrpPayload> =
     if (data.contains('.')) {
-        JwsCompactTyped<WrpPayload>(data)
+        JwsCompact<JwsHeaderLegacy, WrpPayload>(data)
     } else {
         val decoded = catchingUnwrapped { data.decodeToByteArray(Base64UrlStrict).decodeToString() }.getOrElse {
             throw IllegalArgumentException("The WRPRC is neither a compact JWS nor its base64url encoding", it)
         }
         require(decoded.contains('.')) { "The base64url-encoded WRPRC is no compact JWS" }
-        JwsCompactTyped<WrpPayload>(decoded)
+        JwsCompact<JwsHeaderLegacy, WrpPayload>(decoded)
     }
 
 /** ETSI TS 119 472-2 V1.1.1 OIDFVP-HAIP_COMMON_RO_REQ-09: the registration certificate is given as a string. */
@@ -362,8 +366,8 @@ internal fun VerifierInfo.stringData(): String = when (val data = data) {
 }
 
 /** The payload of a WRPRC in CWT format, transported as `euWrprc` (ETSI TS 119 475 V1.2.1, 5.2.3). */
-internal fun parseWrprcCose(euWrprc: CoseSigned<ByteArray>): WrpPayload {
-    val type = euWrprc.protectedHeader.type ?: throw IllegalArgumentException("Missing typ header in euWrprc.")
+internal fun parseWrprcCose(euWrprc: CoseSign1<CoseHeaderLegacy, ByteArray>): WrpPayload {
+    val type = euWrprc.protectedType ?: throw IllegalArgumentException("Missing typ header in euWrprc.")
     require(type == WRPRC_CWT_TYPE) { "Invalid typ header in euWrprc: expected '$WRPRC_CWT_TYPE', got '$type'." }
     val payloadBytes = euWrprc.payload ?: throw IllegalStateException("euWrprc payload not found.")
     return coseCompliantSerializer.decodeFromByteArray<WrpPayload>(bytes = payloadBytes)

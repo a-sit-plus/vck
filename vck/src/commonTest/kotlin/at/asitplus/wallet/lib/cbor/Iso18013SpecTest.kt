@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.IssuerSignedList
@@ -8,12 +9,13 @@ import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.toIsoString
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.mdl.MDL_NAMESPACE
 import io.github.z4kn4fein.semver.Version
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.matthewnelson.encoding.base16.Base16
@@ -101,7 +103,8 @@ val Iso18013SpecTest by matrixSuite {
         itemsRequestList.findItem("portrait") shouldBe false
 
         docRequest.readerAuth.shouldNotBeNull()
-        docRequest.readerAuth!!.unprotectedHeader?.certificateChain?.shouldNotBeNull()
+        docRequest.readerAuth!!.header.certificateChain.shouldNotBeNull()
+        docRequest.readerAuth!!.unprotectedLabels shouldContain CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN
 
         coseCompliantSerializer.encodeToByteArray(DeviceRequest.serializer(), deviceRequest)
             .encodeToString(Base16(true)).uppercase() shouldBe input
@@ -347,10 +350,7 @@ val Iso18013SpecTest by matrixSuite {
             044b890ad85aa53f129134775d733754d7cb7a413766aeff13cb2e
         """.trimIndent().replace("\n", "").uppercase()
 
-        val coseSigned =
-            CoseSigned.deserialize(MobileSecurityObject.serializer(), input.decodeToByteArray(Base16(true)))
-                .getOrThrow()
-
+        val coseSigned = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(input.decodeToByteArray(Base16(true)))
 
         val mso = coseSigned.payload!!
         mso.parsedVersion shouldBe Version(1, 0)
@@ -374,7 +374,7 @@ val Iso18013SpecTest by matrixSuite {
         valueDigestListUs.findItem(1U) shouldBe "4D80E1E2E4FB246D97895427CE7000BB59BB24C8CD003ECF94BF35BBD2917E34"
             .decodeToByteArray(Base16(true))
 
-        coseSigned.serialize(MobileSecurityObject.serializer()).encodeToString(Base16(true)) shouldBe input
+        coseSigned.encodeToByteArray().encodeToString(Base16(true)) shouldBe input
     }
 }
 

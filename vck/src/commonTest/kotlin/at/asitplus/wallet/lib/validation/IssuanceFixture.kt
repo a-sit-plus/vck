@@ -113,7 +113,7 @@ private fun CredentialToBeIssued.withExpiration(expiration: Instant): Credential
 }
 
 internal fun IssuedCredential.input(): CredentialValidationInput = when (this) {
-    is IssuedCredential.VcJwt -> CredentialValidationInput.VcJwt(signedVcJws.jws.toString())
+    is IssuedCredential.VcJwt -> CredentialValidationInput.VcJwt(signedVcJws.raw.toString())
     is IssuedCredential.VcSdJwt -> CredentialValidationInput.SdJwtVc(signedSdJwtVc.serialize())
     is IssuedCredential.Iso -> CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(issuerSigned))
 }
@@ -129,9 +129,9 @@ internal suspend fun Issuance.sdJwtWithPayload(change: (JsonObject) -> JsonObjec
     val issued = (issue(CredentialRepresentation.SD_JWT) as IssuedCredential.VcSdJwt).signedSdJwtVc
     val jws = SignJwt<JsonObject>(issuer.keyMaterial, JwsHeaderCertOrJwk())(
         JwsContentTypeConstants.SD_JWT,
-        change(issued.jws.getPayload<JsonObject>().getOrThrow()),
+        change(issued.jws.getPayload<JsonObject>()),
         JsonObject.serializer(),
-    ).getOrThrow().jws
+    ).getOrThrow().raw
     return (listOf(jws.toString()) + issued.rawDisclosures).joinToString("~", postfix = "~")
 }
 
@@ -145,5 +145,5 @@ internal suspend fun Issuance.vcJwtWithPayload(
         JwsContentTypeConstants.JWT,
         jwt(issued.copy(vc = vc(issued.vc))),
         VerifiableCredentialJws.serializer(),
-    ).getOrThrow().jws.toString()
+    ).getOrThrow().raw.toString()
 }

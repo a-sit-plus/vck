@@ -9,12 +9,13 @@ import at.asitplus.openid.OpenIdConstants.ClientAttestationPopMethod
 import at.asitplus.openid.OpenIdConstants.ClientAttestationPopMethod.AttestationPopJwt
 import at.asitplus.openid.OpenIdConstants.ClientAttestationPopMethod.DpopCombined
 import at.asitplus.signum.indispensable.josef.JsonWebKey
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithCnf
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithCnfFun
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService.Companion.DEFAULT_WALLET_ATTESTATION_ALGORITHMS
@@ -166,8 +167,8 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
      * The checks of the proof of possession: a client attestation PoP JWT, or the DPoP proof in [DpopCombined].
      */
     private suspend fun possession(
-        pop: JwsCompactTyped<JsonWebToken>?,
-        attestation: JsonWebToken,
+        pop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>?,
+        attestation: JwtPayloadLegacy,
         validatedClientKey: JsonWebKey?,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
@@ -188,10 +189,10 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     }
 
     /** "The public key from the DPoP proof's jwk header [...] MUST match the cnf key" (6) */
-    private fun dpopKeyMatches(validatedClientKey: JsonWebKey?, attestation: JsonWebToken): CheckOutcome {
-        val dpopPublicKey = validatedClientKey?.toCryptoPublicKey()?.getOrNull()
+    private fun dpopKeyMatches(validatedClientKey: JsonWebKey?, attestation: JwtPayloadLegacy): CheckOutcome {
+        val dpopPublicKey = validatedClientKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?: return Failed(InvalidClient("DPoP header missing"))
-        val cnfPublicKey = attestation.confirmationClaim?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
+        val cnfPublicKey = attestation.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?: return Blocked()
         return if (dpopPublicKey == cnfPublicKey) Passed
         else Failed(InvalidClient("DPoP key does not match client attestation key"))
@@ -204,8 +205,8 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
      * also accepted as `nonce`, as in earlier drafts.
      */
     private suspend fun popJwtPossession(
-        pop: JwsCompactTyped<JsonWebToken>,
-        attestation: JsonWebToken,
+        pop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
+        attestation: JwtPayloadLegacy,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
     ): ClientAttestationPossession {
@@ -213,13 +214,13 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
         val cnf = attestation.confirmationClaim
         return ClientAttestationPossession(
             parsing = catchingUnwrapped {
-                if (pop.jws.jwsHeader.type != JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT) {
-                    throw InvalidClient("invalid client attestation PoP typ: ${pop.jws.jwsHeader.type}")
+                if (pop.header.type != JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT) {
+                    throw InvalidClient("invalid client attestation PoP typ: ${pop.header.type}")
                 }
-                if (pop.jws.jwsHeader.algorithm !is JwsAlgorithm.Signature ||
-                    pop.jws.jwsHeader.algorithm !in supportedSigningAlgorithms
+                if (pop.header.algorithm !is JwsAlgorithm.Signature ||
+                    pop.header.algorithm !in supportedSigningAlgorithms
                 ) {
-                    throw InvalidClient("unsupported client attestation PoP alg: ${pop.jws.jwsHeader.algorithm}")
+                    throw InvalidClient("unsupported client attestation PoP alg: ${pop.header.algorithm}")
                 }
                 if (payload.audience == null) throw InvalidClient("client attestation PoP has no aud")
                 if (payload.jwtId == null) throw InvalidClient("client attestation PoP has no jti")
@@ -227,7 +228,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
             }.toOutcome(),
             signature = when {
                 cnf == null -> Blocked()
-                !verifyJwsSignatureWithCnf(pop.jws, cnf) ->
+                !verifyJwsSignatureWithCnf(pop, cnf) ->
                     Failed(InvalidClient("client attestation PoP JWT not verified"))
 
                 payload.issuer != null && attestation.subject != null && payload.issuer != attestation.subject ->
@@ -238,7 +239,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
             time = popTime(payload, policy, evaluatedAt),
             audience = when {
                 issuerIdentifier == null -> NotApplicable
-                payload.audience == issuerIdentifier -> Passed
+                payload.audience?.singleOrNull() == issuerIdentifier -> Passed
                 else -> Failed(
                     InvalidClient(
                         "client attestation PoP aud '${payload.audience}' does not match issuer '$issuerIdentifier'"
@@ -254,7 +255,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     }
 
     /** "the creation time of the JWT [...] is within an acceptable window" (5.2), never relaxed by [policy]. */
-    private fun popTime(payload: JsonWebToken, policy: ValidationPolicy, evaluatedAt: Instant): CheckOutcome {
+    private fun popTime(payload: JwtPayloadLegacy, policy: ValidationPolicy, evaluatedAt: Instant): CheckOutcome {
         val issuedAt = payload.issuedAt ?: return Blocked()
         val expiration = payload.expiration
         return when {
@@ -279,7 +280,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
         ClientAttestationPossession(Passed, Failed(cause), Blocked(), Blocked(), Blocked())
 
     /** The challenge in `challenge`, or in `nonce` as in earlier drafts. */
-    private val JsonWebToken.attestationChallenge: String?
+    private val JwtPayloadLegacy.attestationChallenge: String?
         get() = challenge ?: nonce
 }
 

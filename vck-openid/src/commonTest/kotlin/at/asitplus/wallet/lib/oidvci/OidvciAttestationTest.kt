@@ -30,13 +30,11 @@ import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParameters
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.JsonWebToken
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.JwsHeader
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
-import at.asitplus.signum.indispensable.josef.KeyStorageStatus
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultZlibService
@@ -62,7 +60,12 @@ import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.KeyAttestationJwt
+import at.asitplus.wallet.lib.jws.KeyStorageStatus
 import at.asitplus.wallet.lib.jws.SignJwt
+import at.asitplus.wallet.lib.jws.jwsHeader
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient.KeyAttestationInput
@@ -148,9 +151,9 @@ val OidvciAttestationTest by matrixSuite {
                 return authorizationService.token(tokenRequest, null).getOrThrow()
             }
 
-            val clientKeyMaterial = EphemeralKeyWithoutCert()
+            val clientKeyMaterial = runBlocking { EphemeralKeyWithoutCert() }
 
-            val loadKeyAttestation: suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>> =
+            val loadKeyAttestation: suspend (KeyAttestationInput) -> KmmResult<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>> =
                 { input ->
                     catching {
                         SignJwt<KeyAttestationJwt>(walletProviderKeyMaterial, JwsHeaderCertOrJwk())(
@@ -213,7 +216,7 @@ val OidvciAttestationTest by matrixSuite {
                     .shouldBeInstanceOf<OpenId4VciServer.CredentialResponse.Plain>()
                     .response
 
-                JwsCompactTyped<VerifiableCredentialJws>(
+                JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
                     credential.credentials.shouldNotBeEmpty().first().credentialString.shouldNotBeNull(),
                 ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                     shouldNotThrowAny {
@@ -277,7 +280,7 @@ val OidvciAttestationTest by matrixSuite {
             shouldThrow<OAuth2Exception> {
                 validator.validateProofExtractSubjectPublicKeys(
                     CredentialRequestParameters(
-                        proofs = CredentialRequestProofContainer(attestation = setOf(rogueAttestation.jws))
+                        proofs = CredentialRequestProofContainer(attestation = setOf(rogueAttestation.raw))
                     )
                 )
             }.message shouldContain "key attestation not verified"
@@ -290,27 +293,27 @@ val OidvciAttestationTest by matrixSuite {
             )
             validator.validateProofExtractSubjectPublicKeys(
                 CredentialRequestParameters(
-                    proofs = CredentialRequestProofContainer(attestation = setOf(trustedAttestation.jws))
+                    proofs = CredentialRequestProofContainer(attestation = setOf(trustedAttestation.raw))
                 )
-            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
         }
 
         test("reject a request with proofs of more than one proof type") {
             val validator = ProofValidator(keyAttestationValidator = trusting(it.walletProvider))
             val nonce = validator.nonce().clientNonce
             val attestation = buildValidKeyAttestation(it.walletProviderKeyMaterial, it.clientKeyMaterial, nonce)
-            val jwtProofs = it.clientKeyMaterial.jwtProof(nonce, attestation.jws).proofs.shouldNotBeNull()
+            val jwtProofs = it.clientKeyMaterial.jwtProof(nonce, attestation.raw).proofs.shouldNotBeNull()
 
             shouldThrow<OAuth2Exception.InvalidCredentialRequest> {
                 validator.validateProofExtractSubjectPublicKeys(
-                    CredentialRequestParameters(proofs = jwtProofs.copy(attestation = setOf(attestation.jws)))
+                    CredentialRequestParameters(proofs = jwtProofs.copy(attestation = setOf(attestation.raw)))
                 )
             }.message shouldContain "more than one proof type"
 
             // each of them alone is accepted, so it is only the combination that is rejected
             validator.validateProofExtractSubjectPublicKeys(
-                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws)))
-            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw)))
+            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
         }
 
         test("publish the key storage requirements for both proof types") {
@@ -342,8 +345,8 @@ val OidvciAttestationTest by matrixSuite {
             ) // key_storage and user_authentication are iso_18045_high
 
             validator.validateProofExtractSubjectPublicKeys(
-                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws)))
-            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw)))
+            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
         }
 
         test("reject a key attestation not meeting the key storage requirements") {
@@ -360,7 +363,7 @@ val OidvciAttestationTest by matrixSuite {
                     it.walletProviderKeyMaterial, it.clientKeyMaterial, validator.nonce().clientNonce,
                 )
                 val params = CredentialRequestParameters(
-                    proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                    proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw))
                 )
 
                 shouldThrow<OAuth2Exception.InvalidProof> {
@@ -384,7 +387,7 @@ val OidvciAttestationTest by matrixSuite {
                 it.walletProviderKeyMaterial, it.clientKeyMaterial, validator.nonce().clientNonce,
             ) { copy(keyStorage = setOf("iso_18045_basic"), userAuthentication = setOf("iso_18045_basic")) }
             val params = CredentialRequestParameters(
-                proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw))
             )
 
             validator.validateProofs(params, strictPolicy).proofs.single().report.checks
@@ -410,9 +413,9 @@ val OidvciAttestationTest by matrixSuite {
                 )
                 validator.validateProofExtractSubjectPublicKeys(
                     CredentialRequestParameters(
-                        proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                        proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw))
                     )
-                ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+                ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
             }
 
             val rogueAttestation = buildValidKeyAttestation(
@@ -423,7 +426,7 @@ val OidvciAttestationTest by matrixSuite {
             shouldThrow<OAuth2Exception> {
                 validator.validateProofExtractSubjectPublicKeys(
                     CredentialRequestParameters(
-                        proofs = CredentialRequestProofContainer(attestation = setOf(rogueAttestation.jws))
+                        proofs = CredentialRequestProofContainer(attestation = setOf(rogueAttestation.raw))
                     )
                 )
             }.message shouldContain "key attestation not verified"
@@ -440,7 +443,7 @@ val OidvciAttestationTest by matrixSuite {
             shouldThrow<OAuth2Exception> {
                 validator.validateProofExtractSubjectPublicKeys(
                     CredentialRequestParameters(
-                        proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                        proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw))
                     )
                 )
             }.message shouldContain "key attestation not verified"
@@ -462,7 +465,7 @@ val OidvciAttestationTest by matrixSuite {
             shouldThrow<OAuth2Exception> {
                 validator.validateProofExtractSubjectPublicKeys(
                     CredentialRequestParameters(
-                        proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                        proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw))
                     )
                 )
             }.message shouldContain "TokenStatus invalid"
@@ -484,9 +487,9 @@ val OidvciAttestationTest by matrixSuite {
 
             validator.validateProofExtractSubjectPublicKeys(
                 CredentialRequestParameters(
-                    proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                    proofs = CredentialRequestProofContainer(attestation = setOf(attestation.raw))
                 )
-            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
         }
 
         test("require key attestation for proof, but do not provide one") {
@@ -594,7 +597,7 @@ val OidvciAttestationTest by matrixSuite {
                     .shouldBeInstanceOf<OpenId4VciServer.CredentialResponse.Plain>()
                     .response
 
-                JwsCompactTyped<VerifiableCredentialJws>(
+                JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
                     credential.credentials.shouldNotBeEmpty().first().credentialString.shouldNotBeNull(),
                 ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                     shouldNotThrowAny {
@@ -609,9 +612,9 @@ val OidvciAttestationTest by matrixSuite {
             val nonce = validator.nonce().clientNonce
             val keyAttestation = buildValidKeyAttestation(it.walletProviderKeyMaterial, it.clientKeyMaterial, nonce)
 
-            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, keyAttestation.jws), strictPolicy).apply {
+            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, keyAttestation.raw), strictPolicy).apply {
                 accepted shouldBe true
-                keys shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+                keys shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
                 proofs.single().report.apply {
                     checks.shouldBeInstanceOf<JwtProofChecks>()
                     children.single().checks.shouldBeInstanceOf<KeyAttestationChecks>()
@@ -628,10 +631,10 @@ val OidvciAttestationTest by matrixSuite {
                 copy(expiration = null)
             }
 
-            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, foreignNonce.jws), strictPolicy)
+            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, foreignNonce.raw), strictPolicy)
                 .proofs.single().report.children.single().checks.shouldBeInstanceOf<KeyAttestationChecks>()
                 .nonce.shouldBeInstanceOf<CheckOutcome.Failed>()
-            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, withoutExp.jws), strictPolicy)
+            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, withoutExp.raw), strictPolicy)
                 .proofs.single().report.children.single().checks.shouldBeInstanceOf<KeyAttestationChecks>()
                 .parsing.shouldBeInstanceOf<CheckOutcome.Failed>()
         }
@@ -643,13 +646,13 @@ val OidvciAttestationTest by matrixSuite {
                 copy(nonce = null)
             }
 
-            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, withoutNonce.jws), strictPolicy).apply {
+            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, withoutNonce.raw), strictPolicy).apply {
                 accepted shouldBe true
                 proofs.single().report.children.single().checks.shouldBeInstanceOf<KeyAttestationChecks>()
                     .nonce shouldBe CheckOutcome.NotApplicable
             }
             validator.validateProofs(
-                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(withoutNonce.jws))),
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(withoutNonce.raw))),
                 strictPolicy,
             ).proofs.single().report.checks.shouldBeInstanceOf<KeyAttestationChecks>()
                 .nonce.shouldBeInstanceOf<CheckOutcome.Failed>()
@@ -661,13 +664,13 @@ val OidvciAttestationTest by matrixSuite {
             val untrusted = buildValidKeyAttestation(EphemeralKeyWithSelfSignedCert(), it.clientKeyMaterial, nonce)
             val trusted = buildValidKeyAttestation(it.walletProviderKeyMaterial, it.clientKeyMaterial, nonce)
 
-            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, untrusted.jws), strictPolicy)
+            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, untrusted.raw), strictPolicy)
                 .accepted shouldBe false
-            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, trusted.jws), strictPolicy)
+            validator.validateProofs(it.clientKeyMaterial.jwtProof(nonce, trusted.raw), strictPolicy)
                 .accepted shouldBe true
             // a payload that is no JSON object, i.e. "[]"
-            val unparsable = it.clientKeyMaterial.jwtProof(nonce, trusted.jws).proofs!!.jwt!!.single().toString()
-                .split(".").let { parts -> JwsCompact("${parts[0]}.W10.${parts[2]}") }
+            val unparsable = it.clientKeyMaterial.jwtProof(nonce, trusted.raw).proofs!!.jwt!!.single().toString()
+                .split(".").let { parts -> JwsCompact.Raw("${parts[0]}.W10.${parts[2]}") }
             validator.validateProofs(
                 CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(unparsable))),
                 strictPolicy,
@@ -679,16 +682,16 @@ val OidvciAttestationTest by matrixSuite {
             val validator = ProofValidator()
             val nonce = validator.nonce().clientNonce
             val holderKey = EphemeralKeyWithSelfSignedCert()
-            val proof = SignJwt<JsonWebToken>(holderKey) { header: JwsHeader, key: KeyMaterial ->
-                header.copy(jsonWebKey = key.jsonWebKey, certificateChain = listOf(key.getCertificate()!!))
+            val proof = SignJwt<JwtPayloadLegacy>(holderKey) { header: JwsHeaderLegacy, key: KeyMaterial ->
+                header.copy(jsonWebKey = key.jsonWebKey, certificateChain = listOf(key.getCertificate()!!.asn1.toDer()))
             }(
                 OpenIdConstants.PROOF_JWT_TYPE,
-                JsonWebToken(audience = PUBLIC_CONTEXT, issuedAt = System.now(), nonce = nonce),
-                JsonWebToken.serializer(),
+                JwtPayloadLegacy(audience = listOf(PUBLIC_CONTEXT), issuedAt = System.now(), nonce = nonce),
+                JwtPayloadLegacy.serializer(),
             ).getOrThrow()
 
             validator.validateProofs(
-                CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(proof.jws))),
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(proof.raw))),
                 strictPolicy,
             ).proofs.single().report.checks.shouldBeInstanceOf<JwtProofChecks>()
                 .parsing.shouldBeInstanceOf<CheckOutcome.Failed>()
@@ -708,24 +711,24 @@ val OidvciAttestationTest by matrixSuite {
                 signerKeyMaterial = it.walletProviderKeyMaterial,
                 attestedKey = it.clientKeyMaterial,
                 nonce = nonce,
-            ).jws.withHeaderAlg(JwsAlgorithm.Signature.RS256)
+            ).raw.withHeaderAlg(JwsAlgorithm.Signature.RS256)
 
-            val jwtProof = SignJwt<JsonWebToken>(
+            val jwtProof = SignJwt<JwtPayloadLegacy>(
                 it.clientKeyMaterial
-            ) { header: JwsHeader, key: KeyMaterial ->
+            ) { header: JwsHeaderLegacy, key: KeyMaterial ->
                 header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
             }.invoke(
                 OpenIdConstants.PROOF_JWT_TYPE,
-                JsonWebToken(
-                    audience = "https://wallet.a-sit.at/credential-issuer",
+                JwtPayloadLegacy(
+                    audience = listOf("https://wallet.a-sit.at/credential-issuer"),
                     issuedAt = System.now(),
                     nonce = nonce,
                 ),
-                JsonWebToken.serializer(),
+                JwtPayloadLegacy.serializer(),
             ).getOrThrow()
 
             val params = CredentialRequestParameters(
-                proofs = CredentialRequestProofContainer(jwt = setOf(jwtProof.jws))
+                proofs = CredentialRequestProofContainer(jwt = setOf(jwtProof.raw))
             )
 
             shouldThrow<OAuth2Exception> {
@@ -955,16 +958,16 @@ private val strictPolicy = ValidationPolicy(
 )
 
 /** A `jwt` proof of the credential issuer of [ProofValidator] by default, with the embedded [keyAttestation]. */
-private suspend fun KeyMaterial.jwtProof(nonce: String, keyAttestation: JwsCompact) = CredentialRequestParameters(
+private suspend fun KeyMaterial.jwtProof(nonce: String, keyAttestation: JwsCompact.Raw) = CredentialRequestParameters(
     proofs = CredentialRequestProofContainer(
         jwt = setOf(
-            SignJwt<JsonWebToken>(this) { header: JwsHeader, key: KeyMaterial ->
+            SignJwt<JwtPayloadLegacy>(this) { header: JwsHeaderLegacy, key: KeyMaterial ->
                 header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
             }(
                 OpenIdConstants.PROOF_JWT_TYPE,
-                JsonWebToken(audience = PUBLIC_CONTEXT, issuedAt = System.now(), nonce = nonce),
-                JsonWebToken.serializer(),
-            ).getOrThrow().jws
+                JwtPayloadLegacy(audience = listOf(PUBLIC_CONTEXT), issuedAt = System.now(), nonce = nonce),
+                JwtPayloadLegacy.serializer(),
+            ).getOrThrow().raw
         )
     )
 )
@@ -997,5 +1000,12 @@ private suspend fun buildValidKeyAttestation(
     serializer = KeyAttestationJwt.serializer(),
 ).getOrThrow()
 
-private suspend fun JwsCompact.withHeaderAlg(alg: JwsAlgorithm.Signature): JwsCompact =
-    JwsCompact(jwsHeader.copy(algorithm = alg), plainPayload) { byteArrayOf() }
+/** Replaces the `alg` in the protected header, keeping the payload, with an empty signature. */
+private fun JwsCompact.Raw.withHeaderAlg(alg: JwsAlgorithm.Signature): JwsCompact.Raw = JwsCompact.Raw(
+    listOf(
+        joseCompliantSerializer.encodeToString(JwsHeaderLegacy.serializer(), jwsHeader.copy(algorithm = alg))
+            .encodeToByteArray(),
+        plainPayload,
+        byteArrayOf(),
+    ).joinToString(".") { it.encodeToString(Base64UrlStrict) }
+)
