@@ -4,8 +4,6 @@ import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
-import at.asitplus.signum.indispensable.sign.RsaPublicKey
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
@@ -125,11 +123,10 @@ class ClientAttestationValidator @JvmOverloads constructor(
         }
         requireNotNull(payload.subject) { "client attestation has no sub" }
         requireNotNull(payload.expiration) { "client attestation has no exp" }
-        val confirmationKey = payload.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
+        // Any key a JWK decodes to is asymmetric, whatever its type: a symmetric one (kty oct) does not decode
+        val confirmationKey = payload.confirmationClaim?.jsonWebKey
+            ?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
         requireNotNull(confirmationKey) { "client attestation has no cnf" }
-        require(confirmationKey is EcdsaPublicKey || confirmationKey is RsaPublicKey) {
-            "client attestation confirmation key is not asymmetric"
-        }
         require(!payload.walletName.isNullOrBlank()) { "client attestation has no wallet_name" }
         require(!payload.walletVersion.isNullOrBlank()) { "client attestation has no wallet_version" }
         require(!payload.walletSolutionCertificationInformation.isNullOrBlank()) {

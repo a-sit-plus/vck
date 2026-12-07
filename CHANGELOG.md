@@ -236,6 +236,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       defaulting to `supportedAlgorithms`, which are advertised for the issuer signatures and request objects
     - The presentation report names a device key of the MSO that can not be decoded as such, instead of as an issuer
       signature that did not verify
+    - `ClientAttestationValidator` accepts a `cnf` key of any type, not only EC and RSA keys
+    - Issuer metadata advertises `did:key` (`OpenIdConstants.BINDING_METHOD_DID_KEY`) as binding method of VC-JWT
+      credentials, which bind through a `did:key` in `sub` (OpenID4VCI 1.0, 12.2.4), instead of `jwk`
+    - `LegacyCoseHeaderAlgorithmExtractor` stays the default: verifiers following OpenID4VP 1.0, B.2.2 accept its
+      polymorphic algorithms also when they list the fully-specified ones
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

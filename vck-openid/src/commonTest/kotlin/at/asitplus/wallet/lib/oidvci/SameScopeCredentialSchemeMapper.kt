@@ -4,6 +4,7 @@ import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.CredentialFormatEnum.DC_SD_JWT
 import at.asitplus.openid.CredentialFormatEnum.JWT_VC
 import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_COSE_KEY
+import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_DID_KEY
 import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_JWK
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.VcJwtCredentialDefinition
@@ -59,7 +60,7 @@ class SameScopeCredentialSchemeMapper(
                     credentialDefinition = VcJwtCredentialDefinition(
                         types = setOf(VcDataModelConstants.VERIFIABLE_CREDENTIAL, vcType),
                     ),
-                    supportedBindingMethods = setOf(BINDING_METHOD_JWK),
+                    supportedBindingMethods = setOf(BINDING_METHOD_DID_KEY),
                     vcJwtClaims = claimDescriptions
                 )
             }

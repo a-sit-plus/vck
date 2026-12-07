@@ -49,6 +49,11 @@ fun interface CoseHeaderAlgorithmExtractor {
 /**
  * Workaround for other implementations not supporting fully specified algorithms from
  * [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864), so we'll be using the non-fully specified ones.
+ *
+ * Verifiers that list the fully-specified ones still accept these: by OpenID4VP 1.0, Appendix B.2.2, ESP256 in
+ * `deviceauth_alg_values` or `issuerauth_alg_values` accepts ES256 with a P-256 key, see
+ * [at.asitplus.wallet.lib.validation.acceptsCose]. Algorithms without a polymorphic equivalent, e.g. ML-DSA, are
+ * fully-specified anyway and kept as they are.
  */
 object LegacyCoseHeaderAlgorithmExtractor : CoseHeaderAlgorithmExtractor {
     override suspend fun invoke(keyMaterial: KeyMaterial): CoseAlgorithm =

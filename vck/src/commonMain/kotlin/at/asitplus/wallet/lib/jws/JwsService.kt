@@ -232,6 +232,10 @@ class EncryptJweSymmetric(
     }
 }
 
+/**
+ * JWE with ECDH-ES (RFC 7518, 4.6), the only key management algorithm VC-K supports, as OpenID4VP 1.0, 8.3 and HAIP 1.0
+ * use it: recipient and ephemeral keys are EC keys by design, other key types, e.g. ML-DSA, can only sign.
+ */
 object JweUtils {
     /**
      * Concat KDF for use in ECDH-ES in JWE,

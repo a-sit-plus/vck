@@ -40,6 +40,7 @@ internal suspend fun Document.verifyDeviceMac(
         "deviceMac has to use HMAC 256/256, not ${deviceMac.header.algorithm}"
     }
     require(deviceMac.isDetached) { "deviceMac has to authenticate the detached DeviceAuthenticationBytes" }
+    // EC only by design: the MAC key is agreed with ECDH, a device key of another type, e.g. ML-DSA, can only sign
     require(deviceKey is EcdsaPublicKey) { "MAC authentication requires an EC device key, not $deviceKey" }
     val readerCurve = eReaderKey.publicValue.asPublicKey().curve
     require(readerCurve == deviceKey.curve) {

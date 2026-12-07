@@ -325,6 +325,22 @@ val OidvciAttestationTest by matrixSuite {
             ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toPublicKey())
         }
 
+        test("reject a JWT proof signed with an algorithm the issuer does not advertise") {
+            val validator = ProofValidator(
+                supportedAlgorithms = setOf(JwsAlgorithm.Signature.ES512),
+                keyAttestationValidator = trusting(it.walletProvider),
+            )
+            val nonce = validator.nonce().clientNonce
+            val attestation = buildValidKeyAttestation(it.walletProviderKeyMaterial, it.clientKeyMaterial, nonce)
+            val request = it.clientKeyMaterial.jwtProof(nonce, attestation.raw)
+
+            val exception = shouldThrow<OAuth2Exception> { validator.validateProofExtractSubjectPublicKeys(request) }
+
+            validator.validProofTypes()[OpenIdConstants.ProofTypes.JWT].shouldNotBeNull()
+                .supportedSigningAlgorithms shouldBe listOf(JwsAlgorithm.Signature.ES512.identifier)
+            exception.message shouldContain "unsupported proof alg"
+        }
+
         test("publish the key storage requirements for both proof types") {
             val requirements = KeyAttestationRequired(
                 keyStorage = listOf("iso_18045_high"),
