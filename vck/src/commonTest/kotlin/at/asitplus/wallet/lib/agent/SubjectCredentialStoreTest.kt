@@ -44,10 +44,11 @@ val SubjectCredentialStoreTest by matrixSuite {
 
     "storing" - {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
-            .asData(nameFn = { "$it" }) - { representation ->
+            .withHolderKeyTypes()
+            .asData(nameFn = { "${it.first}, ${it.second}" }) - { (representation, holderKeyType) ->
 
                 "the holder stores the entry built from the prepared credential" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val store = InMemorySubjectCredentialStore()
                     val holder = HolderAgent(issuance.holderKey, store, credentialValidator = issuance.validator())
                     val prepared = holder.prepareCredentialStorage(
@@ -66,7 +67,7 @@ val SubjectCredentialStoreTest by matrixSuite {
                 }
 
                 "the entry of a credential that is not intact can not be built" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(EphemeralKeyWithoutCert(), credentialValidator = issuance.validator())
                     val prepared = holder.prepareCredentialStorage(
                         issuance.issue(representation).toStoreCredentialInput(),
@@ -78,7 +79,7 @@ val SubjectCredentialStoreTest by matrixSuite {
                 }
 
                 "parsing the serialized credential gives the stored entry" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val stored = holder.storeCredentialWithReport(
                         issuance.issue(representation).toStoreCredentialInput(),

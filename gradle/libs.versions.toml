@@ -6,6 +6,8 @@ tomlj = "1.1.1"
 testballoon = "1.1.0"
 signum = "4.0.0"
 supreme = "1.0.0"
+# supreme-mldsa, josef-mldsa and cosef-mldsa are versioned separately from Signum and Supreme
+mldsa = "0.1.0"
 awesn1 = "0.10.1"
 uuid = "0.8.1"
 jvmJson = "20230618"

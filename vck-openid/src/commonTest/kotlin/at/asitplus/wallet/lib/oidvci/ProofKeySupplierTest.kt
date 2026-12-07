@@ -9,12 +9,15 @@ import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.ProofTypes
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
 import at.asitplus.signum.dsl.ec
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.mldsa.MlDsaJwsSignatureAlgorithms
 import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -147,6 +150,27 @@ val ProofKeySupplierTest by matrixSuite {
                 SignatureAlgorithm.RSAwithSHA256andPSSPadding,
             )
         }
+    }
+
+    test("a JWT proof of an ML-DSA-65 key if the issuer advertises ML-DSA-65, and none otherwise") {
+        val mlDsaKey = EphemeralKeyWithoutCert(configure = { mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 } })
+        val creator = JwtProofCreator(keySupplier = { KmmResult.success(mlDsaKey) }, clientId = "client")
+        val advertised = withoutAttestation.copy(supportedProofTypes = mapOf(
+            ProofTypes.JWT to CredentialRequestProofSupported(
+                supportedSigningAlgorithms = listOf("ES256", "ML-DSA-65")
+            )
+        ))
+
+        val created = creator.createProof(issuer, advertised, "nonce")
+        val notAdvertised = creator.createProof(issuer, withoutAttestation, "nonce")
+
+        created.getOrThrow().shouldNotBeNull().apply {
+            key shouldBe mlDsaKey.publicKey
+            val proof = proofs.jwt.shouldNotBeNull().single().toString()
+            JwsCompact<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(proof)
+                .header.algorithm shouldBe MlDsaJwsSignatureAlgorithms.ML_DSA_65
+        }
+        notAdvertised.isFailure shouldBe true
     }
 
     test("JWT proof creation fails when issuer algorithms are absent or empty") {

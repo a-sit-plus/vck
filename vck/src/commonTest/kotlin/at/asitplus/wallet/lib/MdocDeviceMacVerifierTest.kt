@@ -4,6 +4,7 @@ import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.SessionTranscript
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.keyAgreement
@@ -17,8 +18,10 @@ import at.asitplus.signum.indispensable.kdf.deriveKey
 import at.asitplus.signum.indispensable.misc.bit
 import at.asitplus.signum.indispensable.sign.EcdsaPrivateKey
 import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.signum.supreme.agree.Ephemeral
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.cbor.CoseHeaderLabels
 import at.asitplus.wallet.lib.cbor.iso18013AnnexDDeviceResponse
 import at.asitplus.wallet.lib.iso.iso18013AnnexDDeviceAuthenticationBytes
@@ -87,6 +90,16 @@ val MdocDeviceMacVerifierTest by matrixSuite {
 
         document.verifyDeviceMac(deviceMac, deviceKey, iso18013AnnexDEReaderKey(), otherTranscript)
             .isFailure shouldBe true
+    }
+
+    "device MAC is rejected for an ML-DSA device key, which can only sign, not agree on a MAC key" {
+        val mlDsaDeviceKey = EphemeralKeyWithoutCert(configure = {
+            mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 }
+        }).publicKey
+
+        val result = document.verifyDeviceMac(deviceMac, mlDsaDeviceKey, iso18013AnnexDEReaderKey(), sessionTranscript)
+
+        result.exceptionOrNull().shouldNotBeNull().message.shouldNotBeNull() shouldContain "requires an EC device key"
     }
 
     "device MAC fails with a reader key on another curve" {

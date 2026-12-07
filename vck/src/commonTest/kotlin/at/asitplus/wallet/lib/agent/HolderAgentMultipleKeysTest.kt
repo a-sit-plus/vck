@@ -8,8 +8,10 @@ import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.sign.SignatureInput
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
@@ -45,8 +47,11 @@ val HolderAgentMultipleKeysTest by matrixSuite {
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default
             )
+            // a mixed-algorithm holder: one key with the default algorithm, one ML-DSA-65 key
             val first = CountingKeyMaterial(runBlocking { EphemeralKeyWithSelfSignedCert() })
-            val second = CountingKeyMaterial(runBlocking { EphemeralKeyWithSelfSignedCert() })
+            val second = CountingKeyMaterial(runBlocking {
+                EphemeralKeyWithoutCert(configure = { mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 } })
+            })
             val store = InMemorySubjectCredentialStore()
             val resolver = HolderKeyResolver { bound ->
                 catching { listOf(first, second).first { it.publicKey == bound } }
@@ -80,7 +85,7 @@ val HolderAgentMultipleKeysTest by matrixSuite {
     } - {
 
         "SD-JWT VC: each KB-JWT is signed with the key in cnf" - { fixture ->
-            listOf(1, 2).asData(nameFn = { "credential bound to key $it" }) test { n ->
+            listOf(1, 2).asData(nameFn = { "credential bound to the ${keyName(it)}" }) test { n ->
                 val key = if (n == 1) fixture.first else fixture.second
                 val entry = fixture.storeFor(key, SD_JWT)
 
@@ -94,7 +99,7 @@ val HolderAgentMultipleKeysTest by matrixSuite {
         }
 
         "VC-JWT: each presentation is signed with the key the credential is bound to" - { fixture ->
-            listOf(1, 2).asData(nameFn = { "credential bound to key $it" }) test { n ->
+            listOf(1, 2).asData(nameFn = { "credential bound to the ${keyName(it)}" }) test { n ->
                 val key = if (n == 1) fixture.first else fixture.second
                 val entry = fixture.storeFor(key, PLAIN_JWT)
 
@@ -162,6 +167,8 @@ val HolderAgentMultipleKeysTest by matrixSuite {
         }
     }
 }
+
+private fun keyName(n: Int) = if (n == 1) "key with the default algorithm" else "ML-DSA-65 key"
 
 /** Counts the signatures created with [key]. */
 private class CountingKeyMaterial(private val key: KeyMaterial) : KeyMaterial by key {

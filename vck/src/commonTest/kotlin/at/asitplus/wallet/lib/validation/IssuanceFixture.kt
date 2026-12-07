@@ -4,6 +4,7 @@ import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.HolderKeyType
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.Issuer.IssuedCredential
 import at.asitplus.wallet.lib.agent.IssuerAgent
@@ -29,10 +30,14 @@ import kotlinx.serialization.json.JsonObject
 
 internal val scheme = ConstantIndex.AtomicAttribute2023
 
-/** An issuer and a status list issuer, each with a certificate of their own authority, and a holder. */
+/**
+ * An issuer and a status list issuer, each with a certificate of their own authority, and a holder with a key of
+ * [holderKeyType].
+ */
 internal class Issuance(
     val issuerCa: TestCertificateAuthority,
     val statusCa: TestCertificateAuthority,
+    private val holderKeyType: HolderKeyType = HolderKeyType.DEFAULT,
 ) {
     lateinit var holderKey: EphemeralKeyWithoutCert
     private val store = InMemoryIssuerCredentialStore()
@@ -40,7 +45,7 @@ internal class Issuance(
     lateinit var issuer: IssuerAgent
 
     suspend fun setUp() = apply {
-        holderKey = EphemeralKeyWithoutCert()
+        holderKey = holderKeyType.create()
         statusListAgent = StatusListAgent(keyMaterial = statusCa.issue(), issuerCredentialStore = store)
         issuer = IssuerAgent(
             keyMaterial = issuerCa.issue(),
@@ -104,7 +109,8 @@ internal class Issuance(
     )
 }
 
-internal suspend fun issuance() = Issuance(TestCertificateAuthority(), TestCertificateAuthority()).setUp()
+internal suspend fun issuance(holderKeyType: HolderKeyType = HolderKeyType.DEFAULT) =
+    Issuance(TestCertificateAuthority(), TestCertificateAuthority(), holderKeyType).setUp()
 
 private fun CredentialToBeIssued.withExpiration(expiration: Instant): CredentialToBeIssued = when (this) {
     is CredentialToBeIssued.VcJwt -> copy(expiration = expiration)

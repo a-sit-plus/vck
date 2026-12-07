@@ -4,10 +4,10 @@ package at.asitplus.wallet.lib
 
 import at.asitplus.iso.CborCredentialSerializer
 import at.asitplus.signum.Signum
-import at.asitplus.signum.indispensable.cosef.installCosef
-import at.asitplus.signum.indispensable.josef.installJosef
+import at.asitplus.signum.indispensable.cosef.mldsa.installCosefMlDsa
+import at.asitplus.signum.indispensable.josef.mldsa.installJosefMlDsa
 import at.asitplus.signum.indispensable.pki.installPkix
-import at.asitplus.signum.supreme.installSupreme
+import at.asitplus.signum.supreme.installSupremeMlDsa
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.CredentialMetadataRegistry
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -23,7 +23,10 @@ object LibraryInitializer {
     /**
      * Installs every [Signum] provider VC-K needs: _Supreme_ for the cryptographic operations,
      * _Indispensable PKIX_ for typed X.509 extensions, names and attributes, and _Indispensable Josef_ and
-     * _Indispensable Cosef_ for the JOSE and COSE algorithms and key formats.
+     * _Indispensable Cosef_ for the JOSE and COSE algorithms and key formats, each with ML-DSA (ML-DSA-65 and
+     * ML-DSA-87, RFC 9964), e.g. for holder keys. Holder keys with ML-DSA are standardized for SD-JWT VCs only: ISO/IEC
+     * 18013-5 approves no ML-DSA algorithm for mdoc device signatures, and the `did:key` multicodecs of ML-DSA keys,
+     * which bind a VC-JWT, are a draft.
      *
      * Call this once at application startup, before the first Signum operation and **before decoding stored
      * credentials**: a key decoded before its provider is installed keeps an unknown algorithm for good, and
@@ -33,10 +36,10 @@ object LibraryInitializer {
      * Calling it more than once does no harm.
      */
     fun installSignum() {
-        Signum.installSupreme()
+        Signum.installSupremeMlDsa()
         Signum.installPkix()
-        Signum.installJosef()
-        Signum.installCosef()
+        Signum.installJosefMlDsa()
+        Signum.installCosefMlDsa()
     }
 
     fun registerCredentialMetadataRegistry(

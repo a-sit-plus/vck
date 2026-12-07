@@ -241,6 +241,22 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       credentials, which bind through a `did:key` in `sub` (OpenID4VCI 1.0, 12.2.4), instead of `jwk`
     - `LegacyCoseHeaderAlgorithmExtractor` stays the default: verifiers following OpenID4VP 1.0, B.2.2 accept its
       polymorphic algorithms also when they list the fully-specified ones
+- Signum 4, ML-DSA holder keys:
+    - BREAKING: VC-K depends on `at.asitplus.signum:supreme-mldsa`, `josef-mldsa` and `cosef-mldsa` 0.1.0 instead of
+      `supreme`, `indispensable-josef` and `indispensable-cosef`, which they pull in; `indispensable-pkix` stays.
+      Applications that declare these coordinates themselves need the ML-DSA modules' versions to match
+    - BREAKING: `LibraryInitializer.installSignum` installs `installSupremeMlDsa`, `installJosefMlDsa` and
+      `installCosefMlDsa` instead of `installSupreme`, `installJosef` and `installCosef`. Applications that install the
+      Signum providers themselves must install these, or ML-DSA keys decode as unknown algorithms
+    - Holder keys may be ML-DSA-65 and ML-DSA-87 keys (RFC 9964): an AKP JWK in `cnf` of an SD-JWT VC, whose key
+      binding JWT has `alg` `ML-DSA-65` or `ML-DSA-87`; an AKP COSE_Key as `deviceKey` of an mdoc, whose device
+      signature has `alg` -49 or -50; and a `did:key` in `sub` of a VC-JWT. Only the SD-JWT VC is standardized:
+      ISO/IEC 18013-5 approves no ML-DSA algorithm, and the `did:key` multicodecs of ML-DSA keys are a draft.
+      Verifiers accept them if their `supportedAlgorithms` list the algorithm, issuers if the `supportedAlgorithms` of
+      their `ProofValidator` do
+    - An mdoc with an ML-DSA device key has no device MAC, which needs an EC device key for ECDH: verifiers reject a
+      device MAC for it
+    - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

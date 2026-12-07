@@ -36,200 +36,207 @@ import kotlinx.serialization.json.JsonObject
 
 val OpenId4VpIsoProtocolTest by matrixSuite {
 
-    fixture {
-        runBlocking {
-            val mdlScheme = AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC)
-                .shouldBeInstanceOf<IsoMdocCredentialScheme>()
-            val material = EphemeralKeyWithoutCert()
-            val agent = HolderAgent(material).also {
-                issueAndStoreIsoMdoc(it, material, mdlScheme)
-                issueAndStoreIsoMdoc(it, material, AtomicAttribute2023)
+    HolderKeyType.entries.asData(nameFn = { "$it" }) - { holderKeyType ->
+
+        fixture {
+            runBlocking {
+                val mdlScheme = AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC)
+                    .shouldBeInstanceOf<IsoMdocCredentialScheme>()
+                val material = holderKeyType.create()
+                val agent = HolderAgent(material).also {
+                    issueAndStoreIsoMdoc(it, material, mdlScheme)
+                    issueAndStoreIsoMdoc(it, material, AtomicAttribute2023)
+                }
+                val verifierKey = EphemeralKeyWithoutCert()
+
+                object {
+                    val mdlScheme = mdlScheme
+                    val holderKeyMaterial = material
+                    val verifierKeyMaterial = verifierKey
+                    //println("this is the key:\n" + (verifierKeyMaterial as EphemeralKeyWithoutCert).key.exportPrivateKey().getOrThrow().encodeToDer().encodeToString(Base64Strict))
+
+                    val clientId = "https://example.com/rp/${uuid4()}"
+                    val walletUrl = "https://example.com/wallet/${uuid4()}"
+                    val holderAgent = agent
+                    val verifierOid4vp = OpenId4VpVerifier(
+                        keyMaterial = verifierKeyMaterial,
+                        clientIdScheme = ClientIdScheme.RedirectUri(clientId),
+                        supportedAlgorithms = holderKeyType.acceptedAlgorithms,
+                        //nonceService = FixedNonceService(),
+                        presentationPolicy = testPresentationPolicy,
+                    )
+                    val holderOid4vp = OpenId4VpHolder(
+                        holder = holderAgent,
+                        randomSource = RandomSource.Default,
+                    )
+                }
             }
-            val verifierKey = EphemeralKeyWithoutCert()
-
-            object {
-                val mdlScheme = mdlScheme
-                val holderKeyMaterial = material
-                val verifierKeyMaterial = verifierKey
-                //println("this is the key:\n" + (verifierKeyMaterial as EphemeralKeyWithoutCert).key.exportPrivateKey().getOrThrow().encodeToDer().encodeToString(Base64Strict))
-
-                val clientId = "https://example.com/rp/${uuid4()}"
-                val walletUrl = "https://example.com/wallet/${uuid4()}"
-                val holderAgent = agent
-                val verifierOid4vp = OpenId4VpVerifier(
-                    keyMaterial = verifierKeyMaterial,
-                    clientIdScheme = ClientIdScheme.RedirectUri(clientId),
-                    //nonceService = FixedNonceService(),
-                    presentationPolicy = testPresentationPolicy,
+        } - {
+            "test with Fragment for mDL" {
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, GIVEN_NAME))
+                    ).toDCQLRequest(),
                 )
-                val holderOid4vp = OpenId4VpHolder(
-                    holder = holderAgent,
-                    randomSource = RandomSource.Default,
-                )
+                val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
+                    .getOrThrow().url
+                val authnResponse = it.holderOid4vp
+                    .createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
+                it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
+                    .singleAcceptedPresentation().issuerSignedItems.apply {
+                        shouldNotBeEmpty()
+                    }
             }
-        }
-    } - {
-        "test with Fragment for mDL" {
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, GIVEN_NAME))
-                ).toDCQLRequest(),
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
-                .getOrThrow().url
-            val authnResponse = it.holderOid4vp
-                .createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
-            it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldNotBeEmpty()
-                }
-        }
 
-        "test with Fragment for custom attributes" {
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.Mdoc(AtomicAttribute2023, MdocClaimReference(AtomicAttribute2023, GIVEN_NAME))
-                ).toDCQLRequest(),
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
-                .getOrThrow().url
-            val authnResponse = it.holderOid4vp
-                .createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
-            it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldNotBeEmpty()
-                }
-        }
+            "test with Fragment for custom attributes" {
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.Mdoc(
+                            AtomicAttribute2023,
+                            MdocClaimReference(AtomicAttribute2023, GIVEN_NAME),
+                        )
+                    ).toDCQLRequest(),
+                )
+                val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
+                    .getOrThrow().url
+                val authnResponse = it.holderOid4vp
+                    .createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
+                it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
+                    .singleAcceptedPresentation().issuerSignedItems.apply {
+                        shouldNotBeEmpty()
+                    }
+            }
 
-        "Selective Disclosure with mDL" {
-            val requestedClaim = FAMILY_NAME
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
-                ).toDCQLRequest(),
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
-                .getOrThrow().url
-            val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
-            it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldBeSingleton()
-                    shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
-                }
-        }
+            "Selective Disclosure with mDL" {
+                val requestedClaim = FAMILY_NAME
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
+                    ).toDCQLRequest(),
+                )
+                val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
+                    .getOrThrow().url
+                val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
+                it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
+                    .singleAcceptedPresentation().issuerSignedItems.apply {
+                        shouldBeSingleton()
+                        shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
+                    }
+            }
 
-        "Selective Disclosure with mDL (ISO/IEC 18013-7:2024 Annex B)" {
-            val requestedClaim = FAMILY_NAME
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
-                ).toDCQLRequest(),
-                responseMode = OpenIdConstants.ResponseMode.DirectPost,
-                responseUrl = "https://example.com/response",
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
-                .getOrThrow().url
-            //println("this is the request:\n$authnRequest")
+            "Selective Disclosure with mDL (ISO/IEC 18013-7:2024 Annex B)" {
+                val requestedClaim = FAMILY_NAME
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
+                    ).toDCQLRequest(),
+                    responseMode = OpenIdConstants.ResponseMode.DirectPost,
+                    responseUrl = "https://example.com/response",
+                )
+                val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
+                    .getOrThrow().url
+                //println("this is the request:\n$authnRequest")
 
-            val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Post>()
+                val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Post>()
 
-            val input = authnResponse.params.formUrlEncode()
-            //println("this is the response:\n$input")
+                val input = authnResponse.params.formUrlEncode()
+                //println("this is the response:\n$input")
 
-            it.verifierOid4vp.validateAuthnResponse(input).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldBeSingleton()
-                    shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
-                }
-        }
+                it.verifierOid4vp.validateAuthnResponse(input).getOrThrow()
+                    .singleAcceptedPresentation().issuerSignedItems.apply {
+                        shouldBeSingleton()
+                        shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
+                    }
+            }
 
-        "Selective Disclosure with mDL and encryption (ISO/IEC 18013-7:2024 Annex B)" {
-            val requestedClaim = FAMILY_NAME
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
-                ).toDCQLRequest(),
-                responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
-                responseUrl = "https://example.com/response",
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(
-                requestOptions, Query(it.walletUrl)
-            ).getOrThrow().url
-            //println("this is the request:\n$authnRequest")
+            "Selective Disclosure with mDL and encryption (ISO/IEC 18013-7:2024 Annex B)" {
+                val requestedClaim = FAMILY_NAME
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
+                    ).toDCQLRequest(),
+                    responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
+                    responseUrl = "https://example.com/response",
+                )
+                val authnRequest = it.verifierOid4vp.createAuthnRequest(
+                    requestOptions, Query(it.walletUrl)
+                ).getOrThrow().url
+                //println("this is the request:\n$authnRequest")
 
-            val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Post>()
+                val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Post>()
 
-            val input = authnResponse.params.formUrlEncode()
-            //println("this is the response:\n$input")
+                val input = authnResponse.params.formUrlEncode()
+                //println("this is the response:\n$input")
 
-            it.verifierOid4vp.validateAuthnResponse(input).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldBeSingleton()
-                    shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
-                }
-        }
+                it.verifierOid4vp.validateAuthnResponse(input).getOrThrow()
+                    .singleAcceptedPresentation().issuerSignedItems.apply {
+                        shouldBeSingleton()
+                        shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
+                    }
+            }
 
-        "Selective Disclosure with two documents in DCQL" { scope ->
-            val mdlFamilyName = FAMILY_NAME
-            val atomicGivenName = CLAIM_GIVEN_NAME
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.Mdoc(scope.mdlScheme, MdocClaimReference(scope.mdlScheme, mdlFamilyName)),
-                    RequestedCredential.Mdoc(
-                        AtomicAttribute2023,
-                        MdocClaimReference(AtomicAttribute2023, atomicGivenName),
-                    ),
-                ).toDCQLRequest(),
-                responseMode = OpenIdConstants.ResponseMode.DirectPost,
-                responseUrl = "https://example.com/response",
-            )
-            val authnRequest = scope.verifierOid4vp.createAuthnRequest(requestOptions, Query(scope.walletUrl))
-                .getOrThrow().url
+            "Selective Disclosure with two documents in DCQL" { scope ->
+                val mdlFamilyName = FAMILY_NAME
+                val atomicGivenName = CLAIM_GIVEN_NAME
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.Mdoc(scope.mdlScheme, MdocClaimReference(scope.mdlScheme, mdlFamilyName)),
+                        RequestedCredential.Mdoc(
+                            AtomicAttribute2023,
+                            MdocClaimReference(AtomicAttribute2023, atomicGivenName),
+                        ),
+                    ).toDCQLRequest(),
+                    responseMode = OpenIdConstants.ResponseMode.DirectPost,
+                    responseUrl = "https://example.com/response",
+                )
+                val authnRequest = scope.verifierOid4vp.createAuthnRequest(requestOptions, Query(scope.walletUrl))
+                    .getOrThrow().url
 
-            val authnResponse = scope.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Post>().apply {
-                    // make sure there are two device responses for two credentials returned in the presentation
-                    params["vp_token"].shouldNotBeEmpty().shouldNotBeNull().apply {
-                        joseCompliantSerializer.decodeFromString<JsonObject>(this).apply {
-                            shouldHaveSize(2)
+                val authnResponse = scope.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Post>().apply {
+                        // make sure there are two device responses for two credentials returned in the presentation
+                        params["vp_token"].shouldNotBeEmpty().shouldNotBeNull().apply {
+                            joseCompliantSerializer.decodeFromString<JsonObject>(this).apply {
+                                shouldHaveSize(2)
+                            }
                         }
                     }
-                }
 
-            scope.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .acceptedPresentations().shouldHaveSize(2).apply {
-                    values.first { it.first().hasDocType(AtomicAttribute2023.isoDocType) }.first()
-                        .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == atomicGivenName }
-                    values.first { it.first().hasDocType(scope.mdlScheme.isoDocType) }.first()
-                        .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == mdlFamilyName }
-                }
-        }
+                scope.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
+                    .acceptedPresentations().shouldHaveSize(2).apply {
+                        values.first { it.first().hasDocType(AtomicAttribute2023.isoDocType) }.first()
+                            .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == atomicGivenName }
+                        values.first { it.first().hasDocType(scope.mdlScheme.isoDocType) }.first()
+                            .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == mdlFamilyName }
+                    }
+            }
 
-        "Selective Disclosure with an mDL claims path pointer" {
-            @Suppress("DEPRECATION") // the claims path pointers of the deprecated RequestOptionsCredential
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = it.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(FAMILY_NAME))
-                    )
-                ).toDCQLRequest(),
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
-                .getOrThrow().url
-            val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
-            it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldBeSingleton()
-                    shouldHaveSingleElement { it.elementIdentifier == FAMILY_NAME }
-                }
+            "Selective Disclosure with an mDL claims path pointer" {
+                @Suppress("DEPRECATION") // the claims path pointers of the deprecated RequestOptionsCredential
+                val requestOptions = OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestOptionsCredential(
+                            credentialScheme = it.mdlScheme,
+                            representation = ISO_MDOC,
+                            attributePaths = setOf(DCQLClaimsPathPointer(FAMILY_NAME))
+                        )
+                    ).toDCQLRequest(),
+                )
+                val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
+                    .getOrThrow().url
+                val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
+                    .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
+                it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
+                    .singleAcceptedPresentation().issuerSignedItems.apply {
+                        shouldBeSingleton()
+                        shouldHaveSingleElement { it.elementIdentifier == FAMILY_NAME }
+                    }
+            }
         }
     }
 }

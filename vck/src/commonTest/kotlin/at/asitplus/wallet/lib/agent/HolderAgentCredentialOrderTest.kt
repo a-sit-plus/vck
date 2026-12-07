@@ -27,10 +27,11 @@ val HolderAgentCredentialOrderTest by matrixSuite {
 
     "ordering stored credentials" - {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
-            .asData(nameFn = { "$it" }) - { representation ->
+            .withHolderKeyTypes()
+            .asData(nameFn = { "${it.first}, ${it.second}" }) - { (representation, holderKeyType) ->
 
                 "credentials of the same age keep the order they are stored in" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val first = holder.store(issuance, representation)
                     val second = holder.store(issuance, representation)
@@ -41,7 +42,7 @@ val HolderAgentCredentialOrderTest by matrixSuite {
                 }
 
                 "the oldest credential comes first" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val newer = holder.store(issuance, representation)
                     val older = holder.store(issuance, representation, issuedAgo = 1.hours)
@@ -52,7 +53,7 @@ val HolderAgentCredentialOrderTest by matrixSuite {
                 }
 
                 "an expired credential comes last, although it is the oldest" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val expired = holder.store(
                         issuance,
@@ -68,7 +69,7 @@ val HolderAgentCredentialOrderTest by matrixSuite {
                 }
 
                 "a revoked credential is not demoted, as the status is not checked for ordering" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
                     val revoked = holder.store(issuance, representation) { issuance.revoke(it) }
                     val valid = holder.store(issuance, representation)

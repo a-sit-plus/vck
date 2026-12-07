@@ -3,14 +3,18 @@ package at.asitplus.wallet.lib.openid
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.openid.SupportedAlgorithmsContainerSdJwt
 import at.asitplus.openid.VpFormatsSupported
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.mldsa.MlDsaJwsSignatureAlgorithms
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.CreatePresentationResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.data.KeyBindingJws
 import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
@@ -90,6 +94,34 @@ val PresentationFactoryTest by matrixSuite {
             )
 
             vpFormatsSupported.acceptsAlgorithmsOf(it.sdJwtPresentation) shouldBe true
+        }
+
+        "kb-jwt_alg_values with ML-DSA-65 accept a key binding JWT signed with ML-DSA-65 (RFC 9964)" {
+            val mlDsaKey = EphemeralKeyWithoutCert(configure = { mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 } })
+            val issued = it.sdJwtPresentation.sdJwt
+            val keyBinding = SignJwt<KeyBindingJws>(mlDsaKey, JwsHeaderNone())(
+                JwsContentTypeConstants.KB_JWT,
+                KeyBindingJws(audience = "verifier", challenge = "nonce", sdHash = byteArrayOf(1)),
+                KeyBindingJws.serializer(),
+            ).getOrThrow()
+            val presentation = SdJwtSigned.presented(issued.jws, emptySet(), keyBinding)
+                .let { CreatePresentationResult.SdJwt(it.serialize(), it) }
+            val accepting = { kbJwtAlgorithms: List<JwsAlgorithm> ->
+                VpFormatsSupported(
+                    dcSdJwt = SupportedAlgorithmsContainerSdJwt(
+                        sdJwtAlgorithmStrings = setOf(defaultJwsAlgorithm.identifier),
+                        kbJwtAlgorithmStrings = kbJwtAlgorithms.map { it.identifier }.toSet(),
+                    )
+                )
+            }
+
+            val withMlDsa = accepting(listOf(defaultJwsAlgorithm, MlDsaJwsSignatureAlgorithms.ML_DSA_65))
+                .acceptsAlgorithmsOf(presentation)
+            val withoutMlDsa = accepting(listOf(defaultJwsAlgorithm, MlDsaJwsSignatureAlgorithms.ML_DSA_87))
+                .acceptsAlgorithmsOf(presentation)
+
+            withMlDsa shouldBe true
+            withoutMlDsa shouldBe false
         }
 
         "empty vp_formats_supported not matching" {

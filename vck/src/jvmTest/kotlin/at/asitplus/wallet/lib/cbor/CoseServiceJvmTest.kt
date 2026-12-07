@@ -3,11 +3,13 @@ package at.asitplus.wallet.lib.cbor
 import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.signum.HazardousMaterials
 import at.asitplus.signum.dsl.ec
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.coseBytes
 import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.sign.Signer
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.signum.indispensable.toJcaPublicKey
 import at.asitplus.signum.supreme.hazmat.jcaPrivateKey
 import at.asitplus.testballoon.matrix.fixture
@@ -36,56 +38,68 @@ import kotlinx.serialization.builtins.ByteArraySerializer
 import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.ECPublicKey
 
-/** A curve and the algorithm identifier of the external library for it. */
-private data class Configuration(
+/**
+ * An algorithm under test, how to create a key for it, and its identifier in authlete-cbor. authlete-cbor checks the
+ * signatures as well if it has an [extLibAlgorithm].
+ */
+private class Configuration(
     val name: String,
-    val curve: ECCurve,
-    val extLibAlgorithm: Int,
+    val extLibAlgorithm: Int?,
+    val createSigner: suspend () -> Signer,
 )
+
+private fun ecdsa(name: String, curve: ECCurve, extLibAlgorithm: Int) =
+    Configuration(name, extLibAlgorithm) { Signer.Ephemeral { ec { this.curve = curve } } }
+
+private fun mlDsa(name: String, parameterSet: MlDsaParameterSet) =
+    Configuration("$name (no cross-check: authlete-cbor 1.21 has no ML-DSA)", extLibAlgorithm = null) {
+        Signer.Ephemeral { mlDsa { this.parameterSet = parameterSet } }
+    }
 
 val CoseServiceJvmTest by matrixSuite {
 
-    val configurations = listOf(
-        Configuration("ES256", ECCurve.SECP_256_R_1, COSEAlgorithms.ES256),
-        Configuration("ES384", ECCurve.SECP_384_R_1, COSEAlgorithms.ES384),
-        Configuration("ES512", ECCurve.SECP_521_R_1, COSEAlgorithms.ES512),
-    )
-
-    configurations.forEach { configuration ->
-        val extLibAlgorithm = configuration.extLibAlgorithm
+    listOf(
+        ecdsa("ES256", ECCurve.SECP_256_R_1, COSEAlgorithms.ES256),
+        ecdsa("ES384", ECCurve.SECP_384_R_1, COSEAlgorithms.ES384),
+        ecdsa("ES512", ECCurve.SECP_521_R_1, COSEAlgorithms.ES512),
+        mlDsa("ML-DSA-65", MlDsaParameterSet.ML_DSA_65),
+        mlDsa("ML-DSA-87", MlDsaParameterSet.ML_DSA_87),
+    ).asData(nameFn = { it.name }) - { configuration ->
         val randomPayload = uuid4().toString()
 
-        "${configuration.name}" - {
-            fixture {
-                val signer = runBlocking { Signer.Ephemeral { ec { curve = configuration.curve } } }
-                object {
-                    val extLibVerifier = COSEVerifier(signer.publicKey.toJcaPublicKey() as ECPublicKey)
+        fixture {
+            val signer = runBlocking { configuration.createSigner() }
+            object {
+                val keyMaterial = EphemeralKeyWithoutCert(signer)
+                val signCose = SignCose<CoseHeaderMdoc, ByteArray>(keyMaterial, CoseHeaderMdoc)
+                val verifierCoseService = VerifyCoseSignatureWithKey<ByteArray>()
+                val coseKey = signer.publicKey.coseKey
 
-                    @OptIn(HazardousMaterials::class)
-                    val extLibSigner = COSESigner(signer.jcaPrivateKey as ECPrivateKey)
-                    val keyMaterial = EphemeralKeyWithoutCert(signer)
-                    val signCose = SignCose<CoseHeaderMdoc, ByteArray>(keyMaterial, CoseHeaderMdoc)
-                    val verifierCoseService = VerifyCoseSignatureWithKey<ByteArray>()
-                    val coseKey = signer.publicKey.coseKey
+                val extLibVerifier by lazy { COSEVerifier(signer.publicKey.toJcaPublicKey() as ECPublicKey) }
+
+                @OptIn(HazardousMaterials::class)
+                val extLibSigner by lazy { COSESigner(signer.jcaPrivateKey as ECPrivateKey) }
+            }
+        } - {
+            "Signed object from int. library can be verified with int. library" {
+                val signed = it.signCose(
+                    type = null,
+                    payload = randomPayload.encodeToByteArray(),
+                    serializer = ByteArraySerializer()
+                ).getOrThrow()
+
+                withClue("Signature: ${signed.signatureHex()}") {
+                    it.verifierCoseService(
+                        signed,
+                        it.keyMaterial.publicKey.coseKey,
+                        byteArrayOf(),
+                        null
+                    ).isSuccess shouldBe true
                 }
-            } - {
-                "Signed object from int. library can be verified with int. library" {
-                    val signed = it.signCose(
-                        type = null,
-                        payload = randomPayload.encodeToByteArray(),
-                        serializer = ByteArraySerializer()
-                    ).getOrThrow()
+            }
 
-                    withClue("Signature: ${signed.signatureHex()}") {
-                        it.verifierCoseService(
-                            signed,
-                            it.keyMaterial.publicKey.coseKey,
-                            byteArrayOf(),
-                            null
-                        ).isSuccess shouldBe true
-                    }
-                }
-
+            val extLibAlgorithm = configuration.extLibAlgorithm
+            if (extLibAlgorithm != null) {
                 "Signed object from ext. library can be verified with int. library" {
                     val extLibProtectedHeader = COSEProtectedHeaderBuilder().alg(extLibAlgorithm).build()
                     val extLibSigStructure = SigStructureBuilder().signature1()

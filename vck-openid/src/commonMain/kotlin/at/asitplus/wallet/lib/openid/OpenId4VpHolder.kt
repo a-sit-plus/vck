@@ -116,6 +116,10 @@ class OpenId4VpHolder @JvmOverloads constructor(
     /**
      * Advertised in [metadata] as the algorithms of our holder keys, which sign the proofs of possession
      * (`kb-jwt_alg_values`, `deviceauth_alg_values` and `alg_values`). Defaults to [supportedAlgorithms].
+     *
+     * ML-DSA-65 and ML-DSA-87 (RFC 9964) are standardized for the key binding JWT of an SD-JWT VC only: ISO/IEC
+     * 18013-5 approves no ML-DSA algorithm for the device signature of an mdoc, and the `did:key` multicodecs of
+     * ML-DSA keys, which bind a VC-JWT, are a draft.
      */
     private val holderKeyAlgorithms: Set<SignatureAlgorithm> = supportedAlgorithms,
 ) {

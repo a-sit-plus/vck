@@ -1,7 +1,9 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueIsoMdoc
@@ -109,6 +111,30 @@ val StoreEntryHolderKeyTest by matrixSuite {
                     entry.holderKey().shouldBeNull()
                     entry.isHolderBound() shouldBe false
                 }
+            }
+        }
+
+        "an ML-DSA-65 holder key (RFC 9964)" - { fixture ->
+            listOf<Pair<String, suspend (KeyMaterial) -> Issuer.IssuedCredential>>(
+                "SD-JWT VC: an AKP JWK in cnf" to { key -> issueSdJwt(fixture.issuer, key) },
+                "ISO mdoc: an AKP COSE_Key as deviceKey" to { key -> issueIsoMdoc(fixture.issuer, key) },
+                "VC-JWT: a did:key with the ML-DSA multicodec in sub" to { key -> issuePlainJwt(fixture.issuer, key) },
+            ).asData(nameFn = { it.first }) test { (_, issue) ->
+                CborCredentialSerializer.register(
+                    mapOf(
+                        ConstantIndex.AtomicAttribute2023.CLAIM_PORTRAIT to ByteArraySerializer(),
+                        ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH to LocalDate.serializer(),
+                    ),
+                    ConstantIndex.AtomicAttribute2023.isoNamespace
+                )
+                val key = EphemeralKeyWithoutCert(configure = {
+                    mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 }
+                })
+
+                val entry = HolderAgent(key).storeCredential(issue(key).toStoreCredentialInput()).getOrThrow()
+
+                entry.holderKey() shouldBe key.publicKey
+                entry.isHolderBound() shouldBe true
             }
         }
 

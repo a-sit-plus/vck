@@ -31,10 +31,11 @@ import kotlin.time.Duration.Companion.days
 val HolderAgentProofKeysTest by matrixSuite {
 
     listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
-        .asData(nameFn = { "$it" }) - { representation ->
+        .withHolderKeyTypes()
+        .asData(nameFn = { "${it.first}, ${it.second}" }) - { (representation, holderKeyType) ->
 
             "a credential bound to one of the proof keys is stored by a holder with a resolver" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val otherKey = EphemeralKeyWithoutCert()
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey, otherKey),
@@ -55,7 +56,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a credential bound to no proof key is rejected and can't be stored" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val otherKey = EphemeralKeyWithoutCert()
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey, otherKey),
@@ -77,7 +78,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "without expected keys, the holder binding of a holder with a resolver is blocked" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey),
                     credentialValidator = issuance.validator(),
@@ -96,7 +97,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a holder with a resolver fails to prepare a credential without being told the expected keys" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey),
                     credentialValidator = issuance.validator(),
@@ -107,7 +108,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a holder with a resolver needs no expected keys for a credential that must not be bound" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey),
                     credentialValidator = issuance.validator(),
@@ -125,7 +126,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "without proof keys, a holder with one key expects that key, as before" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
 
                 val prepared = holder.prepareCredentialStorage(issuance.issue(representation).input(), scheme, strictPolicy)
@@ -136,7 +137,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a credential to store is bound to one of the expected keys of a holder with a resolver" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val otherKey = EphemeralKeyWithoutCert()
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey, otherKey),
@@ -156,7 +157,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a credential to store that is bound to no expected key is rejected by a holder with a resolver" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val otherKey = EphemeralKeyWithoutCert()
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey, otherKey),
@@ -177,7 +178,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a credential to store without expected keys fails for a holder with a resolver" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(
                     holderKeyResolver = resolverOf(issuance.holderKey),
                     credentialValidator = issuance.validator(),
@@ -193,7 +194,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a credential to store without expected keys is expected to be bound to the key of a single-key holder" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
 
                 holder.storeCredentialWithReport(
@@ -203,7 +204,7 @@ val HolderAgentProofKeysTest by matrixSuite {
             }
 
             "a credential whose key has been deleted since its preparation is not stored" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 var known = true
                 val holder = HolderAgent(
                     holderKeyResolver = HolderKeyResolver { bound ->
@@ -237,8 +238,10 @@ val HolderAgentProofKeysTest by matrixSuite {
     }
 
     // The holder key of a VC-JWT is the did:key in `sub`; a JWK thumbprint is no key binding
-    "a VC-JWT bound by the did:key of an expected key is stored by a single-key holder" {
-        val issuance = issuance()
+    HolderKeyType.entries.asData(
+        nameFn = { "a VC-JWT bound by the did:key of an expected key is stored by a single-key holder, $it" }
+    ) test { holderKeyType ->
+        val issuance = issuance(holderKeyType)
         val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
 
         val prepared = holder.prepareCredentialStorage(
@@ -251,8 +254,10 @@ val HolderAgentProofKeysTest by matrixSuite {
         holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
     }
 
-    "a VC-JWT whose sub is the JWK thumbprint of an expected key is rejected and not stored" {
-        val issuance = issuance()
+    HolderKeyType.entries.asData(
+        nameFn = { "a VC-JWT whose sub is the JWK thumbprint of an expected key is rejected and not stored, $it" }
+    ) test { holderKeyType ->
+        val issuance = issuance(holderKeyType)
         val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
 
         val prepared = holder.prepareCredentialStorage(
