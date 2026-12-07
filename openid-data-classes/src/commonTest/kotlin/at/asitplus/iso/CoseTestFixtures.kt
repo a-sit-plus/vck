@@ -13,7 +13,7 @@ import at.asitplus.signum.indispensable.sign.Signer
  * A `COSE_Sign1` with a detached payload, signed with a new ephemeral key, typed with payload [P], e.g. to stand in
  * for an [IssuerSigned.issuerAuth] whose content a test does not look at.
  */
-suspend inline fun <reified P> detachedCoseSign1(): CoseSign1<CoseHeaderLegacy, P> {
+suspend inline fun <reified P> detachedCoseSign1(): CoseSign1<CoseHeaderMdoc, P> {
     val signer = Signer.Ephemeral {
         ec {
             curve = ECCurve.SECP_256_R_1
@@ -21,8 +21,8 @@ suspend inline fun <reified P> detachedCoseSign1(): CoseSign1<CoseHeaderLegacy, 
         }
     }
     return CoseSigner(signer).sign1(
-        header = CoseHeaderLegacy(algorithm = signer.signatureAlgorithm.toCoseAlgorithm()),
+        header = CoseHeaderMdoc(algorithm = signer.signatureAlgorithm.toCoseAlgorithm()),
         payload = byteArrayOf(),
         detached = true,
-    ).raw.typed<CoseHeaderLegacy, P>()
+    ).raw.typed<CoseHeaderMdoc, P>()
 }

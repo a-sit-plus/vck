@@ -13,7 +13,7 @@ import at.asitplus.etsi.relyingParty.WrpCredentialMeta
 import at.asitplus.etsi.relyingParty.WrpIntermediary
 import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.iso.AlternativeDataElementsSet
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceRequestInfo
 import at.asitplus.iso.DocRequest
@@ -43,9 +43,9 @@ import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.Certificate
@@ -61,6 +61,7 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.InvalidRegistrationC
 import at.asitplus.wallet.lib.agent.validation.relyingParty.MissingRegistrationCertificateException
 import at.asitplus.wallet.lib.agent.validation.relyingParty.UnsupportedWrpRequestException
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
+import at.asitplus.wallet.lib.cbor.CoseKeyReference
 import at.asitplus.wallet.lib.cbor.SignCoseDetached
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
@@ -1242,19 +1243,20 @@ private suspend fun readerAuthAll(
     transcript: SessionTranscript,
     key: KeyMaterial,
     chain: List<Certificate>,
-): CoseSign1<CoseHeaderLegacy, ByteArray> = signDetached(key, chain, ReaderAuthenticationAll.detachedPayload(unsigned, transcript))
+): CoseSign1<CoseHeaderMdoc, ByteArray> =
+    signDetached(key, chain, ReaderAuthenticationAll.detachedPayload(unsigned, transcript))
 
 /** The `readerAuth` of [docRequest] over [transcript] by the WRPAC. */
 private suspend fun WrpFixture.readerAuth(docRequest: DocRequest, transcript: SessionTranscript) =
     signDetached(wrpKey, wrpacChain, ReaderAuthentication.detachedPayload(docRequest, transcript))
 
 private suspend fun signDetached(key: KeyMaterial, chain: List<Certificate>, payload: ByteArray) =
-    SignCoseDetached<ByteArray>(
+    SignCoseDetached<CoseHeaderMdoc, ByteArray>(
         key,
-        unprotectedHeaderModifier = { header, _ -> header.copy(certificateChain = chain.map { it.asn1.toDer() }) },
+        CoseHeaderMdoc,
+        unprotectedHeaderIdentifier = { CoseKeyReference(certificateChain = chain.map { it.asn1.toDer() }) },
     )(
-        header = null,
-        unprotectedLabels = setOf(),
+        type = null,
         payload = payload,
         serializer = ByteArraySerializer(),
     ).getOrThrow()

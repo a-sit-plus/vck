@@ -2,7 +2,6 @@ package at.asitplus.wallet.lib.validation
 
 import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.catching
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
@@ -15,6 +14,7 @@ import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
+import at.asitplus.wallet.lib.cbor.CoseHeaderLabels
 import at.asitplus.wallet.lib.cbor.certificateChain
 import at.asitplus.wallet.lib.jws.requireCriticalProcessed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -98,7 +98,7 @@ class SignatureCheck @JvmOverloads constructor(
             return SignatureVerification(Failed(it), certificateChain = null, key = null)
         }
         return verified(chain) {
-            require(CoseHeaderLegacy.LABEL_ALGORITHM !in cose.unprotectedLabels) { "Algorithm is not protected" }
+            require(CoseHeaderLabels.ALGORITHM !in cose.unprotectedLabels) { "Algorithm is not protected" }
             val algorithm = cose.header.algorithm
             require(algorithm is CoseAlgorithm.Signature) {
                 "Algorithm $algorithm is not an asymmetric signature algorithm"

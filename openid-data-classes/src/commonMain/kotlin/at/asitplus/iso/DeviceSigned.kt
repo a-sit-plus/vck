@@ -60,7 +60,7 @@ data class DeviceSigned(
          */
         fun fromDeviceSignedItems(
             namespacedItems: Map<String, List<DeviceSignedItem>>,
-            deviceAuth: CoseSign1<CoseHeaderLegacy, ByteArray>,
+            deviceAuth: CoseSign1<CoseHeaderMdoc, ByteArray>,
         ): DeviceSigned = DeviceSigned(
             namespaces = ByteStringWrapper(DeviceNameSpaces(namespacedItems.map { (namespace, value) ->
                 namespace to DeviceSignedItemList(value)

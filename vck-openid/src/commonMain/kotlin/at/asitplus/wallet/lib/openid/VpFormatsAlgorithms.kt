@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.openid
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.Document
 import at.asitplus.openid.SupportedAlgorithmsContainerIso
 import at.asitplus.openid.VpFormatsSupported
@@ -95,7 +95,7 @@ internal fun VpFormatsSupported.acceptsAlgorithmsOf(presentation: CreatePresenta
         } ?: false
     }
 
-private fun SupportedAlgorithmsContainerIso.acceptsIssuerAuth(issuerAuth: CoseSign1<CoseHeaderLegacy, *>): Boolean =
+private fun SupportedAlgorithmsContainerIso.acceptsIssuerAuth(issuerAuth: CoseSign1<CoseHeaderMdoc, *>): Boolean =
     issuerAuthAlgorithms.acceptsCose(issuerAuth.header.algorithm, issuerAuth.header.publicKeyOrNull())
 
 private fun SupportedAlgorithmsContainerIso.acceptsDeviceAuth(document: Document): Boolean {
@@ -110,7 +110,7 @@ private fun SupportedAlgorithmsContainerIso.acceptsDeviceAuth(document: Document
     }
 }
 
-private fun CoseHeaderLegacy.publicKeyOrNull(): PublicKey? =
+private fun CoseHeaderMdoc.publicKeyOrNull(): PublicKey? =
     publicKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
 
 /** The algorithm in the protected header of the JWS [compact], or `null` if it can't be read. */

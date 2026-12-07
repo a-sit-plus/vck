@@ -2,9 +2,9 @@ package at.asitplus.wallet.lib.data
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.wallet.lib.cbor.CoseHeaderStatusList
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignature
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureFun
 import at.asitplus.wallet.lib.cbor.protectedType
@@ -16,7 +16,7 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlin.time.Instant
 
 data class StatusListCwt(
-    val value: CoseSign1<CoseHeaderLegacy, ByteArray>,
+    val value: CoseSign1<CoseHeaderStatusList, ByteArray>,
     override val resolvedAt: Instant?,
 ) : StatusListToken() {
 

@@ -1,7 +1,6 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.iso.CoseHeaderLegacy
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.SignCose
@@ -16,9 +15,9 @@ import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlinx.serialization.builtins.serializer
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.builtins.serializer
 
 /**
  * Verification of issuer signatures against a list of trusted issuer certificates, see
@@ -176,9 +175,12 @@ private suspend fun signJws(
 ).getOrThrow()
 
 private suspend fun signCose(keyMaterial: KeyMaterial) =
-    SignCose<ByteArray>(keyMaterial, unprotectedHeaderModifier = CoseHeaderCertificate())(
-        header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
-        unprotectedLabels = setOf(),
+    SignCose<CoseHeaderMdoc, ByteArray>(
+        keyMaterial,
+        CoseHeaderMdoc,
+        unprotectedHeaderIdentifier = CoseHeaderCertificate(),
+    )(
+        type = null,
         payload = byteArrayOf(1, 2, 3),
         serializer = kotlinx.serialization.builtins.ByteArraySerializer(),
     ).getOrThrow()

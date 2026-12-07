@@ -12,8 +12,8 @@ import kotlinx.serialization.Serializable
 data class DeviceAuth(
     @SerialName("deviceSignature")
     @Serializable(with = CoseSign1BytesSerializer::class)
-    val deviceSignature: CoseSign1<CoseHeaderLegacy, ByteArray>? = null,
+    val deviceSignature: CoseSign1<CoseHeaderMdoc, ByteArray>? = null,
     @SerialName("deviceMac")
     @Serializable(with = CoseMac0BytesSerializer::class)
-    val deviceMac: CoseMac0<CoseHeaderLegacy, ByteArray>? = null,
+    val deviceMac: CoseMac0<CoseHeaderMdoc, ByteArray>? = null,
 )

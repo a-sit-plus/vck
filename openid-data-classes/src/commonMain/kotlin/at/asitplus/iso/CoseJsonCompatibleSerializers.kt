@@ -68,16 +68,16 @@ open class CoseMac0JsonCompatibleSerializer<H : CoseHeader, P>(
 }
 
 /** Serializes [IssuerSigned.issuerAuth], see [CoseSign1JsonCompatibleSerializer]. */
-object IssuerAuthSerializer : CoseSign1JsonCompatibleSerializer<CoseHeaderLegacy, MobileSecurityObject>(
-    CoseHeaderLegacy.serializer(), MobileSecurityObject.serializer()
+object IssuerAuthSerializer : CoseSign1JsonCompatibleSerializer<CoseHeaderMdoc, MobileSecurityObject>(
+    CoseHeaderMdoc.serializer(), MobileSecurityObject.serializer()
 )
 
 /** Serializes a `COSE_Sign1` with a detached or byte string payload, see [CoseSign1JsonCompatibleSerializer]. */
-object CoseSign1BytesSerializer : CoseSign1JsonCompatibleSerializer<CoseHeaderLegacy, ByteArray>(
-    CoseHeaderLegacy.serializer(), ByteArraySerializer()
+object CoseSign1BytesSerializer : CoseSign1JsonCompatibleSerializer<CoseHeaderMdoc, ByteArray>(
+    CoseHeaderMdoc.serializer(), ByteArraySerializer()
 )
 
 /** Serializes a `COSE_Mac0` with a detached or byte string payload, see [CoseMac0JsonCompatibleSerializer]. */
-object CoseMac0BytesSerializer : CoseMac0JsonCompatibleSerializer<CoseHeaderLegacy, ByteArray>(
-    CoseHeaderLegacy.serializer(), ByteArraySerializer()
+object CoseMac0BytesSerializer : CoseMac0JsonCompatibleSerializer<CoseHeaderMdoc, ByteArray>(
+    CoseHeaderMdoc.serializer(), ByteArraySerializer()
 )
