@@ -20,12 +20,11 @@ import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.sha256
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -242,8 +241,7 @@ class Verifier(keyMaterial: KeyMaterial) {
         //val elementValue = issuerSignedItem.value.elementValue.toString().shouldNotBeNull()
         val issuerHash = mdlItems.entries.first { it.key == issuerSignedItem.value.digestId }.shouldNotBeNull().value
         // The digest is over IssuerSignedItemBytes, i.e. the encoded item as a byte string wrapped in CBOR tag 24
-        val verifierHash = coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), issuerSignedItem.serialized)
-            .wrapInCborTag(24).sha256()
+        val verifierHash = CborRaw.deserialize(issuerSignedItem.serialized).embedded().encoded.sha256()
         verifierHash.encodeToString(Base16(true)) shouldBe issuerHash.encodeToString(Base16(true))
     }
 }

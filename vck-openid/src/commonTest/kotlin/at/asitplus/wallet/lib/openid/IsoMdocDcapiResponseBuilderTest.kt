@@ -12,7 +12,6 @@ import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.ClaimDescription
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
@@ -23,6 +22,7 @@ import at.asitplus.signum.indispensable.PrivateKey
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.SecretExposure
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
@@ -149,12 +149,11 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             namespaces = deviceNameSpaceBytes,
         )
 
-        val walletSidePayload = coseCompliantSerializer
-            .encodeToByteArray(ByteStringWrapper(deviceAuthentication))
-            .wrapInCborTag(24)
-        val verifierSidePayload = coseCompliantSerializer
-            .encodeToByteArray(coseCompliantSerializer.encodeToByteArray(deviceAuthentication))
-            .wrapInCborTag(24)
+        val walletSidePayload = CborRaw.deserialize(
+            coseCompliantSerializer.encodeToByteArray(ByteStringWrapper(deviceAuthentication))
+        ).tagged(24u).encoded
+        val verifierSidePayload = CborRaw.deserialize(coseCompliantSerializer.encodeToByteArray(deviceAuthentication))
+            .embedded().encoded
 
         walletSidePayload.contentEquals(verifierSidePayload) shouldBe true
     }

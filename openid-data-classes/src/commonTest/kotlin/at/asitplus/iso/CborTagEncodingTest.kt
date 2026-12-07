@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package at.asitplus.iso
 
 import at.asitplus.testballoon.matrix.matrixSuite

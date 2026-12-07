@@ -4,14 +4,12 @@ import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigestList
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
-import kotlinx.serialization.builtins.ByteArraySerializer
 
 /**
  * Whether the digest of this issuer-signed item, over the bytes it was encoded with (not a re-encoding of its value),
@@ -25,7 +23,7 @@ internal suspend fun ByteStringWrapper<IssuerSignedItem>.matchesDigest(
 ): Boolean {
     val issuerHash = valueDigests?.entries?.firstOrNull { it.key == value.digestId } ?: return false
     // The digest is over IssuerSignedItemBytes, i.e. the encoded item as a byte string wrapped in CBOR tag 24
-    val input = coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), serialized).wrapInCborTag(24)
+    val input = CborRaw.deserialize(serialized).embedded().encoded
     return digest.digest(input).contentEquals(issuerHash.value)
 }
 

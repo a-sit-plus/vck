@@ -15,12 +15,12 @@ import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.sha256
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseKeyParams
 import at.asitplus.signum.indispensable.cosef.CoseKeyType
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.fixture
@@ -111,7 +111,7 @@ val DocumentSerializationTest by matrixSuite {
                             + itemBytes.encodeToString(Base16()).lowercase()
                 )
                 // important here is wrapping in D818 before hashing it!
-                val itemHash = itemBytes.wrapInCborTag(24).sha256()
+                val itemHash = CborRaw.deserialize(itemBytes).tagged(24u).encoded.sha256()
                 shouldContain( // inside the mso
                     it.namespace.toHex()
                             + "a1" // map(1)

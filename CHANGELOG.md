@@ -195,6 +195,12 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `ZkDocumentData.certificateChain` uses Signum's `X5ChainSerializer`, which reads a single certificate or an
       array of them, and `ZkDocument.zkDocumentDataBytes` keeps the bytes as received, so it encodes byte-exactly again
     - `IdentifierInfoKey` reads an integer key before a text string, and rejects one out of the `Int` range
+    - CBOR tags are written through Signum's `CborRaw` (`embedded()` for tag 24, `tagged(18u)` for the status list
+      CWT) instead of by hand. Deprecate `wrapInCborTag` and `stripCborTag`, use `CborRaw.deserialize(bytes)` with
+      `embedded()`, `tagged(tag)`, `untagged` or `unwrapEmbedded()`
+    - BREAKING: Remove `ReserializableByteStringSerializer`: Signum's `ByteStringWrapperSerializer`, the default
+      serializer of `ByteStringWrapper`, writes `serialized` itself, so `DocRequest.itemsRequest`,
+      `DeviceRequest.deviceRequestInfo` and `DocRequestInfo.docResponseEncryption` keep their bytes as before
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

@@ -35,7 +35,6 @@ data class DocRequestInfo(
     val zkRequest: ZkRequest? = null,
     /** `EncryptionParametersBytes = #6.24(bstr .cbor EncryptionParameters)` (ISO/IEC DIS 18013-5:2026, 10.2.4). */
     @SerialName("docResponseEncryption")
-    @Serializable(with = ReserializableByteStringSerializer::class)
     @ValueTags(24U)
     val docResponseEncryption: ByteStringWrapper<EncryptionParameters>? = null,
     /**

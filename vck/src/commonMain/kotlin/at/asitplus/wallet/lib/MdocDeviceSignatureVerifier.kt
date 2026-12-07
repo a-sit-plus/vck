@@ -4,7 +4,7 @@ import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.Document
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.SessionTranscript
-import at.asitplus.iso.wrapInCborTag
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKey
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKeyFun
@@ -51,7 +51,7 @@ class MdocDeviceSignatureVerifier @JvmOverloads constructor(
  * `DeviceAuthentication` over [sessionTranscript], wrapped in CBOR tag 24 (ISO/IEC 18013-5:2021, 9.1.3.4).
  */
 internal fun Document.deviceAuthenticationBytes(sessionTranscript: SessionTranscript): ByteArray =
-    coseCompliantSerializer.encodeToByteArray(
+    CborRaw.deserialize(
         coseCompliantSerializer.encodeToByteArray(
             DeviceAuthentication(
                 type = DeviceAuthentication.TYPE,
@@ -60,4 +60,4 @@ internal fun Document.deviceAuthenticationBytes(sessionTranscript: SessionTransc
                 namespaces = deviceSigned.namespaces,
             )
         )
-    ).wrapInCborTag(24)
+    ).embedded().encoded

@@ -1,6 +1,7 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -31,11 +32,11 @@ data class ReaderAuthentication(
 
     companion object {
         fun detachedPayload(request: DocRequest, transcript: SessionTranscript): ByteArray =
-            coseCompliantSerializer.encodeToByteArray(
+            CborRaw.deserialize(
                 coseCompliantSerializer.encodeToByteArray(
                     ReaderAuthentication("ReaderAuthentication", transcript, request.itemsRequest.originalBytes())
                 )
-            ).wrapInCborTag(24)
+            ).embedded().encoded
     }
 
     override fun equals(other: Any?): Boolean {
@@ -74,7 +75,7 @@ data class ReaderAuthenticationAll(
 
     companion object {
         fun detachedPayload(request: DeviceRequest, transcript: SessionTranscript): ByteArray =
-            coseCompliantSerializer.encodeToByteArray(
+            CborRaw.deserialize(
                 coseCompliantSerializer.encodeToByteArray(
                     ReaderAuthenticationAll(
                         "ReaderAuthenticationAll",
@@ -83,7 +84,7 @@ data class ReaderAuthenticationAll(
                         request.deviceRequestInfo?.originalBytes(),
                     )
                 )
-            ).wrapInCborTag(24)
+            ).embedded().encoded
     }
 
     override fun equals(other: Any?): Boolean {

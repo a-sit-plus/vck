@@ -6,12 +6,12 @@ import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.SessionTranscript
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.Base64URLTransactionDataSerializer
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.digest
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
@@ -102,9 +102,7 @@ fun calculateIsoDeviceAuthenticationBytes(
         docType = input.docType,
         namespaces = input.deviceNameSpaceBytes
     )
-    coseCompliantSerializer
-        .encodeToByteArray(ByteStringWrapper(deviceAuthentication))
-        .wrapInCborTag(24)
+    CborRaw.deserialize(coseCompliantSerializer.encodeToByteArray(deviceAuthentication)).embedded().encoded
 }
 
 /**

@@ -5,12 +5,12 @@ import at.asitplus.catching
 import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.keyAgreement
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseMac0
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
@@ -59,7 +59,7 @@ internal suspend fun Document.verifyDeviceMac(
 
 /** `SessionTranscriptBytes`, i.e. the encoded [SessionTranscript] wrapped in CBOR tag 24 (ISO/IEC 18013-5:2021, 9.1.5.1). */
 internal fun SessionTranscript.sessionTranscriptBytes(): ByteArray =
-    coseCompliantSerializer.encodeToByteArray(coseCompliantSerializer.encodeToByteArray(this)).wrapInCborTag(24)
+    CborRaw.deserialize(coseCompliantSerializer.encodeToByteArray(this)).embedded().encoded
 
 private fun ByteArray.contentEqualsConstantTime(other: ByteArray): Boolean {
     if (size != other.size) return false

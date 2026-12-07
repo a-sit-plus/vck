@@ -21,8 +21,6 @@ import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
-import at.asitplus.iso.stripCborTag
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseKeyParams
@@ -31,6 +29,7 @@ import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapperSerializer
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -226,9 +225,11 @@ private inline fun <reified P> CoseSign1<CoseHeaderMdoc, P>.received(): CoseSign
  *
  * See ISO/IEC 18013-5:2021, 9.1.2.4 Signing method and structure for MSO
  */
-fun MobileSecurityObject.serializeForIssuerAuth() = coseCompliantSerializer.encodeToByteArray(
-    ByteStringWrapperSerializer(MobileSecurityObject.serializer()), ByteStringWrapper(this)
-).wrapInCborTag(24)
+fun MobileSecurityObject.serializeForIssuerAuth() = CborRaw.deserialize(
+    coseCompliantSerializer.encodeToByteArray(
+        ByteStringWrapperSerializer(MobileSecurityObject.serializer()), ByteStringWrapper(this)
+    )
+).tagged(24u).encoded
 
 /**
  * Deserializes the structure from the [IssuerSigned.issuerAuth] is deserialized:
@@ -242,7 +243,7 @@ fun MobileSecurityObject.serializeForIssuerAuth() = coseCompliantSerializer.enco
 private fun MobileSecurityObject.Companion.deserializeFromIssuerAuth(it: ByteArray) = catching {
     coseCompliantSerializer.decodeFromByteArray(
         ByteStringWrapperSerializer(serializer()),
-        it.stripCborTag(24)
+        CborRaw.deserialize(it).untagged.encoded
     ).value
 }
 

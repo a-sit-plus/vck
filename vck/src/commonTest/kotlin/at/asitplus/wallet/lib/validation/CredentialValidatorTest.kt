@@ -7,7 +7,6 @@ import at.asitplus.iso.IssuerSignedList
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
-import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.signum.indispensable.cosef.CoseSign1
@@ -651,5 +650,5 @@ private fun ByteArray.withNonPreferredMapSize(): ByteArray {
 
 /** `IssuerSignedItemBytes`, the input of its digest (ISO/IEC 18013-5:2021, 9.1.2.5). */
 private fun ByteStringWrapper<IssuerSignedItem>.itemBytes() =
-    coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), serialized).wrapInCborTag(24)
+    CborRaw.deserialize(serialized).embedded().encoded
 
