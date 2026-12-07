@@ -223,6 +223,19 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       and `JwtTokenVerificationService`. It replaces the hard-coded ES256, P-256 and SHA-256 defaults
     - `OAuth2ProtocolClient` uses JAR if the authorization server lists the algorithm of the key of
       `OAuth2Client.signPushedAuthorizationRequest` in `request_object_signing_alg_values_supported`, instead of ES256
+    - `OpenId4VpHolder.getMatchingCredentials` returns only credentials whose algorithms the verifier accepts by the
+      `vp_formats_supported` of its request (OpenID4VP 1.0, Appendix B): the issuer's, and the one of the holder key
+      `Holder.holderKeyResolver` resolves for the credential. The holder checks the presentation against the
+      algorithms it is actually signed with, instead of against its own `supportedAlgorithms`
+    - The verifier rejects a key binding JWT, presentation JWT or device signature signed with an algorithm the
+      `kb-jwt_alg_values`, `alg_values` or `deviceauth_alg_values` of its request do not list, see
+      `PresentationContext.acceptedAlgorithms`. COSE algorithms match by the rule of OpenID4VP 1.0, B.2.2: ESP256
+      accepts an ES256 signature by a P-256 key, as `LegacyCoseHeaderAlgorithmExtractor` writes it
+    - Add `acceptsJws` and `acceptsCose` to match algorithms against such values
+    - Add `holderKeyAlgorithms` to `OpenId4VpHolder`, advertised as `kb-jwt_alg_values` and `deviceauth_alg_values`,
+      defaulting to `supportedAlgorithms`, which are advertised for the issuer signatures and request objects
+    - The presentation report names a device key of the MSO that can not be decoded as such, instead of as an issuer
+      signature that did not verify
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

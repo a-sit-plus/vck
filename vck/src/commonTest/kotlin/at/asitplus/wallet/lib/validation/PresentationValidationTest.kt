@@ -6,7 +6,11 @@ import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
+import at.asitplus.openid.SupportedAlgorithmsContainerIso
+import at.asitplus.openid.SupportedAlgorithmsContainerJwt
+import at.asitplus.openid.SupportedAlgorithmsContainerSdJwt
 import at.asitplus.openid.TransactionDataBase64Url
+import at.asitplus.openid.VpFormatsSupported
 import at.asitplus.openid.digest
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.KeyAgreementPublicValue
@@ -15,6 +19,7 @@ import at.asitplus.signum.indispensable.cosef.CoseMacCreator
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
+import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.kdf.HKDF
 import at.asitplus.signum.indispensable.kdf.deriveKey
@@ -68,7 +73,11 @@ private fun presentationContext(
     requireHolderBinding: Boolean = true,
     transactionData: List<TransactionDataBase64Url>? = null,
     sessionTranscript: SessionTranscript? = null,
-) = PresentationContext(CHALLENGE, AUDIENCE, sessionTranscript, transactionData, requireHolderBinding)
+    acceptedAlgorithms: VpFormatsSupported? = null,
+) = PresentationContext(
+    CHALLENGE, AUDIENCE, sessionTranscript, transactionData, requireHolderBinding,
+    acceptedAlgorithms = acceptedAlgorithms,
+)
 
 private val PresentationValidationResult.checks get() = report.checks.shouldBeInstanceOf<PresentationChecks>()
 
@@ -242,6 +251,28 @@ val PresentationValidationTest by matrixSuite {
             result.checks.challenge.shouldBeInstanceOf<Blocked>()
         }
 
+        "a key binding JWT signed with an algorithm the kb-jwt_alg_values of the request do not list fails" {
+            val issuance = issuance()
+            val sdJwt = issuance.presentedSdJwt()
+            val input = PresentationValidationInput.SdJwt(sdJwt + keyBinding(sdJwt, issuance.holderKey))
+            val listing = { algorithm: JwsAlgorithm ->
+                VpFormatsSupported(
+                    dcSdJwt = SupportedAlgorithmsContainerSdJwt(kbJwtAlgorithmStrings = setOf(algorithm.identifier))
+                )
+            }
+
+            val accepted = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES256))
+            )
+            val rejected = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES384))
+            )
+
+            accepted.checks.signature shouldBe Passed
+            rejected.checks.signature.shouldBeInstanceOf<Failed>()
+            rejected.report.decision shouldBe REJECTED
+        }
+
         "an SD-JWT without cnf fails the signature of the key binding JWT, whichever key signed it" {
             val issuance = issuance()
             val sdJwt = issuance.sdJwtWithPayload { JsonObject(it - "cnf") }
@@ -323,6 +354,26 @@ val PresentationValidationTest by matrixSuite {
             result.report.decision shouldBe ACCEPTED
             result.report.children.shouldHaveSize(2)
             result.presentation.shouldBeInstanceOf<ValidatedPresentation.VpJwt>().credentials.shouldHaveSize(2)
+        }
+
+        "signed with an algorithm the alg_values of the request do not list fails" {
+            val issuance = issuance()
+            val input = PresentationValidationInput.VpJwt(issuance.vpJwt(listOf(issuance.vcJwt())))
+            val listing = { algorithm: JwsAlgorithm ->
+                VpFormatsSupported(
+                    vcJwt = SupportedAlgorithmsContainerJwt(algorithmStrings = setOf(algorithm.identifier))
+                )
+            }
+
+            val accepted = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES256))
+            )
+            val rejected = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES384))
+            )
+
+            accepted.checks.signature shouldBe Passed
+            rejected.checks.signature.shouldBeInstanceOf<Failed>()
         }
 
         "another nonce or audience fails" {
@@ -420,6 +471,34 @@ val PresentationValidationTest by matrixSuite {
                 PresentationValidationInput.MdocDocument(issuance.document(transcript, EphemeralKeyWithoutCert())),
                 presentationContext(sessionTranscript = transcript),
             ).checks.signature.shouldBeInstanceOf<Failed>()
+        }
+
+        "deviceauth_alg_values accept ES256 by a P-256 key if they list ES256 or ESP256 (OpenID4VP 1.0, B.2.2)" {
+            val issuance = issuance()
+            val transcript = sessionTranscript()
+            val input = PresentationValidationInput.MdocDocument(issuance.document(transcript))
+            val listing = { algorithm: CoseAlgorithm.Signature ->
+                VpFormatsSupported(
+                    msoMdoc = SupportedAlgorithmsContainerIso(deviceAuthAlgorithmInts = setOf(algorithm.coseValue))
+                )
+            }
+
+            val outcomes = listOf(
+                CoseAlgorithm.Signature.ES256,
+                CoseAlgorithm.Signature.ESP256,
+                CoseAlgorithm.Signature.ES384,
+                CoseAlgorithm.Signature.ESP384,
+            ).associateWith { algorithm ->
+                issuance.validatePresentation(
+                    input,
+                    presentationContext(sessionTranscript = transcript, acceptedAlgorithms = listing(algorithm)),
+                ).checks.signature
+            }
+
+            outcomes[CoseAlgorithm.Signature.ES256] shouldBe Passed
+            outcomes[CoseAlgorithm.Signature.ESP256] shouldBe Passed
+            outcomes[CoseAlgorithm.Signature.ES384].shouldBeInstanceOf<Failed>()
+            outcomes[CoseAlgorithm.Signature.ESP384].shouldBeInstanceOf<Failed>()
         }
 
         "without a session transcript the device signature is blocked" {

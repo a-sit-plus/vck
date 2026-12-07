@@ -3,6 +3,7 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.TransactionDataBase64Url
+import at.asitplus.openid.VpFormatsSupported
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.KeyBindingJws
@@ -60,6 +61,13 @@ data class PresentationContext @JvmOverloads constructor(
      * can not be verified, only those with a `deviceSignature`.
      */
     val eReaderKey: KeyAgreementPrivateValue.ECDH? = null,
+    /**
+     * The algorithms the request accepts for the holder's proof, i.e. the `vp_formats_supported` of its client metadata
+     * (OpenID4VP 1.0, Appendix B): the key binding JWT has to be signed with one of `kb-jwt_alg_values`, the device
+     * signature with one of `deviceauth_alg_values` (B.2.2), and the presentation JWT with one of `alg_values`. An
+     * absent list, or `null`, restricts nothing.
+     */
+    val acceptedAlgorithms: VpFormatsSupported? = null,
 ) {
     companion object {
         /**
