@@ -25,7 +25,7 @@ import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.signum.indispensable.josef.jsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
@@ -45,6 +45,8 @@ import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
 import at.asitplus.wallet.lib.jws.SUPPORTED_JWE_ENCRYPTION_ALGORITHMS
+import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
@@ -132,9 +134,9 @@ class OpenId4VpHolder @JvmOverloads constructor(
     )
 
     private val supportedJwsAlgorithms = supportedAlgorithms
-        .mapNotNull { it.toJwsAlgorithm().getOrNull()?.identifier }
+        .mapNotNull { catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull()?.identifier }
     private val supportedCoseAlgorithms = supportedAlgorithms
-        .mapNotNull { it.toCoseAlgorithm().getOrNull()?.coseValue }
+        .mapNotNull { catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull()?.coseValue }
     private val authorizationRequestValidator = AuthorizationRequestValidator(
         walletNonceMapStore = walletNonceMapStore,
         allowedDcApiOriginSchemes = allowedDcApiOriginSchemes,
@@ -375,10 +377,10 @@ class OpenId4VpHolder @JvmOverloads constructor(
     }
 
     private fun RequestParametersFrom<AuthenticationRequestParameters>.extractLeafCertKey(): JsonWebKey? =
-        (this as? RequestParametersFrom.Jws<AuthenticationRequestParameters>)?.jws?.let {
-            (it as? JwsCompact)?.jwsHeader?.certificateChain?.firstOrNull()?.publicKey
-                ?.toJsonWebKey()
-        }
+        ((this as? RequestParametersFrom.Jws<AuthenticationRequestParameters>)?.jws as? JwsCompact.Raw)
+            ?.let { catchingUnwrapped { it.jwsHeader }.getOrNull() }
+            ?.let { catchingUnwrapped { it.parseCertificateChain() }.getOrNull() }
+            ?.firstOrNull()?.publicKey?.jsonWebKey
 
     /**
      * Matches the presentation request from [preparationState] against the holder's available credentials.

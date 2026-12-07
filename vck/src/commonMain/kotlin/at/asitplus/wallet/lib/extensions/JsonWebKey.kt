@@ -17,7 +17,7 @@ fun Collection<JsonWebKey>.getEncryptionTargetKey(): JsonWebKey? =
             ?: ecKeys.firstOrNull()
     }
 
+/** The SHA-256 JWK thumbprint (RFC 7638) of this key, without the URN prefix of [JsonWebKey.jwkThumbprint]. */
 fun JsonWebKey.sessionTranscriptThumbprint(): ByteArray =
-    jwkThumbprint.removePrefix("urn:ietf:params:oauth:jwk-thumbprint:sha256:")
-        .decodeToByteArray(Base64UrlStrict)
+    jwkThumbprint.substringAfterLast(':').decodeToByteArray(Base64UrlStrict)
 

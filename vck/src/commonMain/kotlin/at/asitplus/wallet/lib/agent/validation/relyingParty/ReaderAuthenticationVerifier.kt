@@ -2,12 +2,15 @@ package at.asitplus.wallet.lib.agent.validation.relyingParty
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.ReaderAuthentication
 import at.asitplus.iso.ReaderAuthenticationAll
 import at.asitplus.iso.SessionTranscript
-import at.asitplus.signum.indispensable.cosef.CoseSigned
-import at.asitplus.signum.indispensable.cosef.toCoseKey
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.cosef.coseKey
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKey
@@ -71,12 +74,11 @@ class ReaderAuthenticationVerifier(
     }
 
     private suspend fun verify(
-        signature: CoseSigned<ByteArray>,
+        signature: CoseSign1<CoseHeaderLegacy, ByteArray>,
         detachedPayload: ByteArray
     ): KmmResult<CertificateChain> = catching {
-        require(signature.payload == null) { "Reader authentication must use a detached payload" }
-        val encodedChain = signature.protectedHeader.certificateChain
-            ?: signature.unprotectedHeader?.certificateChain
+        require(signature.isDetached) { "Reader authentication must use a detached payload" }
+        val encodedChain = signature.header.certificateChain
             ?: throw IllegalArgumentException("Reader authentication has no x5chain")
         require(encodedChain.isNotEmpty()) { "Reader authentication has an empty x5chain" }
         val chain = encodedChain.map { bytes ->
@@ -84,7 +86,7 @@ class ReaderAuthenticationVerifier(
                 throw IllegalArgumentException("Invalid reader authentication certificate", cause)
             }
         }
-        val signer = chain.first().publicKey.toCoseKey().getOrThrow()
+        val signer = chain.first().publicKey.coseKey
         verifySignature(signature, signer, byteArrayOf(), detachedPayload).getOrThrow()
         chain
     }

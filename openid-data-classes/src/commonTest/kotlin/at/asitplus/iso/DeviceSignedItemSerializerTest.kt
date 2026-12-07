@@ -1,11 +1,7 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.Signature
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.shouldBe
@@ -51,21 +47,8 @@ val DeviceSignedItemSerializerTest by matrixSuite {
             key = elementId,
             value = Random.nextBytes(32),
         )
-        val protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256)
-        val issuerAuth = CoseSigned.create(
-            protectedHeader,
-            null,
-            null,
-            RsaSignature(byteArrayOf()),
-            MobileSecurityObject.serializer()
-        )
-        val deviceAuth = CoseSigned.create(
-            protectedHeader,
-            null,
-            null,
-            RsaSignature(byteArrayOf()),
-            ByteArraySerializer()
-        )
+        val issuerAuth = detachedCoseSign1<MobileSecurityObject>()
+        val deviceAuth = detachedCoseSign1<ByteArray>()
 
         val doc = Document(
             docType = uuid4().toString(),

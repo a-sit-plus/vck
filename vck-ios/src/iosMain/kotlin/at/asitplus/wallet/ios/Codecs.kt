@@ -4,10 +4,11 @@ package at.asitplus.wallet.ios
 
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.signum.internals.toByteArray
 import at.asitplus.signum.internals.toNSData
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import platform.Foundation.NSData
@@ -51,17 +52,15 @@ class CoseCodec<T : Any>(private val serializer: KSerializer<T>) {
 /**
  * Parses a compact JWS and decodes its payload as JSON, e.g. a key attestation for `JwtProofCreator`'s
  * `loadKeyAttestation` with `JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())`,
- * or a Wallet Instance Attestation with `JwsCompactCodec<JsonWebToken>`. Swift can not call the reified factory of
- * [JwsCompactTyped]. Does not verify the signature. Throws like [JoseCodec].
+ * or a Wallet Instance Attestation with `JwsCompactCodec<JwtPayloadLegacy>`. Swift can not call the reified factory of
+ * [JwsCompact]. Does not verify the signature. Throws like [JoseCodec].
  */
 class JwsCompactCodec<P : Any>(private val serializer: KSerializer<P>) {
 
     @Throws(IllegalArgumentException::class)
-    fun decodeFromString(string: String): JwsCompactTyped<P> {
-        val jws = JwsCompact(string)
-        return JwsCompactTyped(jws, jws.getPayload(serializer).getOrThrow())
-    }
+    fun decodeFromString(string: String): JwsCompact<JwsHeaderLegacy, P> =
+        JwsCompact.Raw(string).typed(serializer, JwsHeaderLegacy.serializer())
 
     /** The compact serialization, as it was signed. */
-    fun encodeToString(value: JwsCompactTyped<P>): String = value.jws.toString()
+    fun encodeToString(value: JwsCompact<JwsHeaderLegacy, P>): String = value.raw.toString()
 }

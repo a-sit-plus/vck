@@ -3,9 +3,9 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 
 /** Whether a `cnf` is present, which SD-JWT VC, 2.2.2.3 requires if cryptographic key binding is supported. */
 internal fun VerifiableCredentialSdJwt.isHolderBound(): Boolean = confirmationClaim != null
@@ -28,6 +28,6 @@ internal fun VerifiableCredentialJws.holderKey(): PublicKey? =
     subject?.takeIf { it.startsWith(DID_KEY_PREFIX) }
         ?.let { catchingUnwrapped { PublicKey.fromDid(it) }.getOrNull() }
 
-private fun ConfirmationClaim?.holderKey(): PublicKey? = this?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
+private fun ConfirmationClaim?.holderKey(): PublicKey? = this?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
 
 private const val DID_KEY_PREFIX = "did:key:"

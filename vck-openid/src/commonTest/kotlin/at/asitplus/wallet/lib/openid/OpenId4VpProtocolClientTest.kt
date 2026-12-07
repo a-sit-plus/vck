@@ -8,17 +8,19 @@ import at.asitplus.openid.RelyingPartyMetadata
 import at.asitplus.openid.RequestObjectParameters
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.decodeFromFormUrlEncoded
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.HttpErrorResponseException
 import at.asitplus.wallet.lib.ReceivedHttpResponse
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.MediaTypes
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
 import at.asitplus.wallet.lib.oauth2.formParameters
@@ -92,7 +94,7 @@ val OpenId4VpProtocolClientTest by matrixSuite {
 
     /** The parameters of the request object of this request, as served for a GET. */
     suspend fun CreatedRequest.requestObjectParameters(): AuthenticationRequestParameters =
-        JwsCompactTyped<AuthenticationRequestParameters>(
+        JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(
             loadRequestObject.shouldNotBeNull().invoke(null).getOrThrow()
         ).payload
 

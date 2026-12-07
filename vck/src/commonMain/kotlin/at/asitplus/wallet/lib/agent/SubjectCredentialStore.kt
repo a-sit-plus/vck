@@ -10,10 +10,11 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.fromAsn1
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.leaf
@@ -27,14 +28,19 @@ import at.asitplus.wallet.lib.data.VcDataModelConstants.VERIFIABLE_CREDENTIAL
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SdJwtSigned
+import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import io.ktor.utils.io.core.toByteArray
 import io.matthewnelson.encoding.base64.Base64
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlin.String
@@ -92,12 +98,12 @@ interface SubjectCredentialStore {
                 fun fromString(
                     input: String
                 ): KmmResult<Vc> = catching {
-                    JwsCompactTyped<VerifiableCredentialJws>(input).let { vcJws ->
+                    JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(input).let { vcJws ->
                         Vc(
                             vcSerialized = input,
                             vc = vcJws.payload,
                             renewalInfo = null,
-                            issuer = vcJws.jws.jwsHeader.certificateChain?.leaf,
+                            issuer = vcJws.header.parseCertificateChain()?.leaf,
                             schemeIdentifier = vcJws.payload.vc.type.first { it != VERIFIABLE_CREDENTIAL },
                         )
                     }
@@ -128,28 +134,31 @@ interface SubjectCredentialStore {
 
             override val credentialFormat: CredentialFormatEnum = CredentialFormatEnum.DC_SD_JWT
 
+            @Transient
+            private var decodedCache: SdJwtDecoded? = null
+
             /**
              * The view of this SD-JWT with all its disclosures applied, from which claims are matched and disclosures
-             * selected. Derived from [vcSerialized] on first use; as a delegated property it is neither serialized
-             * nor part of [equals].
+             * selected. Derived from [vcSerialized] on first use, and kept; it is neither serialized nor part of
+             * [equals].
              */
-            val decoded: SdJwtDecoded by lazy {
-                SdJwtDecoded(SdJwtSigned.parseCatching(vcSerialized).getOrThrow())
-            }
+            @Throws(IllegalArgumentException::class, CancellationException::class)
+            suspend fun decoded(): SdJwtDecoded = decodedCache
+                ?: SdJwtDecoded(SdJwtSigned.parseCatching(vcSerialized).getOrThrow()).also { decodedCache = it }
 
             companion object {
                 /** Parses from a serialized [SdJwtSigned] (being a JWS with disclosures appended) */
-                fun fromString(
+                suspend fun fromString(
                     input: String
                 ): KmmResult<SdJwt> = catching {
                     SdJwtSigned.parseCatching(input).getOrThrow().let { sdJwt ->
-                        val payload = sdJwt.jws.getPayload<VerifiableCredentialSdJwt>().getOrThrow()
+                        val payload = sdJwt.jws.getPayload<VerifiableCredentialSdJwt>()
                         SdJwt(
                             vcSerialized = input,
                             sdJwt = payload,
                             disclosures = SdJwtDecoded(sdJwt).validDisclosures,
                             renewalInfo = null,
-                            issuer = sdJwt.jws.jwsHeader.certificateChain?.leaf,
+                            issuer = sdJwt.jws.jwsHeader.parseCertificateChain()?.leaf,
                             schemeIdentifier = payload.verifiableCredentialType,
                         )
                     }
@@ -246,7 +255,7 @@ interface SubjectCredentialStore {
                         vcSerialized = credential.vcJws,
                         vc = (validated as ValidatedCredential.VcJwt).credential,
                         renewalInfo = prepared.renewalInfo,
-                        issuer = credential.signedVcJws.jws.jwsHeader.certificateChain?.leaf,
+                        issuer = credential.signedVcJws.header.parseCertificateChain()?.leaf,
                         schemeIdentifier = credential.scheme.vcType,
                     )
 
@@ -255,7 +264,7 @@ interface SubjectCredentialStore {
                         sdJwt = (validated as ValidatedCredential.SdJwtVc).credential,
                         disclosures = validated.decoded.validDisclosures,
                         renewalInfo = prepared.renewalInfo,
-                        issuer = credential.signedSdJwtVc.jws.jwsHeader.certificateChain?.leaf,
+                        issuer = credential.signedSdJwtVc.jws.jwsHeader.parseCertificateChain()?.leaf,
                         schemeIdentifier = credential.scheme.sdJwtType,
                     )
 
@@ -271,9 +280,13 @@ interface SubjectCredentialStore {
     }
 }
 
-/** The issuer certificate of an ISO credential, the first one of the `x5chain` in [this] `issuerAuth`. */
-private fun CoseSigned<*>.issuerCertificate(): Certificate? =
-    unprotectedHeader?.certificateChain?.firstOrNull()?.let { Certificate.fromAsn1(it) }
+/**
+ * The issuer certificate of an ISO credential, the first one of the `x5chain` in the unprotected bucket of [this]
+ * `issuerAuth`.
+ */
+private fun CoseSign1<CoseHeaderLegacy, *>.issuerCertificate(): Certificate? =
+    header.certificateChain?.takeIf { CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN in unprotectedLabels }
+        ?.firstOrNull()?.let { Certificate.fromAsn1(it) }
 
 /**
  * Holds all information needed to refresh a credential, pass it to `OpenId4VciClient.refreshCredentialReturningResult`.

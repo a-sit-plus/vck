@@ -71,7 +71,9 @@ val OidvciProofsTest by matrixSuite {
             }
 
             var client = OpenId4VciClient(
-                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+                proofCreators = listOf(
+                    JwtProofCreator(runBlocking { EphemeralKeyWithoutCert() }, oauth2Client.clientId)
+                )
             )
         }
     } - {

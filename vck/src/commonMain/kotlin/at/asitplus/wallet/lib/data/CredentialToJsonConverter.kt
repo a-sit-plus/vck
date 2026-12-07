@@ -28,12 +28,12 @@ object CredentialToJsonConverter {
      * payload is no JSON object, instead of returning an empty object: that would be a credential without claims,
      * which a DCQL query without claims matches (OpenID4VP 1.0, 6.4.1).
      */
-    fun toJsonElement(credential: SubjectCredentialStore.StoreEntry): JsonElement = when (credential) {
+    suspend fun toJsonElement(credential: SubjectCredentialStore.StoreEntry): JsonElement = when (credential) {
         is SubjectCredentialStore.StoreEntry.Vc -> toJsonElement(credential.vc)
 
         // The claims as RFC 9901, 7.1 processes them, so that the positions DCQL selects are those of
         // SdJwtDecoded.disclosuresByPath, from which the disclosures to present are taken
-        is SubjectCredentialStore.StoreEntry.SdJwt -> credential.decoded.reconstructedJsonObject
+        is SubjectCredentialStore.StoreEntry.SdJwt -> credential.decoded().reconstructedJsonObject
 
         is SubjectCredentialStore.StoreEntry.Iso -> credential.issuerSigned.toJsonObject()
     }

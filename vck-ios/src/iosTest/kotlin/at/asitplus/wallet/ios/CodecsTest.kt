@@ -2,6 +2,7 @@ package at.asitplus.wallet.ios
 
 import at.asitplus.dcapi.ios.IosDcApiMdocPreRequestSummary
 import at.asitplus.dcapi.request.IsoMdocRequest
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.EncryptionInfo
 import at.asitplus.iso.EncryptionParameters
 import at.asitplus.openid.IssuerMetadata
@@ -9,7 +10,6 @@ import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
-import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseKeyParams
 import at.asitplus.signum.indispensable.cosef.CoseKeyType
@@ -134,8 +134,8 @@ val CodecsTest by matrixSuite {
     }
 
     test("CoseCodec round trips through NSData") {
-        val codec = CoseCodec(CoseHeader.serializer())
-        val header = CoseHeader(algorithm = CoseAlgorithm.Signature.ES256)
+        val codec = CoseCodec(CoseHeaderLegacy.serializer())
+        val header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256)
 
         val decoded = codec.decode(codec.encode(header))
 

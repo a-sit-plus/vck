@@ -4,6 +4,7 @@ import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.PrimeFieldWeierstrassCurve
 import at.asitplus.signum.indispensable.iosEncoded
 import at.asitplus.signum.indispensable.josef.JsonWebKey
+import at.asitplus.signum.indispensable.josef.JwkCurve
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.ensureSize
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -33,7 +34,7 @@ val JsonWebKeyJvmTest by matrixSuite {
                 .ensureSize(ecCurve.coordinateLength.bytes.toInt())
             val yFromBc = (keyPair.public as ECPublicKey).w.affineY.toByteArray()
                 .ensureSize(ecCurve.coordinateLength.bytes.toInt())
-            val jsonWebKey = JsonWebKey.fromCoordinates(ecCurve, xFromBc, yFromBc).getOrThrow()
+            val jsonWebKey = JsonWebKey.fromCoordinates(JwkCurve.P256, xFromBc, yFromBc)
 
             jsonWebKey.x shouldBe xFromBc
             jsonWebKey.y shouldBe yFromBc
@@ -41,7 +42,7 @@ val JsonWebKeyJvmTest by matrixSuite {
             jsonWebKey.jwkThumbprint shouldHaveMinLength 32
 
             "it can be recreated" {
-                val recreatedJwk = JsonWebKey.fromDid(jsonWebKey.didEncoded!!).getOrThrow()
+                val recreatedJwk = JsonWebKey.fromDid(jsonWebKey.didEncoded!!)
                 recreatedJwk.keyId shouldBe jsonWebKey.didEncoded!!
                 recreatedJwk.x shouldBe jsonWebKey.x
                 recreatedJwk.y shouldBe jsonWebKey.y
@@ -62,20 +63,20 @@ val JsonWebKeyJvmTest by matrixSuite {
             val yFromBc = (keyPair.public as ECPublicKey).w.affineY.toByteArray()
                 .ensureSize(ecCurve.coordinateLength.bytes.toInt())
             val ansiX962 = byteArrayOf(0x04) + xFromBc + yFromBc
-            val jsonWebKey = JsonWebKey.fromCoordinates(ecCurve, xFromBc, yFromBc).getOrThrow()
+            val jsonWebKey = JsonWebKey.fromCoordinates(JwkCurve.P256, xFromBc, yFromBc)
 
             jsonWebKey.x shouldBe xFromBc
             jsonWebKey.y shouldBe yFromBc
             jsonWebKey.jwkThumbprint.shouldNotBeNull()
             jsonWebKey.jwkThumbprint shouldHaveMinLength 32
-            jsonWebKey.toCryptoPublicKey().getOrThrow().iosEncoded shouldBe ansiX962
+            jsonWebKey.toPublicKey().iosEncoded shouldBe ansiX962
 
             "it can be recreated" {
-                val recreatedJwk = JsonWebKey.fromDid(jsonWebKey.didEncoded!!).getOrThrow()
+                val recreatedJwk = JsonWebKey.fromDid(jsonWebKey.didEncoded!!)
                 recreatedJwk.keyId shouldBe jsonWebKey.didEncoded
                 recreatedJwk.x shouldBe jsonWebKey.x
                 recreatedJwk.y shouldBe jsonWebKey.y
-                jsonWebKey.toCryptoPublicKey().getOrThrow().iosEncoded shouldBe ansiX962
+                jsonWebKey.toPublicKey().iosEncoded shouldBe ansiX962
             }
         }
     }

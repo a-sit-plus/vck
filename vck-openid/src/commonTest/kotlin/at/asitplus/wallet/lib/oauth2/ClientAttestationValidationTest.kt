@@ -2,9 +2,7 @@ package at.asitplus.wallet.lib.oauth2
 
 import at.asitplus.openid.OpenIdConstants.ClientAttestationPopMethod
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.josef.ClientStatus
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.DefaultZlibService
@@ -23,9 +21,12 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatusBitSize
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
+import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.BuildClientAttestationJwt
 import at.asitplus.wallet.lib.oidvci.BuildClientAttestationPoPJwt
@@ -168,7 +169,7 @@ val ClientAttestationValidationTest by matrixSuite {
         val walletProvider = WalletProvider()
         val service = walletProvider.service(issuerIdentifier = null)
         val pop = walletProvider.signPop(
-            JsonWebToken(
+            JwtPayloadLegacy(
                 jwtId = "jti",
                 issuedAt = Clock.System.now().truncateToSeconds(),
                 challenge = service.getAttestationChallenge(),
@@ -227,9 +228,9 @@ private fun ValidationReport.attestationChecks() = checks.shouldBeInstanceOf<Cli
 private class WalletProvider private constructor(
     val authority: TestCertificateAuthority,
     private val keyMaterial: KeyMaterial,
+    val clientKey: KeyMaterial,
 ) {
-    val clientKey = EphemeralKeyWithoutCert()
-    private val signJwt = SignJwt<JsonWebToken>(keyMaterial, JwsHeaderCertOrJwk())
+    private val signJwt = SignJwt<JwtPayloadLegacy>(keyMaterial, JwsHeaderCertOrJwk())
 
     fun service(
         statusListTokenResolver: StatusListTokenResolver? = null,
@@ -247,7 +248,7 @@ private class WalletProvider private constructor(
         nonceService = nonceService,
     )
 
-    suspend fun attestation(signJwt: SignJwt<JsonWebToken> = this.signJwt) = BuildClientAttestationJwt(
+    suspend fun attestation(signJwt: SignJwt<JwtPayloadLegacy> = this.signJwt) = BuildClientAttestationJwt(
         signJwt = signJwt,
         clientId = CLIENT_ID,
         clientKey = clientKey.jsonWebKey,
@@ -260,27 +261,27 @@ private class WalletProvider private constructor(
     /** The payload of [attestation], to build variants of it. */
     suspend fun payload() = attestation().payload
 
-    suspend fun signAttestation(payload: JsonWebToken) = signJwt(
+    suspend fun signAttestation(payload: JwtPayloadLegacy) = signJwt(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_JWT,
         payload = payload,
-        serializer = JsonWebToken.serializer(),
+        serializer = JwtPayloadLegacy.serializer(),
     ).getOrThrow()
 
-    suspend fun signPop(payload: JsonWebToken) = SignJwt<JsonWebToken>(clientKey, JwsHeaderNone())(
+    suspend fun signPop(payload: JwtPayloadLegacy) = SignJwt<JwtPayloadLegacy>(clientKey, JwsHeaderNone())(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
         payload = payload,
-        serializer = JsonWebToken.serializer(),
+        serializer = JwtPayloadLegacy.serializer(),
     ).getOrThrow()
 
     /** A request with [attestation] and a PoP for a fresh challenge of [service]. */
     suspend fun request(
         service: AttestationBasedClientAuthenticationService,
-        attestation: JwsCompactTyped<JsonWebToken>? = null,
+        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null,
     ) = request(service.getAttestationChallenge(), attestation)
 
     suspend fun request(
         challenge: String,
-        attestation: JwsCompactTyped<JsonWebToken>? = null,
+        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null,
     ) = RequestInfo(
         url = "https://example.com/",
         method = HttpMethod.Post,

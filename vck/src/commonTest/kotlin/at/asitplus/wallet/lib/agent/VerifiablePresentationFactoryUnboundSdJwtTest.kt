@@ -3,7 +3,6 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.QesApprovalTestData.approvalJson
@@ -11,6 +10,7 @@ import at.asitplus.wallet.lib.agent.QesApprovalTestData.encodeTransactionData
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem.Companion.hashDisclosure
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -52,7 +52,7 @@ val VerifiablePresentationFactoryUnboundSdJwtTest by matrixSuite {
                     JsonObject.serializer(),
                 ).getOrThrow()
                 return SubjectCredentialStore.StoreEntry.SdJwt(
-                    vcSerialized = "${jws.jws}~$disclosure~",
+                    vcSerialized = "${jws.raw}~$disclosure~",
                     sdJwt = VerifiableCredentialSdJwt(verifiableCredentialType = "https://example.com/credentials/unbound"),
                     disclosures = mapOf(
                         disclosure to SelectiveDisclosureItem(

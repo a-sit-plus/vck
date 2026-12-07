@@ -8,19 +8,23 @@ import at.asitplus.openid.TokenIntrospectionRequest
 import at.asitplus.openid.TokenIntrospectionResponse
 import at.asitplus.openid.TokenIntrospectionResult
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.ClientStatus
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.io.Base64UrlStrict
+import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.data.MediaTypes
+import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
@@ -56,7 +60,7 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
     fixture {
         runBlocking {
             val walletProviderCa = TestCertificateAuthority()
-            val attesterBackend = SignJwt<JsonWebToken>(walletProviderCa.issue(), JwsHeaderCertOrJwk())
+            val attesterBackend = SignJwt<JwtPayloadLegacy>(walletProviderCa.issue(), JwsHeaderCertOrJwk())
             val clientKey = EphemeralKeyWithSelfSignedCert()
             val client = OAuth2Client()
             val clientAttestation = BuildClientAttestationJwt(
@@ -66,7 +70,7 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
                 clientStatus = ClientStatus(buildJsonObject {  }, Clock.System.now().plus(5.minutes)),
             )
 
-            val signClientAttestationPop: SignJwtFun<JsonWebToken> = SignJwt(clientKey, JwsHeaderNone())
+            val signClientAttestationPop: SignJwtFun<JwtPayloadLegacy> = SignJwt(clientKey, JwsHeaderNone())
             val scope = randomString()
             val server = SimpleAuthorizationService(
                 publicContext = AUTHORIZATION_SERVER,
@@ -97,16 +101,16 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
                 val attesterBackend = attesterBackend
                 val walletProviderCaCert = walletProviderCa.certificate
 
-                suspend fun signPop(payload: JsonWebToken) = signClientAttestationPop(
+                suspend fun signPop(payload: JwtPayloadLegacy) = signClientAttestationPop(
                     type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
                     payload = payload,
-                    serializer = JsonWebToken.serializer(),
+                    serializer = JwtPayloadLegacy.serializer(),
                 ).getOrThrow()
 
-                suspend fun signAttestation(payload: JsonWebToken) = attesterBackend(
+                suspend fun signAttestation(payload: JwtPayloadLegacy) = attesterBackend(
                     type = JwsContentTypeConstants.CLIENT_ATTESTATION_JWT,
                     payload = payload,
-                    serializer = JsonWebToken.serializer(),
+                    serializer = JwtPayloadLegacy.serializer(),
                 ).getOrThrow()
 
                 /**
@@ -147,8 +151,8 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
 
                 @Suppress("DEPRECATION")
                 suspend fun par(
-                    clientAttestation: JwsCompactTyped<JsonWebToken> = this.clientAttestation,
-                    clientAttestationPop: JwsCompactTyped<JsonWebToken>? = null,
+                    clientAttestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = this.clientAttestation,
+                    clientAttestationPop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null,
                 ) = server.par(
                     client.createAuthRequestJar(state = uuid4().toString(), scope = scope),
                     RequestInfo(
@@ -438,7 +442,7 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
 
         test("reject client attestation PoP for another audience") {
             val pop = it.signPop(
-                it.freshPop().payload.copy(audience = "https://attacker.example")
+                it.freshPop().payload.copy(audience = listOf("https://attacker.example"))
             )
 
             shouldThrow<OAuth2Exception> {
@@ -480,10 +484,10 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
 
         test("reject client attestation PoP not signed by the cnf key") {
             val payload = it.freshPop().payload
-            val pop = SignJwt<JsonWebToken>(EphemeralKeyWithSelfSignedCert(), JwsHeaderNone())(
+            val pop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithSelfSignedCert(), JwsHeaderNone())(
                 JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
                 payload,
-                JsonWebToken.serializer(),
+                JwtPayloadLegacy.serializer(),
             ).getOrThrow()
 
             shouldThrow<OAuth2Exception> {
@@ -641,8 +645,8 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
             val jwt = it.introspect(token, accept = MediaTypes.Application.TOKEN_INTROSPECTION_JWT)
                 .shouldBeInstanceOf<TokenIntrospectionJwtResponse>().value
 
-            jwt.jws.jwsHeader.type shouldBe JwsContentTypeConstants.TOKEN_INTROSPECTION_JWT
-            VerifyJwsObject().invoke(jwt.jws).isSuccess shouldBe true
+            jwt.header.type shouldBe JwsContentTypeConstants.TOKEN_INTROSPECTION_JWT
+            VerifyJwsObject().invoke(jwt).isSuccess shouldBe true
             jwt.payload.issuer shouldBe AUTHORIZATION_SERVER
             jwt.payload.audience shouldBe setOf(it.client.clientId)
             (Clock.System.now() - jwt.payload.issuedAt).absoluteValue shouldBeLessThan 1.minutes
@@ -730,7 +734,13 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
     }
 }
 
-private suspend fun JwsCompactTyped<JsonWebToken>.withHeaderAlg(alg: JwsAlgorithm.Signature) =
-    JwsCompactTyped<JsonWebToken>(jws.jwsHeader.copy(algorithm = alg), jws.getPayload<JsonWebToken>().getOrThrow()) {
-        jws.signature.rawByteArray
-    }
+/** Replaces the `alg` in the protected header, keeping payload and signature, so the signature doesn't match. */
+private fun JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>.withHeaderAlg(alg: JwsAlgorithm.Signature) =
+    JwsCompact.Raw(
+        listOf(
+            joseCompliantSerializer.encodeToString(JwsHeaderLegacy.serializer(), header.copy(algorithm = alg))
+                .encodeToByteArray(),
+            raw.plainPayload,
+            raw.plainSignature,
+        ).joinToString(".") { it.encodeToString(Base64UrlStrict) }
+    ).typed<JwsHeaderLegacy, JwtPayloadLegacy>()

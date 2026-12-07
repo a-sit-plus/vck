@@ -45,7 +45,7 @@ data class SupportedCredentialFormatSdJwt(
         supportedSigningAlgorithms: Set<SignatureAlgorithm>
     ) = copy(
         supportedSigningAlgorithmsJson = supportedSigningAlgorithms.mapNotNull {
-            it.toJwsAlgorithm().getOrNull()?.identifier?.let { JsonPrimitive(it) }
+            catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull()?.identifier?.let { JsonPrimitive(it) }
         }.toSet()
     )
 

@@ -62,7 +62,7 @@ val HolderAgentUnboundTest by matrixSuite {
         )
 
         val prepared = holder.prepareCredentialStorageBoundTo(
-            input = CredentialValidationInput.SdJwtVc("${jws.jws}~$disclosure~"),
+            input = CredentialValidationInput.SdJwtVc("${jws.raw}~$disclosure~"),
             scheme = scheme,
             policy = noKey,
             expectedHolderKeys = emptySet(),
@@ -125,7 +125,7 @@ val HolderAgentUnboundTest by matrixSuite {
         )
 
         val prepared = holder.prepareCredentialStorageBoundTo(
-            input = CredentialValidationInput.SdJwtVc("${jws.jws}~$disclosure~"),
+            input = CredentialValidationInput.SdJwtVc("${jws.raw}~$disclosure~"),
             scheme = scheme,
             policy = noKey,
             expectedHolderKeys = emptySet(),

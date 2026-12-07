@@ -1,7 +1,8 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.SignCose
@@ -66,7 +67,9 @@ val TrustedIssuerTest by matrixSuite {
         val ca = TestCertificateAuthority()
         val signer = ca.issue()
         val signed = signJws(signer, JwsHeaderIdentifierFun { header, keyMaterial ->
-            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, ca.certificate))
+            header.copy(
+                certificateChain = listOf(keyMaterial.getCertificate()!!, ca.certificate).map { it.asn1.toDer() }
+            )
         })
 
         VerifyJwsObjectTrustedCertificate(
@@ -101,7 +104,7 @@ val TrustedIssuerTest by matrixSuite {
         val anchor = ca.certificate
         // the trust anchor is known out-of-band anyway, so shipping it with the JWS is ignored
         val signed = signJws(issuerKey, JwsHeaderIdentifierFun { header, keyMaterial ->
-            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, anchor))
+            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, anchor).map { it.asn1.toDer() })
         })
 
         VerifyJwsObjectTrustedCertificate(trustedIssuers = { setOf(anchor) })(signed).getOrThrow()
@@ -113,7 +116,9 @@ val TrustedIssuerTest by matrixSuite {
         val anchor = ca.certificate
         val unrelated = TestCertificateAuthority().certificate
         val signed = signJws(issuerKey, JwsHeaderIdentifierFun { header, keyMaterial ->
-            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, anchor, unrelated))
+            header.copy(
+                certificateChain = listOf(keyMaterial.getCertificate()!!, anchor, unrelated).map { it.asn1.toDer() }
+            )
         })
 
         shouldThrowAny {
@@ -172,12 +177,12 @@ private suspend fun signJws(
     headerModifier: JwsHeaderIdentifierFun = JwsHeaderCertOrJwk(),
 ) = SignJwt<String>(keyMaterial, headerModifier)(
     null, "payload", String.serializer()
-).getOrThrow().jws
+).getOrThrow()
 
 private suspend fun signCose(keyMaterial: KeyMaterial) =
     SignCose<ByteArray>(keyMaterial, unprotectedHeaderModifier = CoseHeaderCertificate())(
-        protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.ES256),
-        unprotectedHeader = CoseHeader(),
+        header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
+        unprotectedLabels = setOf(),
         payload = byteArrayOf(1, 2, 3),
         serializer = kotlinx.serialization.builtins.ByteArraySerializer(),
     ).getOrThrow()

@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.procedures.iso
 
-import at.asitplus.awesn1.Asn1EncapsulatingOctetString
 import at.asitplus.iso.AlternativeDataElementsSet
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceRequest
@@ -21,10 +21,12 @@ import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.UseCase
 import at.asitplus.iso.ZkRequest
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
+import at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
@@ -429,20 +431,23 @@ val DeviceRequestAdapterTest by matrixSuite {
         "a certificate transported with a trusted signing certificate does not answer the request" {
             val issued = issued(EphemeralKeyWithSelfSignedCert())
             val issuerAuth = issued.issuerAuth
-            val header = issuerAuth.unprotectedHeader.shouldNotBeNull()
-            // The x5chain is not signed, so anyone can add a certificate issued under the requested authority to it
+            // The x5chain is in the unprotected header, i.e. not signed, so anyone can add a certificate issued under
+            // the requested authority to it. Messages can't be assembled from parts, so we replace the unprotected
+            // header in the encoded message, keeping protected header, payload and signature.
+            val (protectedHeader, _, payload, signature) =
+                CborRaw.deserialize(issuerAuth.encodeToByteArray()).untagged.items()
+            val unprotectedHeader = coseCompliantSerializer.encodeToByteArray(
+                CoseHeaderLegacy(
+                    certificateChain = issuerAuth.header.certificateChain.orEmpty() +
+                            issuerKey().getCertificate().shouldNotBeNull().asn1.toDer()
+                )
+            )
             val issuerSigned = IssuerSigned.fromIssuerSignedItems(
                 namespacedItems = issued.namespaces.orEmpty()
                     .mapValues { namespace -> namespace.value.entries.map { it.value } },
-                issuerAuth = CoseSigned.create(
-                    protectedHeader = issuerAuth.protectedHeader,
-                    unprotectedHeader = header.copy(
-                        certificateChain = header.certificateChain.orEmpty() +
-                                issuerKey.getCertificate().shouldNotBeNull().encodeToDer()
-                    ),
-                    payload = issuerAuth.payload,
-                    signature = issuerAuth.signature,
-                    payloadSerializer = MobileSecurityObject.serializer(),
+                issuerAuth = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(
+                    byteArrayOf(0x84.toByte()) + protectedHeader.encoded + unprotectedHeader +
+                            payload.encoded + signature.encoded
                 ),
             )
             val documents = listOf(trustingSigner(issuerSigned))

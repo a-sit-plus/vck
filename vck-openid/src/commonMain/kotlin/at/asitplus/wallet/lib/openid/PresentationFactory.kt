@@ -31,9 +31,9 @@ internal class PresentationFactory(
     private val dcApiSessionTranscript = DcApiSessionTranscriptCalculator()
     private val urlSessionTranscript = UrlSessionTranscriptCalculator()
     private val supportedJwsAlgorithms = supportedAlgorithms
-        .mapNotNull { it.toJwsAlgorithm().getOrNull() }
+        .mapNotNull { catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull() }
     private val supportedCoseAlgorithms = supportedAlgorithms
-        .mapNotNull { it.toCoseAlgorithm().getOrNull() }
+        .mapNotNull { catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull() }
 
     suspend fun createPresentation(
         state: AuthorizationResponsePreparationState,

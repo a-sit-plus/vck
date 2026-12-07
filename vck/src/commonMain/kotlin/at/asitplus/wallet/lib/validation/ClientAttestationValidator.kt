@@ -2,14 +2,15 @@ package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.indispensable.sign.RsaPublicKey
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Duration.Companion.hours
@@ -65,7 +66,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
      *    possession, e.g. against the challenges of the authorization server.
      */
     suspend fun validate(
-        attestation: JwsCompactTyped<JsonWebToken>,
+        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
         clientId: String?,
         possession: ClientAttestationPossession,
         policy: ValidationPolicy,
@@ -74,7 +75,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
     ): ClientAttestationValidationResult {
         val timeScope = TimeScope(evaluatedAt, policy.timeLeeway)
         val payload = attestation.payload
-        val verification = signatureCheck.verify(attestation.jws)
+        val verification = signatureCheck.verify(attestation)
         val withoutStatus = ClientAttestationChecks(
             parsing = catchingUnwrapped { attestation.requireWellFormed(supportedAlgorithms) }.toOutcome()
                 .takeIf { it != Passed } ?: possession.parsing,
@@ -106,25 +107,25 @@ class ClientAttestationValidator @JvmOverloads constructor(
         )
         val report = ValidationReport.clientAttestation(withoutStatus.copy(status = status), policy, evaluatedAt)
         val confirmationKey = if (report.decision == ValidationDecision.ACCEPTED) {
-            payload.confirmationClaim?.jsonWebKey?.toCryptoPublicKey()?.getOrThrow()
+            payload.confirmationClaim?.jsonWebKey?.toPublicKey()
         } else null
         return ClientAttestationValidationResult(report, confirmationKey)
     }
 
-    private fun JwsCompactTyped<JsonWebToken>.requireWellFormed(
+    private fun JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>.requireWellFormed(
         supportedAlgorithms: Collection<JwsAlgorithm.Signature>,
     ) {
-        require(jws.jwsHeader.type == JwsContentTypeConstants.CLIENT_ATTESTATION_JWT) {
-            "invalid client attestation typ: ${jws.jwsHeader.type}"
+        require(header.type == JwsContentTypeConstants.CLIENT_ATTESTATION_JWT) {
+            "invalid client attestation typ: ${header.type}"
         }
-        require(!jws.jwsHeader.certificateChain.isNullOrEmpty()) { "client attestation has no x5c" }
-        val algorithm = jws.jwsHeader.algorithm
+        require(!header.certificateChain.isNullOrEmpty()) { "client attestation has no x5c" }
+        val algorithm = header.algorithm
         require(algorithm is JwsAlgorithm.Signature && algorithm in supportedAlgorithms) {
             "unsupported client attestation alg: $algorithm"
         }
         requireNotNull(payload.subject) { "client attestation has no sub" }
         requireNotNull(payload.expiration) { "client attestation has no exp" }
-        val confirmationKey = payload.confirmationClaim?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
+        val confirmationKey = payload.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
         requireNotNull(confirmationKey) { "client attestation has no cnf" }
         require(confirmationKey is EcdsaPublicKey || confirmationKey is RsaPublicKey) {
             "client attestation confirmation key is not asymmetric"
@@ -137,7 +138,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
         requireNotNull(payload.clientStatus) { "client attestation has no client_status" }
     }
 
-    private fun JsonWebToken.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
+    private fun JwtPayloadLegacy.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
         val issuedAt = issuedAt
         val expiration = expiration ?: return Blocked()
         val statusExpiration = clientStatus?.expiration

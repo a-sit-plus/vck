@@ -1,22 +1,27 @@
 package at.asitplus.wallet.lib.jws
 
 import at.asitplus.signum.HazardousMaterials
+import at.asitplus.signum.dsl.ec
 import at.asitplus.signum.indispensable.ECCurve
-import at.asitplus.signum.indispensable.ECCurve.*
 import at.asitplus.signum.indispensable.SecretExposure
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweAlgorithm.*
 import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.JweEncryption
-import at.asitplus.signum.indispensable.josef.JweEncryption.*
+import at.asitplus.signum.indispensable.josef.JweEncryption.Companion.A128CBC_HS256
+import at.asitplus.signum.indispensable.josef.JweEncryption.Companion.A128GCM
+import at.asitplus.signum.indispensable.josef.JweEncryption.Companion.A192CBC_HS384
+import at.asitplus.signum.indispensable.josef.JweEncryption.Companion.A192GCM
+import at.asitplus.signum.indispensable.josef.JweEncryption.Companion.A256CBC_HS512
+import at.asitplus.signum.indispensable.josef.JweEncryption.Companion.A256GCM
 import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.nativeDigest
-import at.asitplus.signum.indispensable.symmetric.SymmetricKey
+import at.asitplus.signum.indispensable.josef.jsonWebKeyBytes
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
+import at.asitplus.signum.indispensable.sign.Signer
 import at.asitplus.signum.indispensable.symmetric.randomKey
 import at.asitplus.signum.indispensable.toJcaPublicKey
 import at.asitplus.signum.supreme.hazmat.jcaPrivateKey
-import at.asitplus.signum.supreme.sign.EphemeralKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import com.benasher44.uuid.uuid4
@@ -75,7 +80,7 @@ val JweServiceJvmTest by matrixSuite {
                         .apply { encrypt(jvmEncrypter) }
                     val encryptedJwe = libJweObject.serialize()
 
-                    val parsedJwe = JweEncrypted.deserialize(encryptedJwe).getOrThrow()
+                    val parsedJwe = JweEncrypted.deserialize(encryptedJwe)
                     val result = decrypter(parsedJwe).getOrThrow()
                     result.payload shouldBe randomPayload
                 }
@@ -110,10 +115,9 @@ val JweServiceJvmTest by matrixSuite {
 
     data(symmetricConfiguration) - { config ->
         val ephemeralKey = runBlocking { (config.algorithm as JweAlgorithm.Symmetric).algorithm.randomKey() }
-        require(ephemeralKey is SymmetricKey.Integrated)
 
-        val jvmEncrypter = AESEncrypter(ephemeralKey.secretKey.getOrThrow())
-        val jvmDecrypter = AESDecrypter(ephemeralKey.secretKey.getOrThrow())
+        val jvmEncrypter = AESEncrypter(ephemeralKey.jsonWebKeyBytes)
+        val jvmDecrypter = AESDecrypter(ephemeralKey.jsonWebKeyBytes)
 
         val encrypter = EncryptJweSymmetric(ephemeralKey)
         val decrypter = DecryptJweSymmetric(ephemeralKey)
@@ -130,7 +134,7 @@ val JweServiceJvmTest by matrixSuite {
                         .apply { encrypt(jvmEncrypter) }
                     val encryptedJwe = libJweObject.serialize()
 
-                    val parsedJwe = JweEncrypted.deserialize(encryptedJwe).getOrThrow()
+                    val parsedJwe = JweEncrypted.deserialize(encryptedJwe)
                     val result = decrypter(parsedJwe).getOrThrow()
                     result.payload shouldBe randomPayload
                 }
