@@ -1,10 +1,9 @@
 package at.asitplus.wallet.lib.cbor
 
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.signum.HazardousMaterials
 import at.asitplus.signum.dsl.ec
 import at.asitplus.signum.indispensable.ECCurve
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.coseBytes
 import at.asitplus.signum.indispensable.cosef.coseKey
@@ -37,24 +36,22 @@ import kotlinx.serialization.builtins.ByteArraySerializer
 import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.ECPublicKey
 
-/** A curve, the COSE algorithm for it and the algorithm identifier of the external library. */
+/** A curve and the algorithm identifier of the external library for it. */
 private data class Configuration(
     val name: String,
     val curve: ECCurve,
-    val coseAlgorithm: CoseAlgorithm.Signature,
     val extLibAlgorithm: Int,
 )
 
 val CoseServiceJvmTest by matrixSuite {
 
     val configurations = listOf(
-        Configuration("ES256", ECCurve.SECP_256_R_1, CoseAlgorithm.Signature.ES256, COSEAlgorithms.ES256),
-        Configuration("ES384", ECCurve.SECP_384_R_1, CoseAlgorithm.Signature.ES384, COSEAlgorithms.ES384),
-        Configuration("ES512", ECCurve.SECP_521_R_1, CoseAlgorithm.Signature.ES512, COSEAlgorithms.ES512),
+        Configuration("ES256", ECCurve.SECP_256_R_1, COSEAlgorithms.ES256),
+        Configuration("ES384", ECCurve.SECP_384_R_1, COSEAlgorithms.ES384),
+        Configuration("ES512", ECCurve.SECP_521_R_1, COSEAlgorithms.ES512),
     )
 
     configurations.forEach { configuration ->
-        val coseAlgorithm = configuration.coseAlgorithm
         val extLibAlgorithm = configuration.extLibAlgorithm
         val randomPayload = uuid4().toString()
 
@@ -67,15 +64,14 @@ val CoseServiceJvmTest by matrixSuite {
                     @OptIn(HazardousMaterials::class)
                     val extLibSigner = COSESigner(signer.jcaPrivateKey as ECPrivateKey)
                     val keyMaterial = EphemeralKeyWithoutCert(signer)
-                    val signCose = SignCose<ByteArray>(keyMaterial)
+                    val signCose = SignCose<CoseHeaderMdoc, ByteArray>(keyMaterial, CoseHeaderMdoc)
                     val verifierCoseService = VerifyCoseSignatureWithKey<ByteArray>()
                     val coseKey = signer.publicKey.coseKey
                 }
             } - {
                 "Signed object from int. library can be verified with int. library" {
                     val signed = it.signCose(
-                        header = null,
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer()
                     ).getOrThrow()
@@ -116,8 +112,7 @@ val CoseServiceJvmTest by matrixSuite {
                     }
 
                     val signed = it.signCose(
-                        header = CoseHeaderLegacy(algorithm = coseAlgorithm),
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -132,8 +127,7 @@ val CoseServiceJvmTest by matrixSuite {
 
                 "Signed object from int. library can be verified with ext. library" {
                     val coseSigned = it.signCose(
-                        header = CoseHeaderLegacy(algorithm = coseAlgorithm),
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -163,13 +157,13 @@ val CoseServiceJvmTest by matrixSuite {
                 }
 
                 "Signed object from int. library with fully-specified alg cannot be verified with ext. library" {
-                    val signCoseFullySpecified = SignCose<ByteArray>(
+                    val signCoseFullySpecified = SignCose<CoseHeaderMdoc, ByteArray>(
                         it.keyMaterial,
+                        CoseHeaderMdoc,
                         algorithmExtractor = FullySpecifiedCoseHeaderAlgorithmExtractor
                     )
                     val coseSigned = signCoseFullySpecified(
-                        header = CoseHeaderLegacy(algorithm = coseAlgorithm),
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -190,14 +184,14 @@ val CoseServiceJvmTest by matrixSuite {
 }
 
 /** The signature, decoded for the algorithm of the message and encoded for COSE again. */
-private fun CoseSign1<CoseHeaderLegacy, ByteArray>.signatureHex(): String =
+private fun CoseSign1<CoseHeaderMdoc, ByteArray>.signatureHex(): String =
     signature.coseBytes.encodeToString(Base16())
 
-private fun COSESign1.toCoseSigned(): CoseSign1<CoseHeaderLegacy, ByteArray> =
-    CoseSign1<CoseHeaderLegacy, ByteArray>(this.encode())
+private fun COSESign1.toCoseSigned(): CoseSign1<CoseHeaderMdoc, ByteArray> =
+    CoseSign1<CoseHeaderMdoc, ByteArray>(this.encode())
 
 private fun COSESign1.encodeToString(): String =
     SigStructureBuilder().sign1(this).build().encode().encodeToString(Base16())
 
-private fun CoseSign1<CoseHeaderLegacy, ByteArray>.toCborTaggedItem(): CBORItem? =
+private fun CoseSign1<CoseHeaderMdoc, ByteArray>.toCborTaggedItem(): CBORItem? =
     CBORDecoder(byteArrayOf(0xD2.toByte()) + encodeToByteArray()).next()

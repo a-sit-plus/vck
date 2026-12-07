@@ -17,7 +17,7 @@ data class DocRequest(
     val itemsRequest: ByteStringWrapper<ItemsRequest>,
     @SerialName("readerAuth")
     @Serializable(with = CoseSign1BytesSerializer::class)
-    val readerAuth: CoseSign1<CoseHeaderLegacy, ByteArray>? = null,
+    val readerAuth: CoseSign1<CoseHeaderMdoc, ByteArray>? = null,
 ) {
     override fun toString(): String =
         "DocRequest(itemsRequest=${itemsRequest.value}, readerAuth=$readerAuth)"

@@ -9,9 +9,8 @@ extended device requests of ISO/IEC DIS 18013-5:2026 (use cases, alternative dat
 wallet and the verifier, with their rules in `openid-data-classes` and matches and submissions keyed by `DocRequestId`,
 like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Credentials API.
 Migrates to Signum 4: digests, MACs, signatures and ephemeral keys are suspending, so key material that defaulted to an
-ephemeral key is required, and JOSE and COSE use Signum's typed views, with JOSE headers and JWT claims that VC-K
-models by use case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`) and its port of the removed COSE header
-(`CoseHeaderLegacy`).
+ephemeral key is required, and JOSE and COSE use Signum's typed views, with the headers and claims VC-K models by use
+case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`, `CoseHeaderMdoc`).
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
@@ -155,28 +154,36 @@ models by use case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`) and its port of t
       `sha256`, so `PublicKey.matchesIdentifier` no longer matches a thumbprint with the old prefix
     - BREAKING: `EncryptJweSymmetric` and `DecryptJweSymmetric` take a `SymmetricKey<*>`, as Signum's `SymmetricKey`
       has one type parameter now
-    - BREAKING: VC-K ports Signum 3's `CoseHeader` to `openid-data-classes` as `at.asitplus.iso.CoseHeaderLegacy`,
-      with its labels and serializers, and `keyId` for `kid` and `crit` for `criticalHeaders`
-    - BREAKING: VC-K's API uses Signum's typed views `CoseSign1<CoseHeaderLegacy, P>` and
-      `CoseMac0<CoseHeaderLegacy, P>` instead of `CoseSigned<P>` and `CoseMac<P>`: `IssuerSigned.issuerAuth`,
+    - BREAKING: Signum 4's `CoseHeader` is an interface. VC-K models the COSE header of each standard it uses, in
+      `openid-data-classes`, with the parameters VC-K uses: `at.asitplus.iso.CoseHeaderMdoc` (`alg`, `kid`, `x5chain`)
+      for the messages of ISO/IEC 18013-5, and, in `at.asitplus.wallet.lib.cbor`, `CoseHeaderStatusList` (`alg`,
+      `kid`, `typ`, `x5chain`) for status list tokens and `CoseHeaderWrprc` (`alg`, `typ`, `x5chain`) for
+      registration certificates of relying parties. Other parameters, e.g. the content type, `crit` and the IV, are
+      not decoded. `CoseHeaderLabels` names the labels of these parameters, e.g. to check `unprotectedLabels`
+    - BREAKING: VC-K's API uses Signum's typed views `CoseSign1<H, P>` and `CoseMac0<H, P>`, with the header `H` of
+      its standard, instead of `CoseSigned<P>` and `CoseMac<P>`: `IssuerSigned.issuerAuth`,
       `DeviceAuth.deviceSignature` and `deviceMac`, `DocRequest.readerAuth`, `DeviceRequest.readerAuthAll`,
-      `DeviceSigned.fromDeviceSignedItems`, `StatusListCwt.value`, `StatusIssuer.issueStatusListCwt`,
-      `WrpRequestData.WrpCwtRegistrationCertificate.cose`, and `calculateIsoDeviceSignature`. A view has one `header`
-      for both buckets and the `unprotectedLabels`, instead of `protectedHeader` and `unprotectedHeader`; use
+      `DeviceSigned.fromDeviceSignedItems` and `calculateIsoDeviceSignature` (`CoseHeaderMdoc`), `StatusListCwt.value`
+      and `StatusIssuer.issueStatusListCwt` (`CoseHeaderStatusList`), and
+      `WrpRequestData.WrpCwtRegistrationCertificate.cose` (`CoseHeaderWrprc`). A view has one `header` for both
+      buckets and the `unprotectedLabels`, instead of `protectedHeader` and `unprotectedHeader`; use
       `signatureInput()`, `macInput()` and `encodeToByteArray()` instead of `prepareCoseSignatureInput()`,
       `prepareCoseMacInput()` and `serialize()`
     - Add `CoseSign1JsonCompatibleSerializer` and `CoseMac0JsonCompatibleSerializer` (with `IssuerAuthSerializer`,
       `CoseSign1BytesSerializer` and `CoseMac0BytesSerializer`), which write a COSE message in JSON as the Base64
       string of its CBOR encoding, as Signum 3 did. The ISO data classes use them, so stored ISO credentials stay
       readable
-    - BREAKING: `SignCoseFun`, `SignCoseDetachedFun`, `MacCoseFun`, `MacCoseDetachedFun` and their implementations
-      take one `header: CoseHeaderLegacy?` and the `unprotectedLabels: Set<CoseIdentifier>` instead of
-      `protectedHeader` and `unprotectedHeader`, and a non-null `payload` (`SignCoseDetached` and `MacCoseDetached`
-      detach it). Parameters set by the protected header modifier are protected, those set by the unprotected one are
-      not, and the algorithm always is: an algorithm label in `unprotectedLabels` fails.
-      `CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN` and `LABEL_KEY_ID` name parameters to leave unprotected
-    - BREAKING: `CoseHeaderIdentifierFun`, its implementations and `CoseHeaderClientIdScheme` map a non-null
-      `CoseHeaderLegacy`
+    - BREAKING: `SignCoseFun<H, P>`, `SignCoseDetachedFun<H, P>`, `MacCoseFun<H, P>` and `MacCoseDetachedFun<H, P>`
+      take the `type` of the message instead of `protectedHeader` and `unprotectedHeader`, and a non-null `payload`
+      (`SignCoseDetached` and `MacCoseDetached` detach it). `SignCose`, `SignCoseDetached`, `MacCose` and
+      `MacCoseDetached` take the `CoseHeaderFactory<H>` that creates the header, which is the companion of each
+      header class, e.g. `SignCose(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate())` (Java
+      passes `CoseHeaderMdoc.Companion`). Their `protectedHeaderModifier` and `unprotectedHeaderModifier` are
+      `protectedHeaderIdentifier` and `unprotectedHeaderIdentifier`: the key reference of the one is protected, that
+      of the other is not, and the algorithm always is
+    - BREAKING: A `CoseHeaderIdentifierFun` (e.g. `CoseHeaderCertificate`, `CoseHeaderClientIdScheme`) returns a
+      `CoseKeyReference`, the key ID for `kid`, the certificate chain for `x5chain`, both or neither, instead of
+      modifying a header
     - BREAKING: Remove `CoseUtils` (`calcSignature`, `calcMac`), as Signum 4 assembles no COSE message from parts.
       Sign with `SignCose` or Signum's `CoseSigner.sign1`, compute MACs with `MacCose` or `CoseMacCreator.mac0`
     - BREAKING: COSE verification takes any typed view, `CoseSign1<CoseHeader, P>` or `CoseMac0<CoseHeader, P>`:

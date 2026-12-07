@@ -1,6 +1,5 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -12,6 +11,7 @@ import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.selfSignedKey
 import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
+import at.asitplus.wallet.lib.cbor.CoseHeaderStatusList
 import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.data.MediaTypes
 import at.asitplus.wallet.lib.data.StatusListCwt
@@ -91,9 +91,11 @@ private suspend fun cwt(
     payload: StatusListTokenPayload,
     type: String,
 ): StatusListToken = StatusListCwt(
-    SignCose<ByteArray>(signer, unprotectedHeaderModifier = CoseHeaderCertificate()).invoke(
-        CoseHeaderLegacy(type = type), setOf(), coseCompliantSerializer.encodeToByteArray(payload), ByteArraySerializer()
-    ).getOrThrow(),
+    SignCose<CoseHeaderStatusList, ByteArray>(
+        signer,
+        CoseHeaderStatusList,
+        unprotectedHeaderIdentifier = CoseHeaderCertificate(),
+    ).invoke(type, coseCompliantSerializer.encodeToByteArray(payload), ByteArraySerializer()).getOrThrow(),
     resolvedAt = Clock.System.now(),
 )
 

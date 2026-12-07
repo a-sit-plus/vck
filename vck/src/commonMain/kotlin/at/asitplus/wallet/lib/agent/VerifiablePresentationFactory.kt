@@ -17,6 +17,7 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceResponse
@@ -80,7 +81,7 @@ class VerifiablePresentationFactory private constructor(
     private class Signers(
         val verifiablePresentation: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, VerifiablePresentationJws>,
         val keyBinding: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, KeyBindingJws>,
-        val deviceAuthDetached: (KeyMaterial) -> SignCoseDetachedFun<ByteArray>,
+        val deviceAuthDetached: (KeyMaterial) -> SignCoseDetachedFun<CoseHeaderMdoc, ByteArray>,
     )
 
     /** Signs each credential with its key from [holderKeyResolver], using signers built by the given factories. */
@@ -92,11 +93,12 @@ class VerifiablePresentationFactory private constructor(
         signKeyBinding: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, KeyBindingJws> =
             { SignJwt(it, JwsHeaderNone()) },
         mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine(),
-        signDeviceAuthDetached: (KeyMaterial) -> SignCoseDetachedFun<ByteArray> = {
+        signDeviceAuthDetached: (KeyMaterial) -> SignCoseDetachedFun<CoseHeaderMdoc, ByteArray> = {
             SignCoseDetached(
                 keyMaterial = it,
-                protectedHeaderModifier = CoseHeaderNone(),
-                unprotectedHeaderModifier = CoseHeaderNone()
+                headerFactory = CoseHeaderMdoc,
+                protectedHeaderIdentifier = CoseHeaderNone(),
+                unprotectedHeaderIdentifier = CoseHeaderNone()
             )
         },
         clock: Clock = Clock.System,
@@ -125,10 +127,11 @@ class VerifiablePresentationFactory private constructor(
         signKeyBinding: SignJwtFun<JwsHeaderRfc7515, KeyBindingJws> =
             SignJwt(keyMaterial, JwsHeaderNone()),
         mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine(),
-        signDeviceAuthDetached: SignCoseDetachedFun<ByteArray> = SignCoseDetached(
+        signDeviceAuthDetached: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray> = SignCoseDetached(
             keyMaterial = keyMaterial,
-            protectedHeaderModifier = CoseHeaderNone(),
-            unprotectedHeaderModifier = CoseHeaderNone()
+            headerFactory = CoseHeaderMdoc,
+            protectedHeaderIdentifier = CoseHeaderNone(),
+            unprotectedHeaderIdentifier = CoseHeaderNone()
         ),
         clock: Clock = Clock.System,
     ) : this(
@@ -261,7 +264,7 @@ class VerifiablePresentationFactory private constructor(
     private suspend fun StoreEntry.Iso.discloseRequestedClaims(
         requestedClaims: Collection<MdocClaimReference>,
         request: PresentationRequestParameters,
-        signDeviceAuthDetached: SignCoseDetachedFun<ByteArray>,
+        signDeviceAuthDetached: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray>,
     ): KmmResult<Document> = catching {
         val namespaceToAttributesMap: Map<String, List<String>> = requestedClaims
             .groupBy({ it.namespace }, { it.claimName })

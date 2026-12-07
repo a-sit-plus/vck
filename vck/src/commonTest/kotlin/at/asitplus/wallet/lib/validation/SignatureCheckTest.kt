@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
@@ -16,6 +16,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.cbor.CoseHeaderIdentifierFun
+import at.asitplus.wallet.lib.cbor.CoseKeyReference
 import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
@@ -62,15 +63,17 @@ private fun KeyMaterial.header() = JwsHeaderRfc7515(algorithm = signatureAlgorit
 
 private suspend fun KeyMaterial.chain() = listOf(getCertificate().shouldNotBeNull())
 
+/** Signs with [signer], referencing the key by what [protectedKey] and [unprotectedKey] return. */
 private suspend fun cose(
     signer: KeyMaterial,
-    protectedHeader: suspend (CoseHeaderLegacy) -> CoseHeaderLegacy = { it },
-    unprotectedHeader: suspend (CoseHeaderLegacy) -> CoseHeaderLegacy = { it },
-): CoseSign1<CoseHeaderLegacy, ByteArray> = SignCose<ByteArray>(
+    protectedKey: CoseHeaderIdentifierFun<KeyMaterial>? = null,
+    unprotectedKey: CoseHeaderIdentifierFun<KeyMaterial>? = null,
+): CoseSign1<CoseHeaderMdoc, ByteArray> = SignCose<CoseHeaderMdoc, ByteArray>(
     keyMaterial = signer,
-    protectedHeaderModifier = CoseHeaderIdentifierFun { it, _ -> protectedHeader(it) },
-    unprotectedHeaderModifier = CoseHeaderIdentifierFun { it, _ -> unprotectedHeader(it) },
-).invoke(null, emptySet(), byteArrayOf(1, 2, 3), ByteArraySerializer()).getOrThrow()
+    headerFactory = CoseHeaderMdoc,
+    protectedHeaderIdentifier = protectedKey,
+    unprotectedHeaderIdentifier = unprotectedKey,
+).invoke(null, byteArrayOf(1, 2, 3), ByteArraySerializer()).getOrThrow()
 
 private suspend fun KeyMaterial.derChain() = listOf(getCertificate().shouldNotBeNull().asn1.toDer())
 
@@ -203,13 +206,13 @@ val SignatureCheckTest by matrixSuite {
         "x5chain in the unprotected or the protected header verifies with the leaf" {
             val signer = EphemeralKeyWithSelfSignedCert()
 
-            check.verify(cose(signer, unprotectedHeader = { it.copy(certificateChain = signer.derChain()) }))
+            check.verify(cose(signer, unprotectedKey = { CoseKeyReference(certificateChain = signer.derChain()) }))
                 .let {
                     it.outcome shouldBe Passed
                     it.certificateChain shouldBe signer.chain()
                     it.key shouldBe signer.publicKey
                 }
-            check.verify(cose(signer, protectedHeader = { it.copy(certificateChain = signer.derChain()) }))
+            check.verify(cose(signer, protectedKey = { CoseKeyReference(certificateChain = signer.derChain()) }))
                 .outcome shouldBe Passed
         }
 
@@ -217,13 +220,14 @@ val SignatureCheckTest by matrixSuite {
         "different chains in the protected and unprotected header fail" {
             val signer = EphemeralKeyWithSelfSignedCert()
             val other = EphemeralKeyWithSelfSignedCert()
-            val protectedChain = cose(signer, protectedHeader = { it.copy(certificateChain = signer.derChain()) })
-            val unprotectedChain = cose(signer, unprotectedHeader = { it.copy(certificateChain = other.derChain()) })
+            val protectedChain = cose(signer, protectedKey = { CoseKeyReference(certificateChain = signer.derChain()) })
+            val unprotectedChain =
+                cose(signer, unprotectedKey = { CoseKeyReference(certificateChain = other.derChain()) })
             val signed = protectedChain.items().toMutableList()
                 .apply { set(1, unprotectedChain.items()[1]) }
                 .let { coseSign1ByHand(it) }
 
-            val result = catchingUnwrapped { check.verify(CoseSign1<CoseHeaderLegacy, ByteArray>(signed)) }
+            val result = catchingUnwrapped { check.verify(CoseSign1<CoseHeaderMdoc, ByteArray>(signed)) }
 
             result.isFailure shouldBe true
         }
@@ -233,8 +237,8 @@ val SignatureCheckTest by matrixSuite {
             val attacker = EphemeralKeyWithoutCert()
             val signed = cose(
                 attacker,
-                protectedHeader = { it.copy(keyId = attacker.publicKey.didEncoded.encodeToByteArray()) },
-                unprotectedHeader = { it.copy(certificateChain = signer.derChain()) },
+                protectedKey = { CoseKeyReference(keyId = attacker.publicKey.didEncoded.encodeToByteArray()) },
+                unprotectedKey = { CoseKeyReference(certificateChain = signer.derChain()) },
             )
 
             check.verify(signed).outcome.failureMessage() shouldContain "different keys"
@@ -242,7 +246,7 @@ val SignatureCheckTest by matrixSuite {
 
         "other external data fails" {
             val signer = EphemeralKeyWithSelfSignedCert()
-            val signed = cose(signer, unprotectedHeader = { it.copy(certificateChain = signer.derChain()) })
+            val signed = cose(signer, unprotectedKey = { CoseKeyReference(certificateChain = signer.derChain()) })
 
             check.verify(signed, externalAad = byteArrayOf(9)).outcome.shouldBeInstanceOf<Failed>()
         }
@@ -250,14 +254,14 @@ val SignatureCheckTest by matrixSuite {
         // A MAC algorithm can no longer be signed, so the protected header is replaced; it fails decoding
         "a MAC algorithm fails" {
             val signer = EphemeralKeyWithSelfSignedCert()
-            val valid = cose(signer, unprotectedHeader = { it.copy(certificateChain = signer.derChain()) })
+            val valid = cose(signer, unprotectedKey = { CoseKeyReference(certificateChain = signer.derChain()) })
             // bstr(h'A10105'), i.e. the protected header {1: 5}, with 5 being HMAC 256/256
             val macProtectedHeader = byteArrayOf(0x43, 0xA1.toByte(), 0x01, 0x05)
             val signed = valid.items().toMutableList()
                 .apply { set(0, macProtectedHeader) }
                 .let { coseSign1ByHand(it) }
 
-            val result = catchingUnwrapped { check.verify(CoseSign1<CoseHeaderLegacy, ByteArray>(signed)) }
+            val result = catchingUnwrapped { check.verify(CoseSign1<CoseHeaderMdoc, ByteArray>(signed)) }
 
             result.isFailure shouldBe true
         }

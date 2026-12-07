@@ -3,7 +3,6 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.catchingUnwrapped
 import at.asitplus.etsi.relyingParty.WrpConstants
 import at.asitplus.etsi.relyingParty.WrpPayload
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.VerifierInfo
@@ -27,6 +26,7 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.ge
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrprcRequestValidator
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.isValid
+import at.asitplus.wallet.lib.cbor.CoseHeaderWrprc
 import at.asitplus.wallet.lib.cbor.protectedType
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
@@ -366,7 +366,7 @@ internal fun VerifierInfo.stringData(): String = when (val data = data) {
 }
 
 /** The payload of a WRPRC in CWT format, transported as `euWrprc` (ETSI TS 119 475 V1.2.1, 5.2.3). */
-internal fun parseWrprcCose(euWrprc: CoseSign1<CoseHeaderLegacy, ByteArray>): WrpPayload {
+internal fun parseWrprcCose(euWrprc: CoseSign1<CoseHeaderWrprc, ByteArray>): WrpPayload {
     val type = euWrprc.protectedType ?: throw IllegalArgumentException("Missing typ header in euWrprc.")
     require(type == WRPRC_CWT_TYPE) { "Invalid typ header in euWrprc: expected '$WRPRC_CWT_TYPE', got '$type'." }
     val payloadBytes = euWrprc.payload ?: throw IllegalStateException("euWrprc payload not found.")

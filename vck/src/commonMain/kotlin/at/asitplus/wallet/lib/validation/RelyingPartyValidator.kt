@@ -3,7 +3,6 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.etsi.relyingParty.WrpPayload
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.AuthenticationRequestParameters
@@ -25,6 +24,7 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.UnsupportedWrpReques
 import at.asitplus.wallet.lib.agent.validation.relyingParty.WrpRegistrationCertificate
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
+import at.asitplus.wallet.lib.cbor.CoseHeaderWrprc
 import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.decodeProtectedHeader
@@ -430,7 +430,7 @@ class RelyingPartyValidator @JvmOverloads constructor(
                     "A DocRequest has no registration certificate, while others have one"
                 )
             val certificate = catchingUnwrapped {
-                val cose = coseCompliantSerializer.decodeFromByteArray<CoseSign1<CoseHeaderLegacy, ByteArray>>(encoded)
+                val cose = coseCompliantSerializer.decodeFromByteArray<CoseSign1<CoseHeaderWrprc, ByteArray>>(encoded)
                 WrpRegistrationCertificate.WrpCwtRegistrationCertificate(
                     cose = cose,
                     payload = parseWrprcCose(cose),

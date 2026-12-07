@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceKeyInfo
 import at.asitplus.iso.DeviceNameSpaces
@@ -75,9 +76,11 @@ val DocumentSerializationTest by matrixSuite {
                 docType = it.namespace,
                 validityInfo = ValidityInfo(Clock.System.now(), Clock.System.now(), Clock.System.now()),
             )
-            val issuerAuth = SignCose<MobileSecurityObject>(EphemeralKeyWithoutCert())(
+            val issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
+                EphemeralKeyWithoutCert(),
+                CoseHeaderMdoc,
+            )(
                 null,
-                emptySet(),
                 mso,
                 MobileSecurityObject.serializer()
             ).getOrThrow()

@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.procedures.iso
 
 import at.asitplus.iso.AlternativeDataElementsSet
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceRequest
@@ -21,8 +21,8 @@ import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.UseCase
 import at.asitplus.iso.ZkRequest
-import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
@@ -437,7 +437,7 @@ val DeviceRequestAdapterTest by matrixSuite {
             val (protectedHeader, _, payload, signature) =
                 CborRaw.deserialize(issuerAuth.encodeToByteArray()).untagged.items()
             val unprotectedHeader = coseCompliantSerializer.encodeToByteArray(
-                CoseHeaderLegacy(
+                CoseHeaderMdoc(
                     certificateChain = issuerAuth.header.certificateChain.orEmpty() +
                             issuerKey().getCertificate().shouldNotBeNull().asn1.toDer()
                 )
@@ -445,7 +445,7 @@ val DeviceRequestAdapterTest by matrixSuite {
             val issuerSigned = IssuerSigned.fromIssuerSignedItems(
                 namespacedItems = issued.namespaces.orEmpty()
                     .mapValues { namespace -> namespace.value.entries.map { it.value } },
-                issuerAuth = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(
+                issuerAuth = CoseSign1<CoseHeaderMdoc, MobileSecurityObject>(
                     byteArrayOf(0x84.toByte()) + protectedHeader.encoded + unprotectedHeader +
                             payload.encoded + signature.encoded
                 ),

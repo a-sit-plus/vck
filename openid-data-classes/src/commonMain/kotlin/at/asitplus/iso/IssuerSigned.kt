@@ -16,7 +16,7 @@ data class IssuerSigned private constructor(
     val namespaces: Map<String, @Contextual IssuerSignedList>? = null,
     @SerialName("issuerAuth")
     @Serializable(with = IssuerAuthSerializer::class)
-    val issuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>,
+    val issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
 ) {
 
     override fun equals(other: Any?): Boolean {
@@ -50,7 +50,7 @@ data class IssuerSigned private constructor(
          */
         fun fromIssuerSignedItems(
             namespacedItems: Map<String, List<IssuerSignedItem>>,
-            issuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>,
+            issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
             namespaces = namespacedItems.map { (namespace, value) ->
                 namespace to IssuerSignedList.fromIssuerSignedItems(value, namespace)
@@ -65,7 +65,7 @@ data class IssuerSigned private constructor(
          */
         fun fromIssuerSignedLists(
             namespacedItems: Map<String, IssuerSignedList>,
-            issuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>,
+            issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
             namespaces = namespacedItems,
             issuerAuth = issuerAuth,

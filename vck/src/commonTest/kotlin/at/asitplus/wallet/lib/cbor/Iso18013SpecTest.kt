@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.iso.CborCredentialSerializer
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.IssuerSignedList
@@ -104,7 +104,7 @@ val Iso18013SpecTest by matrixSuite {
 
         docRequest.readerAuth.shouldNotBeNull()
         docRequest.readerAuth!!.header.certificateChain.shouldNotBeNull()
-        docRequest.readerAuth!!.unprotectedLabels shouldContain CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN
+        docRequest.readerAuth!!.unprotectedLabels shouldContain CoseHeaderLabels.CERTIFICATE_CHAIN
 
         coseCompliantSerializer.encodeToByteArray(DeviceRequest.serializer(), deviceRequest)
             .encodeToString(Base16(true)).uppercase() shouldBe input
@@ -350,7 +350,7 @@ val Iso18013SpecTest by matrixSuite {
             044b890ad85aa53f129134775d733754d7cb7a413766aeff13cb2e
         """.trimIndent().replace("\n", "").uppercase()
 
-        val coseSigned = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(input.decodeToByteArray(Base16(true)))
+        val coseSigned = CoseSign1<CoseHeaderMdoc, MobileSecurityObject>(input.decodeToByteArray(Base16(true)))
 
         val mso = coseSigned.payload!!
         mso.parsedVersion shouldBe Version(1, 0)

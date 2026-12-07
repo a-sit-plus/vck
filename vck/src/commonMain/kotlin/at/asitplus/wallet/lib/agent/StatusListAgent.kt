@@ -1,7 +1,6 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.catching
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseHeader
@@ -12,6 +11,7 @@ import at.asitplus.wallet.lib.DefaultZlibService
 import at.asitplus.wallet.lib.ZlibService
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.CoseHeaderKeyIdForKeyMaterial
+import at.asitplus.wallet.lib.cbor.CoseHeaderStatusList
 import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.cbor.SignCoseFun
 import at.asitplus.wallet.lib.data.StatusListCwt
@@ -64,8 +64,8 @@ class StatusListAgent @JvmOverloads constructor(
     private val timePeriodProvider: TimePeriodProvider = FixedTimePeriodProvider,
     private val signStatusListJwt: SignJwtFun<JwsHeaderRfc7515, StatusListTokenPayload> =
         SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
-    private val signStatusListCwt: SignCoseFun<ByteArray> =
-        SignCose(keyMaterial, CoseHeaderKeyIdForKeyMaterial(), CoseHeaderCertificate()),
+    private val signStatusListCwt: SignCoseFun<CoseHeaderStatusList, ByteArray> =
+        SignCose(keyMaterial, CoseHeaderStatusList, CoseHeaderKeyIdForKeyMaterial(), CoseHeaderCertificate()),
 ) : StatusListIssuer {
 
     /**
@@ -87,7 +87,7 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListCwt(
         time: Instant?,
         kind: RevocationList.Kind
-    ): CoseSign1<CoseHeaderLegacy, ByteArray> =
+    ): CoseSign1<CoseHeaderStatusList, ByteArray> =
         issueStatusListCwt(time.toTimePeriod(), kind)
 
     override suspend fun issueStatusListJwt(
@@ -109,8 +109,7 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListCwt(timePeriod: Int, kind: RevocationList.Kind) =
         with(buildStatusListTokenPayload(timePeriod, kind)) {
             signStatusListCwt(
-                header = CoseHeaderLegacy(type = kind.mediaType()),
-                unprotectedLabels = setOf(),
+                type = kind.mediaType(),
                 payload = coseCompliantSerializer.encodeToByteArray(this),
                 serializer = ByteArraySerializer(),
             ).getOrElse {

@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
@@ -139,8 +139,8 @@ private suspend fun Issuance.document(
     val issuerSigned = (issue(CredentialRepresentation.ISO_MDOC) as Issuer.IssuedCredential.Iso).issuerSigned
     val namespaces = ByteStringWrapper(DeviceNameSpaces(emptyMap()))
     val unsigned = Document(docType, issuerSigned, DeviceSigned(namespaces, DeviceAuth()))
-    val deviceSignature = SignCoseDetached<ByteArray>(signer)(
-        null, setOf(), unsigned.deviceAuthenticationBytes(signedTranscript), ByteArraySerializer()
+    val deviceSignature = SignCoseDetached<CoseHeaderMdoc, ByteArray>(signer, CoseHeaderMdoc)(
+        null, unsigned.deviceAuthenticationBytes(signedTranscript), ByteArraySerializer()
     ).getOrThrow()
     return unsigned.copy(deviceSigned = DeviceSigned(namespaces, DeviceAuth(deviceSignature = deviceSignature)))
 }
@@ -164,10 +164,10 @@ private suspend fun Issuance.macDocument(
         derivedKeyLength = 256.bit,
     )
     val deviceMac = CoseMacCreator(CoseAlgorithm.MAC.HS256, eMacKey).mac0(
-        header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
+        header = CoseHeaderMdoc(algorithm = CoseAlgorithm.MAC.HS256),
         payload = unsigned.deviceAuthenticationBytes(transcript),
         payloadSerializer = ByteArraySerializer(),
-        headerSerializer = CoseHeaderLegacy.serializer(),
+        headerSerializer = CoseHeaderMdoc.serializer(),
         detached = true,
     )
     return unsigned.copy(deviceSigned = DeviceSigned(namespaces, DeviceAuth(deviceMac = deviceMac)))

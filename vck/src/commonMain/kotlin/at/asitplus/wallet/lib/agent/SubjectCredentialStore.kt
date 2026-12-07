@@ -3,6 +3,7 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.csc.api.serializers.Base64X509CertificateSerializer
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.sha256
 import at.asitplus.openid.CredentialFormatEnum
@@ -10,7 +11,6 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.fromAsn1
@@ -18,6 +18,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.leaf
+import at.asitplus.wallet.lib.cbor.CoseHeaderLabels
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -285,8 +286,8 @@ interface SubjectCredentialStore {
  * The issuer certificate of an ISO credential, the first one of the `x5chain` in the unprotected bucket of [this]
  * `issuerAuth`.
  */
-private fun CoseSign1<CoseHeaderLegacy, *>.issuerCertificate(): Certificate? =
-    header.certificateChain?.takeIf { CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN in unprotectedLabels }
+private fun CoseSign1<CoseHeaderMdoc, *>.issuerCertificate(): Certificate? =
+    header.certificateChain?.takeIf { CoseHeaderLabels.CERTIFICATE_CHAIN in unprotectedLabels }
         ?.firstOrNull()?.let { Certificate.fromAsn1(it) }
 
 /**

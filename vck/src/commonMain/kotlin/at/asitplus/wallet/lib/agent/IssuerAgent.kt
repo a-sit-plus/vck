@@ -14,6 +14,7 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceKeyInfo
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.MobileSecurityObject
@@ -79,8 +80,8 @@ class IssuerAgent constructor(
         SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
     private val signIssuedVc: SignJwtFun<JwsHeaderRfc7515, VerifiableCredentialJws> =
         SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
-    private val signMobileSecurityObject: SignCoseFun<MobileSecurityObject> =
-        SignCose(keyMaterial, CoseHeaderNone(), CoseHeaderCertificate()),
+    private val signMobileSecurityObject: SignCoseFun<CoseHeaderMdoc, MobileSecurityObject> =
+        SignCose(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()),
     /** Source for random bytes, i.e., salts for selective-disclosure items. */
     private val randomSource: RandomSource = RandomSource.Secure,
     /** Set if we want to set the `status` claim of issued credentials to point to a Status List */
@@ -102,8 +103,8 @@ class IssuerAgent constructor(
             SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
         signIssuedVc: SignJwtFun<JwsHeaderRfc7515, VerifiableCredentialJws> =
             SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
-        signMobileSecurityObject: SignCoseFun<MobileSecurityObject> =
-            SignCose(keyMaterial, CoseHeaderNone(), CoseHeaderCertificate()),
+        signMobileSecurityObject: SignCoseFun<CoseHeaderMdoc, MobileSecurityObject> =
+            SignCose(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()),
         randomSource: RandomSource = RandomSource.Secure,
         statusListAgent: StatusListAgent? = StatusListAgent(
             keyMaterial = keyMaterial,
@@ -167,8 +168,7 @@ class IssuerAgent constructor(
         val issuerSigned = IssuerSigned.fromIssuerSignedItems(
             namespacedItems = mapOf(credential.scheme.isoNamespace to credential.issuerSignedItems),
             issuerAuth = signMobileSecurityObject(
-                header = null,
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = mso,
                 serializer = MobileSecurityObject.serializer(),
             ).getOrThrow(),

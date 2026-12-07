@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceKeyInfo
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValidityInfo
@@ -55,9 +55,9 @@ val CoseServiceTest by matrixSuite {
         val key = runBlocking { EphemeralKeyWithoutCert() }
         object {
             val signKeyMaterial = key
-            val signCose = SignCose<ByteArray>(signKeyMaterial)
-            val signCoseMso = SignCose<MobileSecurityObject>(signKeyMaterial)
-            val signCoseDetached = SignCoseDetached<ByteArray>(signKeyMaterial)
+            val signCose = SignCose<CoseHeaderMdoc, ByteArray>(signKeyMaterial, CoseHeaderMdoc)
+            val signCoseMso = SignCose<CoseHeaderMdoc, MobileSecurityObject>(signKeyMaterial, CoseHeaderMdoc)
+            val signCoseDetached = SignCoseDetached<CoseHeaderMdoc, ByteArray>(signKeyMaterial, CoseHeaderMdoc)
             val randomPayload = Random.nextBytes(32)
             val signCoseKey = signKeyMaterial.publicKey.coseKey
 
@@ -65,9 +65,9 @@ val CoseServiceTest by matrixSuite {
             val rawKey = Random.nextBytes(32)
             val macCoseKey =
                 CoseKey.forMacKey(macAlgorithm, rawKey, null, CoseKeyOperation.MAC_CREATE, CoseKeyOperation.MAC_VERIFY)
-            val macCose = MacCose<ByteArray>(macCoseKey)
-            val macCoseMso = MacCose<MobileSecurityObject>(macCoseKey)
-            val macCoseDetached = MacCoseDetached<ByteArray>(macCoseKey)
+            val macCose = MacCose<CoseHeaderMdoc, ByteArray>(macCoseKey, CoseHeaderMdoc)
+            val macCoseMso = MacCose<CoseHeaderMdoc, MobileSecurityObject>(macCoseKey, CoseHeaderMdoc)
+            val macCoseDetached = MacCoseDetached<CoseHeaderMdoc, ByteArray>(macCoseKey, CoseHeaderMdoc)
         }
     } - {
 
@@ -78,8 +78,7 @@ val CoseServiceTest by matrixSuite {
             val parameterSerializer = ByteArraySerializer()
             val payloadToUse = "This is the content: ".encodeToByteArray() + it.randomPayload
             val signed = it.signCose(
-                header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = payloadToUse,
                 serializer = parameterSerializer
             ).getOrThrow()
@@ -90,7 +89,7 @@ val CoseServiceTest by matrixSuite {
 
             val serialized = signed.encodeToByteArray()
 
-            val parsed = CoseSign1<CoseHeaderLegacy, ByteArray>(serialized)
+            val parsed = CoseSign1<CoseHeaderMdoc, ByteArray>(serialized)
                 .shouldBe(signed)
 
             VerifyCoseSignatureWithKey<ByteArray>()(parsed, it.signCoseKey, byteArrayOf(), null).isSuccess shouldBe true
@@ -98,8 +97,7 @@ val CoseServiceTest by matrixSuite {
 
         test("signed object without key in header, but with a trusted key, can be verified") {
             val signed = it.signCose(
-                header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = it.randomPayload,
                 serializer = ByteArraySerializer(),
             ).getOrThrow()
@@ -112,10 +110,13 @@ val CoseServiceTest by matrixSuite {
 
         test("signed object with certificate in header, that key not being trusted, can not be verified") {
             val keyMaterial = EphemeralKeyWithSelfSignedCert()
-            val signCose = SignCose<ByteArray>(keyMaterial, unprotectedHeaderModifier = CoseHeaderCertificate())
+            val signCose = SignCose<CoseHeaderMdoc, ByteArray>(
+                keyMaterial,
+                CoseHeaderMdoc,
+                unprotectedHeaderIdentifier = CoseHeaderCertificate(),
+            )
             val signed = signCose(
-                header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = it.randomPayload,
                 serializer = ByteArraySerializer(),
             ).getOrThrow()
@@ -134,8 +135,7 @@ val CoseServiceTest by matrixSuite {
             val parameterSerializer = ByteArraySerializer()
             val payloadToUse = "This is the content: ".encodeToByteArray() + it.randomPayload
             val maced = it.macCose(
-                header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = payloadToUse,
                 serializer = parameterSerializer
             ).getOrThrow()
@@ -146,7 +146,7 @@ val CoseServiceTest by matrixSuite {
 
             val serialized = maced.encodeToByteArray()
 
-            val parsed = CoseMac0<CoseHeaderLegacy, ByteArray>(serialized)
+            val parsed = CoseMac0<CoseHeaderMdoc, ByteArray>(serialized)
                 .shouldBe(maced)
 
             VerifyCoseMacWithKey<ByteArray>()(parsed, it.macCoseKey, byteArrayOf(), null).isSuccess shouldBe true
@@ -154,9 +154,15 @@ val CoseServiceTest by matrixSuite {
 
         test("signed object with random bytes can be verified") {
             val parameterSerializer = ByteArraySerializer()
-            val signed = it.signCose(
-                header = CoseHeaderLegacy(keyId = "key".encodeToByteArray()),
-                unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_KEY_ID),
+            val signCose = SignCose<CoseHeaderMdoc, ByteArray>(
+                it.signKeyMaterial,
+                CoseHeaderMdoc,
+                unprotectedHeaderIdentifier = CoseHeaderIdentifierFun {
+                    CoseKeyReference(keyId = "key".encodeToByteArray())
+                },
+            )
+            val signed = signCose(
+                type = null,
                 payload = it.randomPayload,
                 serializer = parameterSerializer,
             ).getOrThrow()
@@ -166,7 +172,7 @@ val CoseServiceTest by matrixSuite {
 
             val serialized = signed.encodeToByteArray()
 
-            val parsed = CoseSign1<CoseHeaderLegacy, ByteArray>(serialized)
+            val parsed = CoseSign1<CoseHeaderMdoc, ByteArray>(serialized)
                 .shouldBe(signed)
 
             VerifyCoseSignatureWithKey<ByteArray>()(parsed, it.signCoseKey, byteArrayOf(), null).isSuccess shouldBe true
@@ -174,9 +180,15 @@ val CoseServiceTest by matrixSuite {
 
         test("maced object with random bytes can be verified") {
             val parameterSerializer = ByteArraySerializer()
-            val maced = it.macCose(
-                header = CoseHeaderLegacy(keyId = "key".encodeToByteArray()),
-                unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_KEY_ID),
+            val macCose = MacCose<CoseHeaderMdoc, ByteArray>(
+                it.macCoseKey,
+                CoseHeaderMdoc,
+                unprotectedHeaderIdentifier = CoseHeaderIdentifierFun {
+                    CoseKeyReference(keyId = "key".encodeToByteArray())
+                },
+            )
+            val maced = macCose(
+                type = null,
                 payload = it.randomPayload,
                 serializer = parameterSerializer,
             ).getOrThrow()
@@ -186,7 +198,7 @@ val CoseServiceTest by matrixSuite {
 
             val serialized = maced.encodeToByteArray()
 
-            val parsed = CoseMac0<CoseHeaderLegacy, ByteArray>(serialized)
+            val parsed = CoseMac0<CoseHeaderMdoc, ByteArray>(serialized)
                 .shouldBe(maced)
 
             VerifyCoseMacWithKey<ByteArray>()(parsed, it.macCoseKey, byteArrayOf(), null).isSuccess shouldBe true
@@ -209,8 +221,7 @@ val CoseServiceTest by matrixSuite {
                 validityInfo = ValidityInfo(Clock.System.now(), Clock.System.now(), Clock.System.now())
             )
             val signed = it.signCoseMso(
-                header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = mso,
                 serializer = MobileSecurityObject.serializer()
             ).getOrThrow()
@@ -218,7 +229,7 @@ val CoseServiceTest by matrixSuite {
             signed.payload shouldBe mso
             signed.signature.shouldNotBeNull()
 
-            val parsed = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(signed.encodeToByteArray())
+            val parsed = CoseSign1<CoseHeaderMdoc, MobileSecurityObject>(signed.encodeToByteArray())
                 .shouldBe(signed)
 
             VerifyCoseSignatureWithKey<MobileSecurityObject>()(
@@ -243,8 +254,7 @@ val CoseServiceTest by matrixSuite {
                 validityInfo = ValidityInfo(Clock.System.now(), Clock.System.now(), Clock.System.now())
             )
             val maced = it.macCoseMso(
-                header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = mso,
                 serializer = MobileSecurityObject.serializer()
             ).getOrThrow()
@@ -252,7 +262,7 @@ val CoseServiceTest by matrixSuite {
             maced.payload shouldBe mso
             maced.tag.shouldNotBeNull()
 
-            val parsed = CoseMac0<CoseHeaderLegacy, MobileSecurityObject>(maced.encodeToByteArray())
+            val parsed = CoseMac0<CoseHeaderMdoc, MobileSecurityObject>(maced.encodeToByteArray())
                 .shouldBe(maced)
 
             VerifyCoseMacWithKey<MobileSecurityObject>()(
@@ -265,7 +275,7 @@ val CoseServiceTest by matrixSuite {
 
         // A `nil` payload is a detached one now, so the content (empty here) has to be supplied for verification
         test("signed object with null payload can be verified") {
-            val signed = it.signCoseDetached(null, setOf(), byteArrayOf(), ByteArraySerializer()).getOrThrow()
+            val signed = it.signCoseDetached(null, byteArrayOf(), ByteArraySerializer()).getOrThrow()
 
             signed.isDetached shouldBe true
             signed.signature.shouldNotBeNull()
@@ -276,7 +286,7 @@ val CoseServiceTest by matrixSuite {
                 encodeToString(Base16()) shouldContain "A0F65840"
             }
 
-            val parsed = CoseSign1<CoseHeaderLegacy, ByteArray>(serialized).apply {
+            val parsed = CoseSign1<CoseHeaderMdoc, ByteArray>(serialized).apply {
                 payload.shouldBeNull()
                 raw shouldBe signed.raw
             }
@@ -287,7 +297,7 @@ val CoseServiceTest by matrixSuite {
 
         // A `nil` payload is a detached one now, so the content (empty here) has to be supplied for verification
         test("maced object with null payload can be verified") {
-            val maced = it.macCoseDetached(null, setOf(), byteArrayOf(), ByteArraySerializer()).getOrThrow()
+            val maced = it.macCoseDetached(null, byteArrayOf(), ByteArraySerializer()).getOrThrow()
 
             maced.isDetached shouldBe true
             maced.tag.shouldNotBeNull()
@@ -298,7 +308,7 @@ val CoseServiceTest by matrixSuite {
                 encodeToString(Base16()) shouldContain "A0F65820"
             }
 
-            val parsed = CoseMac0<CoseHeaderLegacy, ByteArray>(serialized).apply {
+            val parsed = CoseMac0<CoseHeaderMdoc, ByteArray>(serialized).apply {
                 payload.shouldBeNull()
                 raw shouldBe maced.raw
             }
@@ -310,8 +320,7 @@ val CoseServiceTest by matrixSuite {
         test("signed object with random bytes, transported detached, can be verified") {
             val parameterSerializer = ByteArraySerializer()
             val signed = it.signCoseDetached(
-                header = null,
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = it.randomPayload,
                 serializer = parameterSerializer
             ).getOrThrow()
@@ -328,7 +337,7 @@ val CoseServiceTest by matrixSuite {
             }
 
             // a created view keeps the detached payload, a received one does not
-            val parsed = CoseSign1<CoseHeaderLegacy, ByteArray>(serialized).apply {
+            val parsed = CoseSign1<CoseHeaderMdoc, ByteArray>(serialized).apply {
                 payload.shouldBeNull()
                 raw shouldBe signed.raw
             }
@@ -343,8 +352,7 @@ val CoseServiceTest by matrixSuite {
         test("maced object with random bytes, transported detached, can be verified") {
             val parameterSerializer = ByteArraySerializer()
             val maced = it.macCoseDetached(
-                header = null,
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = it.randomPayload,
                 serializer = parameterSerializer
             ).getOrThrow()
@@ -361,7 +369,7 @@ val CoseServiceTest by matrixSuite {
             }
 
             // a created view keeps the detached payload, a received one does not
-            val parsed = CoseMac0<CoseHeaderLegacy, ByteArray>(serialized).apply {
+            val parsed = CoseMac0<CoseHeaderMdoc, ByteArray>(serialized).apply {
                 payload.shouldBeNull()
                 raw shouldBe maced.raw
             }
@@ -375,35 +383,87 @@ val CoseServiceTest by matrixSuite {
 
         test("signed object with the certificate chain in both buckets can not be decoded") {
             val keyMaterial = EphemeralKeyWithSelfSignedCert()
-            val signed = SignCose<ByteArray>(keyMaterial, protectedHeaderModifier = CoseHeaderCertificate())(
-                header = null,
-                unprotectedLabels = setOf(),
+            val signed = SignCose<CoseHeaderMdoc, ByteArray>(
+                keyMaterial,
+                CoseHeaderMdoc,
+                protectedHeaderIdentifier = CoseHeaderCertificate(),
+            )(
+                type = null,
                 payload = it.randomPayload,
                 serializer = ByteArraySerializer(),
             ).getOrThrow()
             // VC-K's signer can't put a parameter into both buckets, so add the unprotected one by hand
             val (protectedHeader, _, payload, signature) = CborRaw.deserialize(signed.encodeToByteArray()).items()
             val unprotectedHeader = coseCompliantSerializer.encodeToByteArray(
-                CoseHeaderLegacy(certificateChain = signed.header.certificateChain.shouldNotBeNull())
+                CoseHeaderMdoc(certificateChain = signed.header.certificateChain.shouldNotBeNull())
             )
             val inBothBuckets = byteArrayOf(0x84.toByte()) +
                     protectedHeader.encoded + unprotectedHeader + payload.encoded + signature.encoded
 
-            val result = catchingUnwrapped { CoseSign1<CoseHeaderLegacy, ByteArray>(inBothBuckets) }
+            val result = catchingUnwrapped { CoseSign1<CoseHeaderMdoc, ByteArray>(inBothBuckets) }
 
             result.exceptionOrNull().shouldBeInstanceOf<SerializationException>()
         }
 
+        test("signed status list has its key ID and type protected, its certificate chain unprotected") {
+            val keyMaterial = EphemeralKeyWithSelfSignedCert()
+            val signCose = SignCose<CoseHeaderStatusList, ByteArray>(
+                keyMaterial,
+                CoseHeaderStatusList,
+                protectedHeaderIdentifier = CoseHeaderKeyIdForKeyMaterial(),
+                unprotectedHeaderIdentifier = CoseHeaderCertificate(),
+            )
+
+            val signed = signCose(
+                type = "application/statuslist+cwt",
+                payload = it.randomPayload,
+                serializer = ByteArraySerializer(),
+            ).getOrThrow()
+
+            signed.apply {
+                header.keyId shouldBe keyMaterial.identifier.encodeToByteArray()
+                header.type shouldBe "application/statuslist+cwt"
+                header.certificateChain.shouldNotBeNull().single() shouldBe
+                        keyMaterial.getCertificate().shouldNotBeNull().asn1.toDer()
+                unprotectedLabels shouldBe setOf(CoseHeaderLabels.CERTIFICATE_CHAIN)
+                VerifyCoseSignatureWithKey<ByteArray>()(this, keyMaterial.publicKey.coseKey, byteArrayOf(), null)
+                    .isSuccess shouldBe true
+            }
+        }
+
+        test("signer whose protected and unprotected identifiers both set the key ID fails") {
+            val signCose = SignCose<CoseHeaderMdoc, ByteArray>(
+                it.signKeyMaterial,
+                CoseHeaderMdoc,
+                protectedHeaderIdentifier = CoseHeaderKeyIdForKeyMaterial(),
+                unprotectedHeaderIdentifier = CoseHeaderKeyIdForKeyMaterial(),
+            )
+
+            val result = signCose(type = null, payload = it.randomPayload, serializer = ByteArraySerializer())
+
+            result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+        }
+
+        test("signer with the header of ISO/IEC 18013-5 fails for a type") {
+            val result = it.signCose(
+                type = "application/statuslist+cwt",
+                payload = it.randomPayload,
+                serializer = ByteArraySerializer(),
+            )
+
+            result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+        }
+
         "unprotected algorithm" - {
-            // VC-K's signers refuse to create these, Signum's do not
+            // VC-K's signers can't create these, Signum's can
 
             test("signed object is rejected by VerifyCoseSignatureWithKey") {
                 val signed = CoseSigner(it.signKeyMaterial).sign1(
-                    header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
+                    header = CoseHeaderMdoc(algorithm = CoseAlgorithm.Signature.ES256),
                     payload = it.randomPayload,
                     payloadSerializer = ByteArraySerializer(),
-                    headerSerializer = CoseHeaderLegacy.serializer(),
-                    unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_ALGORITHM),
+                    headerSerializer = CoseHeaderMdoc.serializer(),
+                    unprotectedLabels = setOf(CoseHeaderLabels.ALGORITHM),
                 )
 
                 val result = VerifyCoseSignatureWithKey<ByteArray>()(signed, it.signCoseKey, byteArrayOf(), null)
@@ -414,14 +474,14 @@ val CoseServiceTest by matrixSuite {
             test("signed object with a certificate is rejected by VerifyCoseSignature") {
                 val keyMaterial = EphemeralKeyWithSelfSignedCert()
                 val signed = CoseSigner(keyMaterial).sign1(
-                    header = CoseHeaderLegacy(
+                    header = CoseHeaderMdoc(
                         algorithm = CoseAlgorithm.Signature.ES256,
                         certificateChain = listOf(keyMaterial.getCertificate().shouldNotBeNull().asn1.toDer()),
                     ),
                     payload = it.randomPayload,
                     payloadSerializer = ByteArraySerializer(),
-                    headerSerializer = CoseHeaderLegacy.serializer(),
-                    unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_ALGORITHM),
+                    headerSerializer = CoseHeaderMdoc.serializer(),
+                    unprotectedLabels = setOf(CoseHeaderLabels.ALGORITHM),
                 )
 
                 val result = VerifyCoseSignature<ByteArray>()(signed, byteArrayOf(), null)
@@ -432,14 +492,14 @@ val CoseServiceTest by matrixSuite {
             test("signed object with a certificate is rejected by SignatureCheck") {
                 val keyMaterial = EphemeralKeyWithSelfSignedCert()
                 val signed = CoseSigner(keyMaterial).sign1(
-                    header = CoseHeaderLegacy(
+                    header = CoseHeaderMdoc(
                         algorithm = CoseAlgorithm.Signature.ES256,
                         certificateChain = listOf(keyMaterial.getCertificate().shouldNotBeNull().asn1.toDer()),
                     ),
                     payload = it.randomPayload,
                     payloadSerializer = ByteArraySerializer(),
-                    headerSerializer = CoseHeaderLegacy.serializer(),
-                    unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_ALGORITHM),
+                    headerSerializer = CoseHeaderMdoc.serializer(),
+                    unprotectedLabels = setOf(CoseHeaderLabels.ALGORITHM),
                 )
 
                 val result = SignatureCheck().verify(signed)
@@ -450,11 +510,11 @@ val CoseServiceTest by matrixSuite {
 
             test("maced object is rejected by VerifyCoseMacWithKey") {
                 val maced = CoseMacCreator(CoseAlgorithm.MAC.HS256, it.rawKey).mac0(
-                    header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
+                    header = CoseHeaderMdoc(algorithm = CoseAlgorithm.MAC.HS256),
                     payload = it.randomPayload,
                     payloadSerializer = ByteArraySerializer(),
-                    headerSerializer = CoseHeaderLegacy.serializer(),
-                    unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_ALGORITHM),
+                    headerSerializer = CoseHeaderMdoc.serializer(),
+                    unprotectedLabels = setOf(CoseHeaderLabels.ALGORITHM),
                 )
 
                 val result = VerifyCoseMacWithKey<ByteArray>()(maced, it.macCoseKey, byteArrayOf(), null)
@@ -470,7 +530,7 @@ val CoseServiceTest by matrixSuite {
             B7376DE336B23C591C90C425317E56127FBE04370097CE347087B233BF722B64072BEB4486BDA4031D27244F
         """.trimIndent()
 
-            val signed = CoseSign1<CoseHeaderLegacy, ByteArray>(input.decodeToByteArray(Base16()))
+            val signed = CoseSign1<CoseHeaderMdoc, ByteArray>(input.decodeToByteArray(Base16()))
 
             signed.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
             signed.signatureInput()
@@ -484,7 +544,7 @@ val CoseServiceTest by matrixSuite {
             BDCA6135F7AE1ADBEE9509891267837E1E33BD36C150326AE62755C6BD8E540C3E8F92D7D225E8DB72B8820B
         """.trimIndent()
 
-            val signed = CoseSign1<CoseHeaderLegacy, ByteArray>(input.decodeToByteArray(Base16()))
+            val signed = CoseSign1<CoseHeaderMdoc, ByteArray>(input.decodeToByteArray(Base16()))
 
             signed.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
             signed.signatureInput(externalAad = "11aa22bb33cc44dd55006699".decodeToByteArray(Base16()))
@@ -498,7 +558,7 @@ val CoseServiceTest by matrixSuite {
             3106C4D25A91AEF0B0117E2AF9A291AA32E14AB834DC56ED2A223444547E01F11D3B0916E5A4C345CACB36
         """.trimIndent()
 
-            val signed = CoseSign1<CoseHeaderLegacy, ByteArray>(input.decodeToByteArray(Base16()))
+            val signed = CoseSign1<CoseHeaderMdoc, ByteArray>(input.decodeToByteArray(Base16()))
 
             signed.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
             signed.signatureInput() shouldBe "846A5369676E61747572653143A101264054546869732069732074686520636F6E74656E742E".decodeToByteArray(
@@ -512,7 +572,7 @@ val CoseServiceTest by matrixSuite {
             D18441A0A1010554546869732069732074686520636F6E74656E742E5820176DCE14C1E57430C13658233F41DC89AA4FA0FF9B8783F23B0EF51CA6B026BC
         """.trimIndent()
 
-            val maced = CoseMac0<CoseHeaderLegacy, ByteArray>(input.decodeToByteArray(Base16()))
+            val maced = CoseMac0<CoseHeaderMdoc, ByteArray>(input.decodeToByteArray(Base16()))
 
             maced.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
             maced.macInput()
@@ -525,7 +585,7 @@ val CoseServiceTest by matrixSuite {
             D18440A1010554546869732069732074686520636F6E74656E742E58200FECAEC59BB46CC8A488AACA4B205E322DD52696B75A45768D3C302DD4BAE2F7
         """.trimIndent()
 
-            val maced = CoseMac0<CoseHeaderLegacy, ByteArray>(input.decodeToByteArray(Base16()))
+            val maced = CoseMac0<CoseHeaderMdoc, ByteArray>(input.decodeToByteArray(Base16()))
 
             maced.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
             maced.macInput(hex("ff00ee11dd22cc33bb44aa559966"))
@@ -538,7 +598,7 @@ val CoseServiceTest by matrixSuite {
             8440A1010554546869732069732074686520636F6E74656E742E5820176DCE14C1E57430C13658233F41DC89AA4FA0FF9B8783F23B0EF51CA6B026BC
         """.trimIndent()
 
-            val maced = CoseMac0<CoseHeaderLegacy, ByteArray>(input.decodeToByteArray(Base16()))
+            val maced = CoseMac0<CoseHeaderMdoc, ByteArray>(input.decodeToByteArray(Base16()))
 
             maced.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
             maced.macInput()

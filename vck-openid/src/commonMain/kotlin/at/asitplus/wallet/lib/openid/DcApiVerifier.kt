@@ -15,7 +15,7 @@ import at.asitplus.dcapi.request.verifier.CredentialRequestOptions
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest.*
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest.OpenId4Vp.SignedDataElement
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DocRequestInfo
@@ -118,9 +118,10 @@ class DcApiVerifier @JvmOverloads constructor(
      * Signs `readerAuth` of ISO 18013-7 Annex C document requests, when [keyMaterial] has a certificate,
      * transporting the certificate chain of [clientIdScheme].
      */
-    private val signReaderAuth: SignCoseDetachedFun<ByteArray> = SignCoseDetached(
+    private val signReaderAuth: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray> = SignCoseDetached(
         keyMaterial = keyMaterial,
-        unprotectedHeaderModifier = CoseHeaderClientIdScheme(clientIdScheme),
+        headerFactory = CoseHeaderMdoc,
+        unprotectedHeaderIdentifier = CoseHeaderClientIdScheme(clientIdScheme),
     ),
     /**
      * Validates every presentation of a response for its report, see [AuthnResponseResult.Success.validationReport]
@@ -379,8 +380,7 @@ class DcApiVerifier @JvmOverloads constructor(
 
     /** The detached signature over [payload] by [keyMaterial], see [signReaderAuth]. */
     private suspend fun readerAuthOf(payload: ByteArray) = signReaderAuth(
-        header = null,
-        unprotectedLabels = emptySet(),
+        type = null,
         payload = payload,
         serializer = ByteArraySerializer(),
     ).getOrThrow()

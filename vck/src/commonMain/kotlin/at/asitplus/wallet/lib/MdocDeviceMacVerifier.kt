@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.wrapInCborTag
@@ -20,6 +20,7 @@ import at.asitplus.signum.indispensable.mac.HMAC
 import at.asitplus.signum.indispensable.mac.mac
 import at.asitplus.signum.indispensable.misc.bit
 import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
+import at.asitplus.wallet.lib.cbor.CoseHeaderLabels
 import kotlinx.serialization.encodeToByteArray
 
 /**
@@ -29,12 +30,12 @@ import kotlinx.serialization.encodeToByteArray
  * info. The `COSE_Mac0` has to authenticate the detached `DeviceAuthenticationBytes` with HMAC 256/256.
  */
 internal suspend fun Document.verifyDeviceMac(
-    deviceMac: CoseMac0<CoseHeaderLegacy, ByteArray>,
+    deviceMac: CoseMac0<CoseHeaderMdoc, ByteArray>,
     deviceKey: PublicKey,
     eReaderKey: KeyAgreementPrivateValue.ECDH,
     sessionTranscript: SessionTranscript,
 ): KmmResult<Unit> = catching {
-    require(CoseHeaderLegacy.LABEL_ALGORITHM !in deviceMac.unprotectedLabels) { "deviceMac has an unprotected algorithm" }
+    require(CoseHeaderLabels.ALGORITHM !in deviceMac.unprotectedLabels) { "deviceMac has an unprotected algorithm" }
     require(deviceMac.header.algorithm == CoseAlgorithm.MAC.HS256) {
         "deviceMac has to use HMAC 256/256, not ${deviceMac.header.algorithm}"
     }

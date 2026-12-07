@@ -48,7 +48,8 @@ data class DeviceRequest(
     val deviceRequestInfo: ByteStringWrapper<DeviceRequestInfo>? = null,
     /** Authenticates every document request and [deviceRequestInfo] (ISO/IEC DIS 18013-5:2026, 12.5.4). */
     @SerialName("readerAuthAll")
-    val readerAuthAll: Array<@Serializable(with = CoseSign1BytesSerializer::class) CoseSign1<CoseHeaderLegacy, ByteArray>>? = null,
+    val readerAuthAll:
+        Array<@Serializable(with = CoseSign1BytesSerializer::class) CoseSign1<CoseHeaderMdoc, ByteArray>>? = null,
 ) {
     init {
         require(docRequests.isNotEmpty()) { "A DeviceRequest requests at least one document" }

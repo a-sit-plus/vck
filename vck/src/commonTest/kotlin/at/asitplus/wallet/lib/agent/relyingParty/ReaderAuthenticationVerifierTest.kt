@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.agent.relyingParty
 
 import at.asitplus.dcapi.DCAPIHandover
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceRequestInfo
 import at.asitplus.iso.ReaderAuthentication
@@ -70,9 +70,10 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
             itemsRequest = ByteStringWrapper(doc.itemsRequest.value, receivedItemsRequest)
         )
         val unsigned = DeviceRequest(parsedVersion = Version(1, 1), docRequests = arrayOf(receivedDocRequest))
-        val signed = SignCoseDetached<ByteArray>(signer, unprotectedHeaderModifier = CoseHeaderCertificate())(
-            header = null,
-            unprotectedLabels = setOf(),
+        val signed = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
+            signer, CoseHeaderMdoc, unprotectedHeaderIdentifier = CoseHeaderCertificate()
+        )(
+            type = null,
             payload = ReaderAuthenticationAll.detachedPayload(unsigned, transcript),
             serializer = ByteArraySerializer(),
         ).getOrThrow()
@@ -81,11 +82,10 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
             parsedVersion = Version(1, 1),
             docRequests = arrayOf(
                 receivedDocRequest.copy(
-                    readerAuth = SignCoseDetached<ByteArray>(
-                        signer, unprotectedHeaderModifier = CoseHeaderCertificate()
+                    readerAuth = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
+                        signer, CoseHeaderMdoc, unprotectedHeaderIdentifier = CoseHeaderCertificate()
                     )(
-                        header = null,
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = ReaderAuthentication.detachedPayload(receivedDocRequest, transcript),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -108,9 +108,10 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
         val signer = EphemeralKeyWithSelfSignedCert()
         val requests = arrayOf(mdocDocRequest(), mdocDocRequest(claimNames = listOf("given_name")))
         val unsigned = DeviceRequest(parsedVersion = Version(1, 1), docRequests = requests)
-        val signed = SignCoseDetached<ByteArray>(signer, unprotectedHeaderModifier = CoseHeaderCertificate())(
-            header = null,
-            unprotectedLabels = setOf(),
+        val signed = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
+            signer, CoseHeaderMdoc, unprotectedHeaderIdentifier = CoseHeaderCertificate()
+        )(
+            type = null,
             payload = ReaderAuthenticationAll.detachedPayload(unsigned, transcript),
             serializer = ByteArraySerializer(),
         ).getOrThrow()
@@ -138,7 +139,7 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
 
         val malformedChain = signed.withItems(
             unprotectedHeader = coseCompliantSerializer.encodeToByteArray(
-                CoseHeaderLegacy(certificateChain = listOf(byteArrayOf(0x00)))
+                CoseHeaderMdoc(certificateChain = listOf(byteArrayOf(0x00)))
             ),
         )
         ReaderAuthenticationVerifier().authenticate(
@@ -168,11 +169,10 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
         val other = EphemeralKeyWithSelfSignedCert()
         val requests = arrayOf(mdocDocRequest())
         val unsigned = DeviceRequest(parsedVersion = Version(1, 1), docRequests = requests)
-        suspend fun signWith(key: EphemeralKeyWithSelfSignedCert) = SignCoseDetached<ByteArray>(
-            key, unprotectedHeaderModifier = CoseHeaderCertificate()
+        suspend fun signWith(key: EphemeralKeyWithSelfSignedCert) = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
+            key, CoseHeaderMdoc, unprotectedHeaderIdentifier = CoseHeaderCertificate()
         )(
-            header = null,
-            unprotectedLabels = setOf(),
+            type = null,
             payload = ReaderAuthenticationAll.detachedPayload(unsigned, transcript),
             serializer = ByteArraySerializer(),
         ).getOrThrow()
@@ -199,11 +199,10 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
     "a readerAuthAll that does not verify is reported as such, and readerAuth is not used instead" {
         val signer = EphemeralKeyWithSelfSignedCert()
         val request = mdocDocRequest()
-        suspend fun sign(payload: ByteArray) = SignCoseDetached<ByteArray>(
-            signer, unprotectedHeaderModifier = CoseHeaderCertificate()
+        suspend fun sign(payload: ByteArray) = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
+            signer, CoseHeaderMdoc, unprotectedHeaderIdentifier = CoseHeaderCertificate()
         )(
-            header = null,
-            unprotectedLabels = setOf(),
+            type = null,
             payload = payload,
             serializer = ByteArraySerializer(),
         ).getOrThrow()
@@ -221,12 +220,12 @@ val ReaderAuthenticationVerifierTest by matrixSuite {
         suspend fun signedRequest(index: Int, useOtherSigner: Boolean = false) = mdocDocRequest(
             claimNames = listOf("claim$index")
         ).let { request ->
-            val signature = SignCoseDetached<ByteArray>(
+            val signature = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
                 if (useOtherSigner) otherSigner else signer,
-                unprotectedHeaderModifier = CoseHeaderCertificate(),
+                CoseHeaderMdoc,
+                unprotectedHeaderIdentifier = CoseHeaderCertificate(),
             )(
-                header = null,
-                unprotectedLabels = setOf(),
+                type = null,
                 payload = ReaderAuthentication.detachedPayload(request, transcript),
                 serializer = ByteArraySerializer(),
             ).getOrThrow()
@@ -301,25 +300,26 @@ private fun singleUseCaseInfo() = ByteStringWrapper(
 
 /** A detached signature of [key] over [payload], with the certificate of [key] in its `x5chain`. */
 private suspend fun signDetached(key: EphemeralKeyWithSelfSignedCert, payload: ByteArray) =
-    SignCoseDetached<ByteArray>(key, unprotectedHeaderModifier = CoseHeaderCertificate())(
-        header = null,
-        unprotectedLabels = setOf(),
+    SignCoseDetached<CoseHeaderMdoc, ByteArray>(
+        key, CoseHeaderMdoc, unprotectedHeaderIdentifier = CoseHeaderCertificate()
+    )(
+        type = null,
         payload = payload,
         serializer = ByteArraySerializer(),
     ).getOrThrow()
 
 /** The items protected header, unprotected header, payload and signature of this message, as encoded. */
-private fun CoseSign1<CoseHeaderLegacy, ByteArray>.items() = CborRaw.deserialize(encodeToByteArray()).untagged.items()
+private fun CoseSign1<CoseHeaderMdoc, ByteArray>.items() = CborRaw.deserialize(encodeToByteArray()).untagged.items()
 
 /**
  * This message as received with the encoded items replaced, which is how a reader may send a message
  * that no signer creates: a malformed one or one with a signature that does not verify.
  */
-private fun CoseSign1<CoseHeaderLegacy, ByteArray>.withItems(
+private fun CoseSign1<CoseHeaderMdoc, ByteArray>.withItems(
     unprotectedHeader: ByteArray = items()[1].encoded,
     payload: ByteArray = items()[2].encoded,
     signature: ByteArray = items()[3].encoded,
-) = CoseSign1<CoseHeaderLegacy, ByteArray>(
+) = CoseSign1<CoseHeaderMdoc, ByteArray>(
     byteArrayOf(0x84.toByte()) + items()[0].encoded + unprotectedHeader + payload + signature
 )
 

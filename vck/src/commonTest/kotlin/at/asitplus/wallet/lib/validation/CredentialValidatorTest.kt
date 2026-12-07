@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.IssuerSignedList
@@ -540,11 +540,12 @@ val CredentialValidatorTest by matrixSuite {
             }
             val reissued = IssuerSigned.fromIssuerSignedLists(
                 namespacedItems = namespaces,
-                issuerAuth = SignCose<MobileSecurityObject>(
+                issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
                     issuance.issuer.keyMaterial,
+                    CoseHeaderMdoc,
                     CoseHeaderNone(),
                     CoseHeaderCertificate()
-                ).invoke(null, setOf(), mso.copy(valueDigests = digests), MobileSecurityObject.serializer())
+                ).invoke(null, mso.copy(valueDigests = digests), MobileSecurityObject.serializer())
                     .getOrThrow(),
             )
 
@@ -609,8 +610,8 @@ val CredentialValidatorTest by matrixSuite {
  * This `COSE_Sign1` with the signature of [other], encoded by hand, as the message API only creates messages it signs
  * itself.
  */
-private fun CoseSign1<CoseHeaderLegacy, MobileSecurityObject>.withSignatureOf(other: CoseSign1<*, *>) =
-    CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(
+private fun CoseSign1<CoseHeaderMdoc, MobileSecurityObject>.withSignatureOf(other: CoseSign1<*, *>) =
+    CoseSign1<CoseHeaderMdoc, MobileSecurityObject>(
         byteArrayOf(0x84.toByte()) +
                 coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), raw.plainProtectedHeader) +
                 raw.unprotectedHeader.encoded +

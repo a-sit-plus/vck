@@ -1,7 +1,6 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.fromAsn1
@@ -35,4 +34,4 @@ internal fun CoseSign1<CoseHeader, *>.authorityKeyIdentifiers(): List<ByteArray>
  * unprotected one, as a type that is not signed can not be relied on.
  */
 internal val CoseSign1<CoseHeader, *>.protectedType: String?
-    get() = header.type.takeIf { CoseHeaderLegacy.LABEL_TYPE !in unprotectedLabels }
+    get() = header.type.takeIf { CoseHeaderLabels.TYPE !in unprotectedLabels }

@@ -1,8 +1,8 @@
 package at.asitplus.wallet.lib.data.rfc.tokenStatusList.agents
 
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.wallet.lib.cbor.CoseHeaderStatusList
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList.Kind.STATUS_LIST
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
@@ -36,7 +36,7 @@ interface StatusIssuer {
     suspend fun issueStatusListCwt(
         time: Instant? = null,
         kind: RevocationList.Kind = STATUS_LIST
-    ): CoseSign1<CoseHeaderLegacy, ByteArray>
+    ): CoseSign1<CoseHeaderStatusList, ByteArray>
 
     /**
      * @return a status list cwt for the given [timePeriod].
@@ -44,5 +44,5 @@ interface StatusIssuer {
     suspend fun issueStatusListCwt(
         timePeriod: Int,
         kind: RevocationList.Kind = STATUS_LIST
-    ): CoseSign1<CoseHeaderLegacy, ByteArray>
+    ): CoseSign1<CoseHeaderStatusList, ByteArray>
 }

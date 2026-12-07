@@ -16,7 +16,6 @@ import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.etsi.relyingParty.WrpStatus
 import at.asitplus.etsi.relyingParty.WrpStatusList
 import at.asitplus.etsi.relyingParty.WrpSupervisoryAuthority
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
@@ -57,6 +56,8 @@ import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
+import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
+import at.asitplus.wallet.lib.cbor.CoseHeaderWrprc
 import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.MediaTypes
@@ -308,20 +309,20 @@ suspend fun signWrprcCose(
     payload: WrpPayload,
     type: String = WRPRC_CWT_TYPE,
     certificateChainPlacement: CertificateChainPlacement = CertificateChainPlacement.UNPROTECTED,
-): CoseSign1<CoseHeaderLegacy, ByteArray> {
-    val certificateChain = listOf(keyMaterial.getCertificate().shouldNotBeNull().asn1.toDer())
-    val header = CoseHeaderLegacy(
-        type = type,
-        certificateChain = certificateChain.takeIf { certificateChainPlacement != CertificateChainPlacement.NONE },
-    )
-    val unprotectedLabels = when (certificateChainPlacement) {
-        CertificateChainPlacement.UNPROTECTED -> setOf(CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN)
-        else -> setOf()
+): CoseSign1<CoseHeaderWrprc, ByteArray> {
+    val (protectedIdentifier, unprotectedIdentifier) = when (certificateChainPlacement) {
+        CertificateChainPlacement.PROTECTED -> CoseHeaderCertificate() to null
+        CertificateChainPlacement.UNPROTECTED -> null to CoseHeaderCertificate()
+        CertificateChainPlacement.NONE -> null to null
     }
     val payloadBytes = coseCompliantSerializer.encodeToByteArray(WrpPayload.serializer(), payload)
-    return SignCose<ByteArray>(keyMaterial).invoke(
-        header = header,
-        unprotectedLabels = unprotectedLabels,
+    return SignCose<CoseHeaderWrprc, ByteArray>(
+        keyMaterial,
+        CoseHeaderWrprc,
+        protectedHeaderIdentifier = protectedIdentifier,
+        unprotectedHeaderIdentifier = unprotectedIdentifier,
+    ).invoke(
+        type = type,
         payload = payloadBytes,
         serializer = ByteArraySerializer(),
     ).getOrThrow()

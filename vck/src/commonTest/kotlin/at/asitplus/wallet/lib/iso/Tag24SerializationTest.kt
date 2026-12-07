@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib.iso
 
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceKeyInfo
 import at.asitplus.iso.DeviceNameSpaces
@@ -10,9 +10,9 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.IssuerAuthSerializer
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.iso.IssuerAuthSerializer
 import at.asitplus.iso.IssuerSignedItemSerializer
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
@@ -85,9 +85,8 @@ val Tag24SerializationTest by matrixSuite {
             ),
             deviceAuth = DeviceAuth(
                 deviceSignature = withoutTag24 {
-                    SignCoseDetached<ByteArray>(EphemeralKeyWithoutCert())(
-                        header = null,
-                        unprotectedLabels = setOf(),
+                    SignCoseDetached<CoseHeaderMdoc, ByteArray>(EphemeralKeyWithoutCert(), CoseHeaderMdoc)(
+                        type = null,
                         payload = byteArrayOf(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -161,9 +160,8 @@ val Tag24SerializationTest by matrixSuite {
         val mso = mso()
         val serializedMso = mso.serializeForIssuerAuth()
         val input = withoutTag24(allowed = 1) {
-            SignCose<MobileSecurityObject>(EphemeralKeyWithoutCert())(
-                header = null,
-                unprotectedLabels = setOf(),
+            SignCose<CoseHeaderMdoc, MobileSecurityObject>(EphemeralKeyWithoutCert(), CoseHeaderMdoc)(
+                type = null,
                 payload = mso,
                 serializer = MobileSecurityObject.serializer(),
             ).getOrThrow()
@@ -173,7 +171,8 @@ val Tag24SerializationTest by matrixSuite {
 
         serialized.encodeToString(Base16(true)).shouldContainOnlyOnce("D818")
         serializedMso.encodeToString(Base16(true)).shouldStartWith("D818")
-        coseCompliantSerializer.decodeFromByteArray<CoseSign1<CoseHeaderLegacy, MobileSecurityObject>>(serialized) shouldBe input
+        coseCompliantSerializer.decodeFromByteArray<CoseSign1<CoseHeaderMdoc, MobileSecurityObject>>(serialized)
+            .shouldBe(input)
         MobileSecurityObject.deserializeFromIssuerAuth(serializedMso).getOrThrow() shouldBe mso
     }
 
@@ -182,9 +181,8 @@ val Tag24SerializationTest by matrixSuite {
         val untaggedMso = coseCompliantSerializer.encodeToByteArray(
             ByteStringWrapperSerializer(MobileSecurityObject.serializer()), ByteStringWrapper(mso())
         )
-        val issuerAuth = SignCose<ByteArray>(EphemeralKeyWithoutCert())(
-            header = null,
-            unprotectedLabels = setOf(),
+        val issuerAuth = SignCose<CoseHeaderMdoc, ByteArray>(EphemeralKeyWithoutCert(), CoseHeaderMdoc)(
+            type = null,
             payload = untaggedMso,
             serializer = ByteArraySerializer(),
         ).getOrThrow().encodeToByteArray()
@@ -203,8 +201,8 @@ val Tag24SerializationTest by matrixSuite {
  */
 private suspend inline fun <P> withoutTag24(
     allowed: Int = 0,
-    create: () -> CoseSign1<CoseHeaderLegacy, P>,
-): CoseSign1<CoseHeaderLegacy, P> {
+    create: () -> CoseSign1<CoseHeaderMdoc, P>,
+): CoseSign1<CoseHeaderMdoc, P> {
     while (true) {
         val created = create()
         if ("D818".toRegex().findAll(created.encodeToByteArray().encodeToString(Base16(true))).count() <= allowed)
@@ -216,8 +214,8 @@ private suspend inline fun <P> withoutTag24(
  * This message as it is received, i.e. decoded from its encoding: a created message with a detached payload still
  * holds its payload, while a received one does not, so the two are not equal.
  */
-private inline fun <reified P> CoseSign1<CoseHeaderLegacy, P>.received(): CoseSign1<CoseHeaderLegacy, P> =
-    CoseSign1<CoseHeaderLegacy, P>(encodeToByteArray())
+private inline fun <reified P> CoseSign1<CoseHeaderMdoc, P>.received(): CoseSign1<CoseHeaderMdoc, P> =
+    CoseSign1<CoseHeaderMdoc, P>(encodeToByteArray())
 
 /**
  * Ensures serialization of this structure in [IssuerSigned.issuerAuth]:
@@ -262,9 +260,8 @@ private fun mso() = MobileSecurityObject(
 
 /** An `IssuerAuth` with a detached MSO, i.e. without an MSO wrapped in tag 24. */
 private suspend fun issuerAuth() = withoutTag24 {
-    SignCoseDetached<MobileSecurityObject>(EphemeralKeyWithoutCert())(
-        header = null,
-        unprotectedLabels = setOf(),
+    SignCoseDetached<CoseHeaderMdoc, MobileSecurityObject>(EphemeralKeyWithoutCert(), CoseHeaderMdoc)(
+        type = null,
         payload = mso(),
         serializer = MobileSecurityObject.serializer(),
     ).getOrThrow()

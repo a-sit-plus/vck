@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.SessionTranscript
@@ -116,10 +116,9 @@ fun calculateIsoDeviceAuthenticationBytes(
  */
 suspend fun calculateIsoDeviceSignature(
     deviceAuthenticationBytes: ByteArray,
-    signDeviceAuthDetached: SignCoseDetachedFun<ByteArray>
+    signDeviceAuthDetached: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray>
 ) = signDeviceAuthDetached(
-    header = null,
-    unprotectedLabels = setOf(),
+    type = null,
     payload = deviceAuthenticationBytes,
     serializer = ByteArraySerializer()
 )

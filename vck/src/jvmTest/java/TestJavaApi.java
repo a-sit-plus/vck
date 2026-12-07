@@ -1,4 +1,5 @@
 import at.asitplus.KmmResult;
+import at.asitplus.iso.CoseHeaderMdoc;
 import at.asitplus.iso.MobileSecurityObject;
 import at.asitplus.csc.api.CredentialInfo;
 import at.asitplus.csc.api.collection_entries.KeyParameters;
@@ -210,8 +211,8 @@ public class TestJavaApi {
                         keyMaterial, new JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc.Companion),
                 new SignJwt<JwsHeaderRfc7515, VerifiableCredentialJws>(
                         keyMaterial, new JwsHeaderCertOrJwk(), JwsHeaderRfc7515.Companion),
-                new SignCose<MobileSecurityObject>(
-                        keyMaterial, new CoseHeaderNone(), new CoseHeaderCertificate()),
+                new SignCose<CoseHeaderMdoc, MobileSecurityObject>(
+                        keyMaterial, CoseHeaderMdoc.Companion, new CoseHeaderNone(), new CoseHeaderCertificate()),
                 RandomSource.Secure.INSTANCE,
                 new StatusListAgent(keyMaterial)
         );

@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib
 
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.SessionTranscript
@@ -19,6 +19,7 @@ import at.asitplus.signum.indispensable.sign.EcdsaPrivateKey
 import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.agree.Ephemeral
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.cbor.CoseHeaderLabels
 import at.asitplus.wallet.lib.cbor.iso18013AnnexDDeviceResponse
 import at.asitplus.wallet.lib.iso.iso18013AnnexDDeviceAuthenticationBytes
 import com.ionspin.kotlin.bignum.integer.BigInteger
@@ -26,9 +27,9 @@ import com.ionspin.kotlin.bignum.integer.Sign
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import kotlinx.serialization.builtins.ByteArraySerializer
 import io.matthewnelson.encoding.base16.Base16
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
+import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlin.random.Random
 
@@ -98,10 +99,10 @@ val MdocDeviceMacVerifierTest by matrixSuite {
     "device MAC created with the derived EMacKey and a protected algorithm verifies" {
         val eMacKey = eMacKey(iso18013AnnexDEReaderKey(), deviceKey as EcdsaPublicKey, sessionTranscript)
         val protectedAlgorithm = CoseMacCreator(CoseAlgorithm.MAC.HS256, eMacKey).mac0(
-            header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
+            header = CoseHeaderMdoc(algorithm = CoseAlgorithm.MAC.HS256),
             payload = document.deviceAuthenticationBytes(sessionTranscript),
             payloadSerializer = ByteArraySerializer(),
-            headerSerializer = CoseHeaderLegacy.serializer(),
+            headerSerializer = CoseHeaderMdoc.serializer(),
             detached = true,
         )
 
@@ -111,13 +112,13 @@ val MdocDeviceMacVerifierTest by matrixSuite {
 
     "device MAC with an unprotected algorithm is rejected, although its tag is valid" {
         val eMacKey = eMacKey(iso18013AnnexDEReaderKey(), deviceKey as EcdsaPublicKey, sessionTranscript)
-        // VC-K's MacCoseDetached refuses to create this, Signum's CoseMacCreator does not
+        // VC-K's MacCoseDetached can't create this, Signum's CoseMacCreator can
         val unprotectedAlgorithm = CoseMacCreator(CoseAlgorithm.MAC.HS256, eMacKey).mac0(
-            header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
+            header = CoseHeaderMdoc(algorithm = CoseAlgorithm.MAC.HS256),
             payload = document.deviceAuthenticationBytes(sessionTranscript),
             payloadSerializer = ByteArraySerializer(),
-            headerSerializer = CoseHeaderLegacy.serializer(),
-            unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_ALGORITHM),
+            headerSerializer = CoseHeaderMdoc.serializer(),
+            unprotectedLabels = setOf(CoseHeaderLabels.ALGORITHM),
             detached = true,
         )
 
