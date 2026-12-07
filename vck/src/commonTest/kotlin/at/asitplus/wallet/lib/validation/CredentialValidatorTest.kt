@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.IssuerSignedList
@@ -9,7 +10,7 @@ import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
@@ -43,7 +44,9 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.data.toJsonElement
+import at.asitplus.wallet.lib.extensions.supportedSdAlgorithms
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
+import at.asitplus.wallet.lib.jws.jwsHeader
 import at.asitplus.wallet.lib.jws.patchHeader
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -78,9 +81,13 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
-/** The digest of [disclosure] with the hash function of this payload's `_sd_alg` (RFC 9901, 4.1.1, 4.2.3). */
-private fun JsonObject.digestOf(disclosure: String) =
-    JsonPrimitive(disclosure.hashDisclosure(sdJwtDigest(this[SdJwtConstants.SD_ALG]?.jsonPrimitive?.content)))
+/** The digests of [disclosure] with every hash function a payload's `_sd_alg` may name (RFC 9901, 4.1.1, 4.2.3). */
+private suspend fun digestsOf(disclosure: String): Map<Digest, String> =
+    supportedSdAlgorithms.associateWith { disclosure.hashDisclosure(it) }
+
+/** The one of [digests] with the hash function of this payload's `_sd_alg` (RFC 9901, 4.1.1, 4.2.3). */
+private fun JsonObject.digestOf(digests: Map<Digest, String>) =
+    JsonPrimitive(digests.getValue(sdJwtDigest(this[SdJwtConstants.SD_ALG]?.jsonPrimitive?.content)))
 
 private val integrityOnly = strictPolicy.copy(trust = TrustPolicy.IntegrityOnly, status = StatusPolicy.Skip)
 
@@ -242,7 +249,7 @@ val CredentialValidatorTest by matrixSuite {
         val issuance = issuance()
         val vc = issuance.issue(CredentialRepresentation.PLAIN_JWT) as Issuer.IssuedCredential.VcJwt
         val otherVc = issuance.issue(CredentialRepresentation.PLAIN_JWT) as Issuer.IssuedCredential.VcJwt
-        val forgedVc = vc.signedVcJws.jws.toString().withPayloadOf(otherVc.signedVcJws.jws.toString())
+        val forgedVc = vc.signedVcJws.raw.toString().withPayloadOf(otherVc.signedVcJws.raw.toString())
         issuance.validator().validate(CredentialValidationInput.VcJwt(forgedVc), strictPolicy).let {
             it.checks.issuerSignature.shouldBeInstanceOf<Failed>()
             it.checks.semantics.shouldBeInstanceOf<Blocked>()
@@ -536,7 +543,8 @@ val CredentialValidatorTest by matrixSuite {
                     issuance.issuer.keyMaterial,
                     CoseHeaderNone(),
                     CoseHeaderCertificate()
-                ).invoke(null, null, mso.copy(valueDigests = digests), MobileSecurityObject.serializer()).getOrThrow(),
+                ).invoke(null, setOf(), mso.copy(valueDigests = digests), MobileSecurityObject.serializer())
+                    .getOrThrow(),
             )
 
             issuance.validateMdoc(reissued).report.decision shouldBe ACCEPTED
@@ -588,19 +596,26 @@ val CredentialValidatorTest by matrixSuite {
             val other = issuance.mdoc()
             val forged = IssuerSigned.fromIssuerSignedItems(
                 namespacedItems = issuerSigned.items(),
-                issuerAuth = CoseSigned.create(
-                    protectedHeader = issuerSigned.issuerAuth.protectedHeader,
-                    unprotectedHeader = issuerSigned.issuerAuth.unprotectedHeader,
-                    payload = issuerSigned.issuerAuth.payload,
-                    signature = other.issuerAuth.signature,
-                    payloadSerializer = MobileSecurityObject.serializer(),
-                ),
+                issuerAuth = issuerSigned.issuerAuth.withSignatureOf(other.issuerAuth),
             )
 
             issuance.validateMdoc(forged).checks.issuerSignature.shouldBeInstanceOf<Failed>()
         }
     }
 }
+
+/**
+ * This `COSE_Sign1` with the signature of [other], encoded by hand, as the message API only creates messages it signs
+ * itself.
+ */
+private fun CoseSign1<CoseHeaderLegacy, MobileSecurityObject>.withSignatureOf(other: CoseSign1<*, *>) =
+    CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(
+        byteArrayOf(0x84.toByte()) +
+                coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), raw.plainProtectedHeader) +
+                raw.unprotectedHeader.encoded +
+                coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), raw.plainPayload.shouldNotBeNull()) +
+                coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), other.raw.plainSignature)
+    )
 
 /** This encoded issuer-signed item with its keys in reverse order, as CBOR does not mandate an order. */
 private fun ByteArray.inReversedKeyOrder(): ByteArray {

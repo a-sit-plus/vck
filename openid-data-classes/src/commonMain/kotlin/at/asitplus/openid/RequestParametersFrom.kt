@@ -3,13 +3,12 @@ package at.asitplus.openid
 import at.asitplus.dcapi.request.ExchangeProtocolIdentifier
 import at.asitplus.dcapi.request.IsoMdocRequest
 import at.asitplus.signum.indispensable.io.TransformingSerializerTemplate
-import at.asitplus.signum.indispensable.josef.JWS
 import at.asitplus.signum.indispensable.josef.JweHeader
-import at.asitplus.signum.indispensable.josef.JwsCompactStringSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsGeneral
-import at.asitplus.signum.indispensable.josef.JwsGeneralTyped
-import at.asitplus.signum.indispensable.josef.JwsTyped
+import at.asitplus.signum.indispensable.josef.JwsRaw
+import at.asitplus.signum.indispensable.josef.JwsTypedSerializerTemplate
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import io.ktor.http.*
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -35,7 +34,8 @@ sealed class RequestParametersFrom<S : RequestParameters> {
      * (e.g., classic OpenID requests or DC-API signed requests).
      */
     sealed class RequestParametersSigned<T : RequestParameters> : RequestParametersFrom<T>() {
-        abstract val jwsTyped: JwsTyped<*, T>
+        /** The signed request as received, in its wire form. */
+        abstract val jws: JwsRaw
     }
 
     /**
@@ -65,23 +65,21 @@ sealed class RequestParametersFrom<S : RequestParameters> {
     @SerialName(SerialNames.TYPE_JWS)
     data class Jws<T : RequestParameters> @JvmOverloads constructor(
         @SerialName(SerialNames.JWS)
-        val jws: JWS,
+        override val jws: JwsRaw,
         @SerialName(SerialNames.PARAMETERS)
         override val parameters: T,
         @SerialName(SerialNames.PARENT)
         val parent: Url? = null,
         @SerialName(SerialNames.DECRYPTED_FROM)
         override val decryptedFrom: JweHeader? = null,
-    ) : RequestParametersSigned<T>() {
-        override val jwsTyped get() = JwsTyped(jws, parameters)
-    }
+    ) : RequestParametersSigned<T>()
 
     @Serializable
     @SerialName(SerialNames.TYPE_DCAPI_MULTISIGNED)
     data class OpenId4VpDcApiMultiSigned @JvmOverloads constructor(
         @Serializable(with = JwsGeneralAuthParamSerializer::class)
         @SerialName(SerialNames.JWS)
-        override val jwsTyped: JwsGeneralTyped<AuthenticationRequestParameters>,
+        val jwsTyped: JwsGeneral<JwsHeaderLegacy, AuthenticationRequestParameters>,
         @SerialName(DcApiRequest.SerialNames.CREDENTIAL_IDS)
         override val credentialIds: Collection<String>,
         @SerialName(DcApiRequest.SerialNames.CALLING_PACKAGE_NAME)
@@ -93,14 +91,16 @@ sealed class RequestParametersFrom<S : RequestParameters> {
         @SerialName(SerialNames.PARAMETERS)
         override val parameters: AuthenticationRequestParameters = jwsTyped.payload
 
+        override val jws: JwsGeneral.Raw get() = jwsTyped.raw
+
         override val protocol: ExchangeProtocolIdentifier
             get() = ExchangeProtocolIdentifier.OpenId4VpV1Multisigned
 
         object JwsGeneralAuthParamSerializer :
-            KSerializer<JwsGeneralTyped<AuthenticationRequestParameters>> by JwsTypedSerializerTemplate(
-                JwsGeneral.serializer(),
-                AuthenticationRequestParameters.serializer()
-            )
+            KSerializer<JwsGeneral<JwsHeaderLegacy, AuthenticationRequestParameters>> by JwsTypedSerializerTemplate(
+                JwsHeaderLegacy.serializer(),
+                AuthenticationRequestParameters.serializer(),
+            ).jwsGeneralSerializer()
     }
 
     @Serializable
@@ -108,7 +108,7 @@ sealed class RequestParametersFrom<S : RequestParameters> {
     data class OpenId4VpDcApiSigned(
         @Serializable(JwsCompactAuthParamSerializer::class)
         @SerialName(SerialNames.JWS)
-        override val jwsTyped: JwsCompactTyped<AuthenticationRequestParameters>,
+        val jwsTyped: JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>,
         @SerialName(DcApiRequest.SerialNames.CREDENTIAL_IDS)
         override val credentialIds: Collection<String>,
         @SerialName(DcApiRequest.SerialNames.CALLING_PACKAGE_NAME)
@@ -120,14 +120,16 @@ sealed class RequestParametersFrom<S : RequestParameters> {
         @SerialName(SerialNames.PARAMETERS)
         override val parameters: AuthenticationRequestParameters = jwsTyped.payload
 
+        override val jws: JwsCompact.Raw get() = jwsTyped.raw
+
         override val protocol: ExchangeProtocolIdentifier
             get() = ExchangeProtocolIdentifier.OpenId4VpV1Signed
 
         object JwsCompactAuthParamSerializer :
-            KSerializer<JwsCompactTyped<AuthenticationRequestParameters>> by JwsTypedSerializerTemplate(
-                JwsCompactStringSerializer,
-                AuthenticationRequestParameters.serializer()
-            )
+            KSerializer<JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>> by JwsTypedSerializerTemplate(
+                JwsHeaderLegacy.serializer(),
+                AuthenticationRequestParameters.serializer(),
+            ).jwsCompactSerializer()
 
     }
 

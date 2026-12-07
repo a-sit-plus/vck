@@ -5,10 +5,11 @@ import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants.KEY_ATTESTATION_JWT_TYPE
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.KeyAttestationJwt
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Instant
@@ -62,7 +63,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
      */
     @JvmOverloads
     suspend fun validate(
-        attestation: JwsCompactTyped<KeyAttestationJwt>,
+        attestation: JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
         embedded: Boolean,
@@ -72,7 +73,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
     ): KeyAttestationValidationResult {
         val timeScope = TimeScope(evaluatedAt, policy.timeLeeway)
         val payload = attestation.payload
-        val verification = signatureCheck.verify(attestation.jws)
+        val verification = signatureCheck.verify(attestation)
         val withoutStatus = KeyAttestationChecks(
             parsing = catchingUnwrapped { attestation.requireWellFormed(embedded, supportedAlgorithms) }.toOutcome(),
             signature = if (verification.certificateChain == null) {
@@ -96,22 +97,22 @@ class KeyAttestationValidator @JvmOverloads constructor(
         val checks = withoutStatus.copy(status = status)
         val report = ValidationReport.keyAttestation(checks, policy, evaluatedAt)
         val attestedKeys = if (report.decision == ValidationDecision.ACCEPTED) {
-            payload.attestedKeys.map { it.toCryptoPublicKey().getOrThrow() }
+            payload.attestedKeys.map { it.toPublicKey() }
         } else null
         return KeyAttestationValidationResult(report, attestedKeys)
     }
 
-    private fun JwsCompactTyped<KeyAttestationJwt>.requireWellFormed(
+    private fun JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>.requireWellFormed(
         embedded: Boolean,
         supportedAlgorithms: Collection<JwsAlgorithm.Signature>,
     ) {
-        require(jws.jwsHeader.type == KEY_ATTESTATION_JWT_TYPE) { "invalid typ: ${jws.jwsHeader.type}" }
-        val algorithm = jws.jwsHeader.algorithm
+        require(header.type == KEY_ATTESTATION_JWT_TYPE) { "invalid typ: ${header.type}" }
+        val algorithm = header.algorithm
         require(algorithm is JwsAlgorithm.Signature && algorithm in supportedAlgorithms) {
             "unsupported key attestation alg: $algorithm"
         }
         require(payload.attestedKeys.isNotEmpty()) { "key attestation contains no attested_keys" }
-        payload.attestedKeys.forEach { it.toCryptoPublicKey().getOrThrow() }
+        payload.attestedKeys.forEach { val _ = it.toPublicKey() }
         require(!embedded || payload.expiration != null) { "key attestation in a jwt proof contains no exp" }
         require(!payload.keyStorage.isNullOrEmpty()) { "key attestation contains no key_storage" }
         require(!payload.certification.isNullOrBlank()) { "key attestation contains no certification" }

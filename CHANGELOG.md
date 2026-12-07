@@ -8,6 +8,9 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
 extended device requests of ISO/IEC DIS 18013-5:2026 (use cases, alternative data elements, issuer identifiers) in the
 wallet and the verifier, with their rules in `openid-data-classes` and matches and submissions keyed by `DocRequestId`,
 like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Credentials API.
+Migrates to Signum 4: digests, MACs, signatures and ephemeral keys are suspending, so key material that defaulted to an
+ephemeral key is required, and JOSE and COSE use Signum's typed views with VC-K's ports of the removed models
+(`JwsHeaderLegacy`, `JwtPayloadLegacy`, `CoseHeaderLegacy`).
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
@@ -70,6 +73,96 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       `DcApiVerifier.createDcApiSessionTranscriptAnnexC`. `SdJwtDecoded(sdJwtSigned)` and
       `ClientIdScheme.CertificateHash(chain, redirectUri)` are suspending `invoke` functions of their companions; the
       constructor of `CertificateHash` is private
+- Signum 4, JOSE and COSE:
+    - BREAKING: Signum 4 removed the JOSE and COSE models VC-K's API is built on. VC-K ports them to
+      `openid-data-classes`, with their wire names and serializers: `JwsHeaderLegacy` (was `JwsHeader`, adds `crit`),
+      `JwtPayloadLegacy` (was `JsonWebToken`), and, under their old names, `ConfirmationClaim`, `ClientStatus`,
+      `KeyAttestationJwt`, `KeyStorageStatus`, `EudiWalletInfo`, `GeneralInfo` and `KeyStorageInfo`, all in
+      `at.asitplus.wallet.lib.jws`, and `at.asitplus.iso.CoseHeaderLegacy` (was `CoseHeader`, with `keyId` for `kid`
+      and `crit` for `criticalHeaders`). The old derived helpers are VC-K extensions: `JwsHeader.publicKey`,
+      `JwsHeaderLegacy.keyAttestationParsed` and `verifierAttestationParsed`, and `JwsCompact.Raw.jwsHeader`
+    - BREAKING: VC-K's API uses Signum's typed view `JwsCompact<JwsHeaderLegacy, P>` instead of `JwsCompactTyped<P>`:
+      read `header`, `payload` and the wire form `raw` of the view, instead of `jws.jwsHeader`, `payload` and `jws`.
+      This affects e.g. `Issuer.IssuedCredential.VcJwt.signedVcJws`, `Holder.StoreCredentialInput.Vc.signedVcJws`,
+      `CreatePresentationResult.VpJws.jwsSigned`, `ValidatedCredential.VcJwt.signed`,
+      `ValidatedPresentation.SdJwt.keyBinding`, `ResponseParametersFrom.JwsSigned.jwsSigned`, `StatusListJwt.value`,
+      `StatusIssuer.issueStatusListJwt`, `OpenId4VciServer.signedMetadata`, `ClientIdScheme.VerifierAttestation`,
+      `WrpRequestData.WrpJwtRegistrationCertificate.jwsTyped`, the `loadKeyAttestation` of `JwtProofCreator` and
+      `AttestationProofCreator`, and `KeyAttestationValidator.validate`
+    - BREAKING: JWT payloads that were `JsonWebToken` are `JwtPayloadLegacy`: `AuthenticationRequestParameters` and
+      `OAuth2RqesParameters.Optional` (`accountToken`), `RequestInfo` (`dpop`, `clientAttestation`,
+      `clientAttestationPop`), `ClientAttestation.loadInstanceAttestation`, `BuildClientAttestationJwt`,
+      `BuildClientAttestationPoPJwt`, and `ClientAttestationValidator.validate`
+    - BREAKING: Containers of JWS hold the wire forms `JwsCompact.Raw`, `JwsGeneral.Raw` or `JwsRaw` instead of
+      `JwsCompact`, `JwsGeneral` or `JWS`: `SdJwtSigned.jws` (and the `jws` of `SdJwtSigned.issued` and `presented`),
+      `CredentialRequestProofContainer.jwt` and `attestation`, `ServerResponse.documentsJws`, the `request` of
+      `DigitalCredentialGetRequest.OpenId4Vp.SignedDataElement` and `MultiSignedDataElement`, and
+      `RequestParametersFrom.Jws.jws`. `SdJwtSigned.keyBindingJws`, `CredentialRequestProofContainer.jwtParsed` and
+      `attestationParsed`, and `TokenIntrospectionJwtResponse.value` are typed views `JwsCompact<JwsHeaderLegacy, P>`
+    - BREAKING: `RequestParametersFrom.RequestParametersSigned` exposes `jws: JwsRaw`, the request object as received,
+      instead of `jwsTyped`. `OpenId4VpDcApiSigned` and `OpenId4VpDcApiMultiSigned` keep `jwsTyped`, as
+      `JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>` and
+      `JwsGeneral<JwsHeaderLegacy, AuthenticationRequestParameters>`; `RequestParametersFrom.Jws` has none
+    - BREAKING: Remove the deprecated `at.asitplus.openid.JwsTypedSerializerTemplate`, use Signum's
+      `JwsTypedSerializerTemplate(headerSerializer, payloadSerializer)` with `jwsCompactSerializer()` or
+      `jwsGeneralSerializer()`
+    - BREAKING: `SignJwtFun`, `SignJwtExtFun`, `SignJwt` and `SignJwtExt` take a `KSerializer<P>` instead of a
+      `SerializationStrategy<P>` and return a `JwsCompact<JwsHeaderLegacy, P>`; `JwsHeaderModifierFun` and
+      `JwsHeaderIdentifierFun` (e.g. `JwsHeaderClientIdScheme`) modify a `JwsHeaderLegacy`. They sign with Signum's
+      `JwsSigner`, which refuses a header whose `jwk` is not the signing key's, or that has a `crit` member
+    - BREAKING: JWS verification takes any typed view, `JwsCompact<JwsHeader, *>`, instead of a `JwsCompact`:
+      `PublicJsonWebKeyLookup`, `VerifyJwsSignatureFun`, `VerifyJwsSignatureWithKeyFun`, `VerifyJwsSignatureWithCnfFun`,
+      `VerifyJwsObjectFun`, their implementations, and `SignatureCheck.verify(jws)`. Parse a received JWS with
+      `JwsCompact<JwsHeaderLegacy, P>(string)` or `JwsCompact.Raw(string).typed<JwsHeaderLegacy, P>()`
+    - BREAKING: A received JWS whose `crit` names a member VC-K does not process is rejected (RFC 7515, 4.1.11), where
+      `crit` was ignored: `VerifyJwsSignature` processes the members in its new `processedCriticalHeaders` (none by
+      default), `VerifyJwsObjectJades` and `VerifyLoTE` process `x5t#o`, and `SignatureCheck.verify(jws)` rejects any
+      `crit`
+    - BREAKING: `JwtPayloadLegacy.audience` is a `List<String>?`, as Signum's `JwtPayload` requires. It reads a string
+      or an array (RFC 7519, 4.1.3) and writes a single audience as a string, so tokens and stored entries keep their
+      form. The key proofs of `ProofValidator` and client attestation PoPs need the expected audience as their only one
+    - JWS names of ECDSA algorithms parse to an algorithm bound to their curve (`ES256` to P-256), COSE identifiers
+      such as `-7` to one without a curve: `CredentialRequestProofSupported.supportedSigningAlgorithmsParsed` and
+      `ProofKeyRequest.supportedSigningAlgorithms` hold both kinds, compare them with `equalsCryptographically`
+    - Signum's `jwkThumbprint` is `urn:ietf:params:oauth:jwk-thumbprint:sha-256:…` (RFC 9278), where Signum 3 wrote
+      `sha256`, so `PublicKey.matchesIdentifier` no longer matches a thumbprint with the old prefix
+    - BREAKING: `EncryptJweSymmetric` and `DecryptJweSymmetric` take a `SymmetricKey<*>`, as Signum's `SymmetricKey`
+      has one type parameter now
+    - BREAKING: VC-K's API uses Signum's typed views `CoseSign1<CoseHeaderLegacy, P>` and
+      `CoseMac0<CoseHeaderLegacy, P>` instead of `CoseSigned<P>` and `CoseMac<P>`: `IssuerSigned.issuerAuth`,
+      `DeviceAuth.deviceSignature` and `deviceMac`, `DocRequest.readerAuth`, `DeviceRequest.readerAuthAll`,
+      `DeviceSigned.fromDeviceSignedItems`, `StatusListCwt.value`, `StatusIssuer.issueStatusListCwt`,
+      `WrpRequestData.WrpCwtRegistrationCertificate.cose`, and `calculateIsoDeviceSignature`. A view has one `header`
+      for both buckets and the `unprotectedLabels`, instead of `protectedHeader` and `unprotectedHeader`; use
+      `signatureInput()`, `macInput()` and `encodeToByteArray()` instead of `prepareCoseSignatureInput()`,
+      `prepareCoseMacInput()` and `serialize()`
+    - Add `CoseSign1JsonCompatibleSerializer` and `CoseMac0JsonCompatibleSerializer` (with `IssuerAuthSerializer`,
+      `CoseSign1BytesSerializer` and `CoseMac0BytesSerializer`), which write a COSE message in JSON as the Base64
+      string of its CBOR encoding, as Signum 3 did. The ISO data classes use them, so stored ISO credentials stay
+      readable
+    - BREAKING: `SignCoseFun`, `SignCoseDetachedFun`, `MacCoseFun`, `MacCoseDetachedFun` and their implementations
+      take one `header: CoseHeaderLegacy?` and the `unprotectedLabels: Set<CoseIdentifier>` instead of
+      `protectedHeader` and `unprotectedHeader`, and a non-null `payload` (`SignCoseDetached` and `MacCoseDetached`
+      detach it). Parameters set by the protected header modifier are protected, those set by the unprotected one are
+      not, and the algorithm always is: an algorithm label in `unprotectedLabels` fails.
+      `CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN` and `LABEL_KEY_ID` name parameters to leave unprotected
+    - BREAKING: `CoseHeaderIdentifierFun`, its implementations and `CoseHeaderClientIdScheme` map a non-null
+      `CoseHeaderLegacy`
+    - BREAKING: Remove `CoseUtils` (`calcSignature`, `calcMac`), as Signum 4 assembles no COSE message from parts.
+      Sign with `SignCose` or Signum's `CoseSigner.sign1`, compute MACs with `MacCose` or `CoseMacCreator.mac0`
+    - BREAKING: COSE verification takes any typed view, `CoseSign1<CoseHeader, P>` or `CoseMac0<CoseHeader, P>`:
+      `VerifyCoseSignatureFun`, `VerifyCoseSignatureWithKeyFun`, `VerifyCoseMacWithKeyFun`, `PublicCoseKeyLookup`,
+      their implementations, and `SignatureCheck.verify(cose)`. `CoseHeader.publicKey` extends Signum's `CoseHeader`
+      interface: a `did:key` in `keyId`, else the leaf of `certificateChain`
+    - BREAKING: A COSE message with a parameter in both buckets fails to decode, as Signum 4 rejects it, e.g. one with
+      the same `x5chain` in its protected and unprotected header, which `SignatureCheck` accepted
+    - BREAKING: The `MobileSecurityObject` in `issuerAuth` must be a byte string with tag 24; one without the tag
+      fails to decode
+    - A decoded COSE message encodes again to an equal message, with definite lengths and without its outer tag, not
+      necessarily to the bytes received: whoever must forward a received message byte for byte keeps those bytes.
+      `StatusListCwt.encodeForPublication` writes tag 18 once, also for a token received with the tag
+    - Fix: `IssuerSignedItem`, `ZkSignedItem` and `ZkSystemSpec` decode their entries in any order, e.g. an
+      `elementValue` before its `elementIdentifier`, and decode with Signum 4's `coseCompliantSerializer`
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

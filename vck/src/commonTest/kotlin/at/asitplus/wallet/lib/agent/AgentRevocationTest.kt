@@ -129,7 +129,7 @@ val AgentRevocationTest by matrixSuite {
         "revocation credential should be valid" {
             it.statusListIssuer.issueStatusListJwt().apply {
                 shouldNotBeNull()
-                VerifyJwsObject().invoke(this.jws).getOrThrow()
+                VerifyJwsObject().invoke(this).getOrThrow()
             }
             it.statusListIssuer.issueStatusListCwt().apply {
                 shouldNotBeNull()
@@ -137,7 +137,8 @@ val AgentRevocationTest by matrixSuite {
                     shouldContain("636c7374") // text(3) "lst"
                     shouldNotContain("d818") // tagged item (24) as payload
                 }
-                VerifyCoseSignature<ByteArray>().invoke(this, byteArrayOf(), null).getOrThrow() shouldBe Success
+                VerifyCoseSignature<ByteArray>().invoke(this, byteArrayOf(), null).getOrThrow() shouldBe
+                        SignatureVerifier.Success
             }
         }
 

@@ -93,10 +93,12 @@ class OpenId4VciKtorClient private constructor(
         httpClient: HttpClient,
         oauth2Client: OAuth2Client,
         vciClient: OpenId4VciClient = OpenId4VciClient(
-            proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+            proofCreators = listOf(JwtProofCreator(ephemeralProofKeySupplier(), oauth2Client.clientId))
         ),
         clientAttestation: ClientAttestation? = null,
-        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
+        // TODO(Signum 4 migration): was `clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert()`, which suspends
+        //  now, see SIGNUM4_MIGRATION_PLAN.md, Findings
+        dpopKeyMaterial: KeyMaterial? = clientAttestation?.keyMaterial,
         issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
     ) : this(
         oauth2KtorClient = OAuth2KtorClient(

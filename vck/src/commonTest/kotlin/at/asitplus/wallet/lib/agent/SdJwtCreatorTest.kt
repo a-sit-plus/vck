@@ -279,7 +279,7 @@ val SdJwtCreatorTest by matrixSuite {
             serializer = JsonObject.serializer()
         ).getOrThrow()
 
-        val serialized = SdJwtSigned.issued(jws.jws, disclosures.toList()).serialize()
+        val serialized = SdJwtSigned.issued(jws.raw, disclosures.toList()).serialize()
         val parsed = SdJwtSigned.parseCatching(serialized).getOrThrow()
         SdJwtDecoded(parsed).reconstructedJsonObject.apply {
             this["foo"] shouldBe null
@@ -295,7 +295,7 @@ private suspend fun Pair<JsonObject, Collection<String>>.signDecodeReconstruct()
             JwsContentTypeConstants.SD_JWT,
             payload = first,
             serializer = JsonObject.serializer()
-        ).getOrThrow().jws, second.toList()
+        ).getOrThrow().raw, second.toList()
     )
 ).reconstructedJsonObject
 

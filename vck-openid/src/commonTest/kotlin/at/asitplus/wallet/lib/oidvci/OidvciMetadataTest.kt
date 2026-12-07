@@ -49,9 +49,9 @@ val OidvciMetadataTest by matrixSuite {
         test("signed metadata as per OID4VCI 1.0, Section 12.2.3") {
             val signed = it.issuer.signedMetadata().getOrThrow()
 
-            signed.jws.jwsHeader.type shouldBe OpenIdConstants.ISSUER_METADATA_JWT_TYPE
-            VerifyJwsObject()(signed.jws).getOrThrow()
-            joseCompliantSerializer.decodeFromString<JsonObject>(signed.jws.plainPayload.decodeToString()).apply {
+            signed.header.type shouldBe OpenIdConstants.ISSUER_METADATA_JWT_TYPE
+            VerifyJwsObject()(signed).getOrThrow()
+            joseCompliantSerializer.decodeFromString<JsonObject>(signed.raw.plainPayload.decodeToString()).apply {
                 get("sub").shouldNotBeNull().jsonPrimitive.content shouldBe it.issuer.metadata.credentialIssuer
                 get("iat").shouldNotBeNull().jsonPrimitive.long
                 get("credential_issuer").shouldNotBeNull()
@@ -82,7 +82,7 @@ val OidvciMetadataTest by matrixSuite {
             val signed = issuer.signedMetadata().getOrThrow()
 
             signed.payload.issuerInfo shouldBe issuerInfo
-            joseCompliantSerializer.decodeFromString<JsonObject>(signed.jws.plainPayload.decodeToString())
+            joseCompliantSerializer.decodeFromString<JsonObject>(signed.raw.plainPayload.decodeToString())
                 .get("issuer_info").shouldNotBeNull().jsonArray.size shouldBe 1
             // only in the signed metadata
             issuer.metadata.issuerInfo.shouldBeNull()

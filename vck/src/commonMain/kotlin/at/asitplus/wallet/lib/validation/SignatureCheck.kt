@@ -1,16 +1,21 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseHeader
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
 import at.asitplus.wallet.lib.cbor.certificateChain
+import at.asitplus.wallet.lib.jws.requireCriticalProcessed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 import kotlin.jvm.JvmOverloads
@@ -47,22 +52,26 @@ class SignatureCheck @JvmOverloads constructor(
     private val verifySignature: VerifySignatureFun = VerifySignature(),
 ) {
 
-    /** Verifies [jws], with [key] if given, otherwise with the single key it asserts, see [SignatureCheck]. */
+    /**
+     * Verifies [jws], with [key] if given, otherwise with the single key it asserts, see [SignatureCheck].
+     * Fails for a JWS with a `crit` header, as this processes no extension members.
+     */
     @JvmOverloads
     suspend fun verify(
-        jws: JwsCompact,
+        jws: JwsCompact<JwsHeader, *>,
         key: PublicKey? = null,
     ): SignatureVerification {
-        val header = jws.jwsHeader
+        val header = jws.header
         val chain = header.certificateChain?.takeIf { it.isNotEmpty() }
         return verified(chain) {
+            header.requireCriticalProcessed()
             val algorithm = header.algorithm
             require(algorithm is JwsAlgorithm.Signature) {
                 "Algorithm ${algorithm.identifier} is not an asymmetric signature algorithm"
             }
             val signer = key ?: listOfNotNull(
                 chain?.leaf?.publicKey,
-                header.jsonWebKey?.toCryptoPublicKey()?.getOrThrow(),
+                header.jsonWebKey?.toPublicKey(),
                 header.keyId?.toDidKey(),
             ).single() ?: throw IllegalArgumentException("No key to verify the signature with")
             verifySignature(jws.signatureInput, jws.signature, algorithm.algorithm, signer).getOrThrow()
@@ -73,10 +82,11 @@ class SignatureCheck @JvmOverloads constructor(
     /**
      * Verifies [cose], over [externalAad] and, for a detached payload, [detachedPayload], with [key] if given,
      * otherwise with the single key it asserts in its protected or unprotected header, see [SignatureCheck].
+     * Fails if its algorithm is not protected.
      */
     @JvmOverloads
     suspend fun verify(
-        cose: CoseSigned<*>,
+        cose: CoseSign1<CoseHeader, *>,
         externalAad: ByteArray = byteArrayOf(),
         detachedPayload: ByteArray? = null,
         key: PublicKey? = null,
@@ -85,16 +95,16 @@ class SignatureCheck @JvmOverloads constructor(
             return SignatureVerification(Failed(it), certificateChain = null, key = null)
         }
         return verified(chain) {
-            val algorithm = cose.protectedHeader.algorithm
+            require(CoseHeaderLegacy.LABEL_ALGORITHM !in cose.unprotectedLabels) { "Algorithm is not protected" }
+            val algorithm = cose.header.algorithm
             require(algorithm is CoseAlgorithm.Signature) {
                 "Algorithm $algorithm is not an asymmetric signature algorithm"
             }
             val signer = key ?: listOfNotNull(
                 chain?.leaf?.publicKey,
-                cose.protectedHeader.kid?.decodeToString()?.toDidKey(),
-                cose.unprotectedHeader?.kid?.decodeToString()?.toDidKey(),
+                cose.header.keyId?.decodeToString()?.toDidKey(),
             ).single() ?: throw IllegalArgumentException("No key to verify the signature with")
-            val input = cose.prepareCoseSignatureInput(externalAad, detachedPayload)
+            val input = cose.signatureInput(externalAad, detachedPayload)
             verifySignature(input, cose.signature, algorithm.algorithm, signer).getOrThrow()
             signer
         }

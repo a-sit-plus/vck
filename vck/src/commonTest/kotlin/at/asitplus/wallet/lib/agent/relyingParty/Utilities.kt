@@ -16,6 +16,7 @@ import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.etsi.relyingParty.WrpStatus
 import at.asitplus.etsi.relyingParty.WrpStatusList
 import at.asitplus.etsi.relyingParty.WrpSupervisoryAuthority
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
@@ -36,17 +37,20 @@ import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
 import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.Name
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
+import at.asitplus.signum.indispensable.pki.attributes.CommonName
 import at.asitplus.signum.indispensable.pki.leaf
-import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
+import at.asitplus.signum.indispensable.sign.sign
 import at.asitplus.wallet.lib.DefaultZlibService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -303,19 +307,20 @@ suspend fun signWrprcCose(
     payload: WrpPayload,
     type: String = WRPRC_CWT_TYPE,
     certificateChainPlacement: CertificateChainPlacement = CertificateChainPlacement.UNPROTECTED,
-): CoseSigned<ByteArray> {
-    val certificateChain = listOf(keyMaterial.getCertificate().shouldNotBeNull().encodeToDer())
-    val protectedHeader = CoseHeader(
+): CoseSign1<CoseHeaderLegacy, ByteArray> {
+    val certificateChain = listOf(keyMaterial.getCertificate().shouldNotBeNull().asn1.toDer())
+    val header = CoseHeaderLegacy(
         type = type,
-        certificateChain = certificateChain.takeIf { certificateChainPlacement == CertificateChainPlacement.PROTECTED },
+        certificateChain = certificateChain.takeIf { certificateChainPlacement != CertificateChainPlacement.NONE },
     )
-    val unprotectedHeader = CoseHeader(
-        certificateChain = certificateChain.takeIf { certificateChainPlacement == CertificateChainPlacement.UNPROTECTED },
-    )
+    val unprotectedLabels = when (certificateChainPlacement) {
+        CertificateChainPlacement.UNPROTECTED -> setOf(CoseHeaderLegacy.LABEL_CERTIFICATE_CHAIN)
+        else -> setOf()
+    }
     val payloadBytes = coseCompliantSerializer.encodeToByteArray(WrpPayload.serializer(), payload)
     return SignCose<ByteArray>(keyMaterial).invoke(
-        protectedHeader = protectedHeader,
-        unprotectedHeader = unprotectedHeader,
+        header = header,
+        unprotectedLabels = unprotectedLabels,
         payload = payloadBytes,
         serializer = ByteArraySerializer(),
     ).getOrThrow()
@@ -349,4 +354,4 @@ suspend fun WrpFixture.signedByWrp(parameters: AuthenticationRequestParameters) 
         type = "oauth-authz-req+jwt",
         payload = parameters,
         serializer = AuthenticationRequestParameters.serializer(),
-    ).getOrThrow().let { RequestParametersFrom.Jws(jws = it.jws, parameters = parameters) }
+    ).getOrThrow().let { RequestParametersFrom.Jws(jws = it.raw, parameters = parameters) }

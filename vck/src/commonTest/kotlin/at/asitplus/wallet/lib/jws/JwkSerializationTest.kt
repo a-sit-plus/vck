@@ -23,14 +23,14 @@ val JwkSerializationTest by matrixSuite {
 
         val serialized = joseCompliantSerializer.encodeToString(jwk)
 
-        serialized shouldContain """"${curve.jwkName}""""
+        serialized shouldContain """"$P_256""""
         serialized shouldContain """"$kid""""
     }
 
     "Deserialization is correct" {
         val curve = ECCurve.SECP_256_R_1
         val kid = uuid4().toString()
-        val serialized = """{"kty": "EC", "crv": "${curve.jwkName}", "kid": "$kid"}"""
+        val serialized = """{"kty": "EC", "crv": "$P_256", "kid": "$kid"}"""
 
         val parsed = joseCompliantSerializer.decodeFromString<JsonWebKey>(serialized)
 

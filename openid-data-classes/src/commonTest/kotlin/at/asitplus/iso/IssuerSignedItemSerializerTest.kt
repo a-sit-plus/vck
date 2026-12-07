@@ -152,7 +152,38 @@ val IssuerSignedItemSerializerTest by matrixSuite {
                 .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
                 .shouldBe(item)
         }
+
+        test("deserialization with a registered value before its element identifier") {
+            CborCredentialSerializer.register(mapOf(it.elementId to RegisteredValue.serializer()), it.namespace)
+            val value = RegisteredValue(name = uuid4().toString(), count = Random.nextInt())
+            val random = Random.nextBytes(16)
+            val digestId = Random.nextUInt()
+            val serialized = coseCompliantSerializer.encodeToByteArray(
+                ValueFirstIssuerSignedItem.serializer(),
+                ValueFirstIssuerSignedItem(value, it.elementId, random, digestId.toLong()),
+            )
+
+            val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItemSerializer(it.namespace, ""), serialized)
+
+            parsed shouldBe IssuerSignedItem(digestId, random, it.elementId, value)
+        }
     }
 }
 
 private fun String.toHex(): String = encodeToByteArray().encodeToString(Base16()).lowercase()
+
+/** A complex element value, to register in [CborCredentialSerializer]. */
+@Serializable
+internal data class RegisteredValue(
+    @SerialName("name") val name: String,
+    @SerialName("count") val count: Int,
+)
+
+/** An [IssuerSignedItem] with its element value first, which canonical CBOR (RFC 8949, 4.2.1) does not require. */
+@Serializable
+private class ValueFirstIssuerSignedItem(
+    @SerialName("elementValue") val elementValue: RegisteredValue,
+    @SerialName("elementIdentifier") val elementIdentifier: String,
+    @SerialName("random") val random: ByteArray,
+    @SerialName("digestID") val digestId: Long,
+)

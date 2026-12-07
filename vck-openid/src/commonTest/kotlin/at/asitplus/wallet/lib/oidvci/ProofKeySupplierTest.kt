@@ -8,18 +8,20 @@ import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.ProofTypes
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
+import at.asitplus.signum.dsl.ec
 import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.digest.Digest
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
+import at.asitplus.signum.indispensable.josef.JwsAlgorithm
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
-import at.asitplus.signum.supreme.sign.EphemeralKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.KeyAttestationJwt
 import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -91,8 +93,8 @@ val ProofKeySupplierTest by matrixSuite {
 
         val key = supplier.supplied.single()
         created.key shouldBe key.publicKey
-        JwsCompactTyped<JsonWebToken>(created.proofs.jwt.shouldNotBeNull().single().toString())
-            .jws.jwsHeader.jsonWebKey shouldBe key.jsonWebKey
+        JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>(created.proofs.jwt.shouldNotBeNull().single().toString())
+            .header.jsonWebKey shouldBe key.jsonWebKey
     }
 
     test("the key supplier receives issuer algorithms and the selected key must match one") {
@@ -104,7 +106,7 @@ val ProofKeySupplierTest by matrixSuite {
         JwtProofCreator(keySupplier = supplier, clientId = "client").createProof(issuer, format, "nonce")
             .getOrThrow().shouldNotBeNull()
 
-        supplier.requests.single().supportedSigningAlgorithms shouldBe setOf(EcdsaAlgorithm.withSHA256)
+        supplier.requests.single().supportedSigningAlgorithms shouldBe setOf(JwsAlgorithm.Signature.ES256.algorithm)
 
         val incompatible = format.copy(supportedProofTypes = mapOf(
             ProofTypes.JWT to CredentialRequestProofSupported(supportedSigningAlgorithms = listOf("ES384"))
@@ -135,7 +137,7 @@ val ProofKeySupplierTest by matrixSuite {
         // "-35" is the COSE identifier of ES384, tolerated; "es512" is no JWS name, as they are case-sensitive
         supplier.requests.map { it.supportedSigningAlgorithms } shouldBe List(2) {
             setOf(
-                EcdsaAlgorithm.withSHA256,
+                JwsAlgorithm.Signature.ES256.algorithm, // the JWS name fixes the curve, the COSE identifier -35 does not
                 EcdsaAlgorithm.withSHA384,
                 SignatureAlgorithm.RSAwithSHA256andPSSPadding,
             )
@@ -204,8 +206,8 @@ val ProofKeySupplierTest by matrixSuite {
         ).createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
 
         created.key shouldBe es384Key.publicKey
-        JwsCompactTyped<KeyAttestationJwt>(created.proofs.attestation.shouldNotBeNull().single().toString())
-            .jws.jwsHeader.algorithm.identifier shouldBe "ES256"
+        JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>(created.proofs.attestation.shouldNotBeNull().single().toString())
+            .header.algorithm.identifier shouldBe "ES256"
     }
 
     test("with key attestation, a JWT proof signed with the supplied key, attesting it") {
@@ -221,8 +223,8 @@ val ProofKeySupplierTest by matrixSuite {
         val key = supplier.supplied.single()
         input.shouldNotBeNull().keys shouldContainExactly listOf(key.publicKey)
         created.key shouldBe key.publicKey
-        JwsCompactTyped<JsonWebToken>(created.proofs.jwt.shouldNotBeNull().single().toString())
-            .jws.jwsHeader.jsonWebKey shouldBe key.jsonWebKey
+        JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>(created.proofs.jwt.shouldNotBeNull().single().toString())
+            .header.jsonWebKey shouldBe key.jsonWebKey
     }
 
     test("a key attestation of another key, or of more keys, fails") {
@@ -268,7 +270,7 @@ val ProofKeySupplierTest by matrixSuite {
 
     test("the key supplier gets the proof type and the key attestation requirements of the request") {
         val required = KeyAttestationRequired(keyStorage = listOf("iso_18045_high"))
-        val es256 = setOf(EcdsaAlgorithm.withSHA256)
+        val es256 = setOf(JwsAlgorithm.Signature.ES256.algorithm)
         val jwtRequiring = SupportedCredentialFormatSdJwt(
             sdJwtVcType = "urn:example:credential",
             supportedProofTypes = mapOf(
@@ -358,7 +360,9 @@ val HolderBindingRequiredTest by matrixSuite {
         credentialEndpointUrl = "https://issuer.example.com/credential",
         supportedCredentialConfigurations = mapOf("configuration" to format),
     )
-    val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "client")))
+    val client = OpenId4VciClient(
+        proofCreators = listOf(JwtProofCreator(runBlocking { EphemeralKeyWithoutCert() }, "client"))
+    )
 
     test("a configuration with cryptographic_binding_methods_supported requires holder binding") {
         val format = SupportedCredentialFormatSdJwt(

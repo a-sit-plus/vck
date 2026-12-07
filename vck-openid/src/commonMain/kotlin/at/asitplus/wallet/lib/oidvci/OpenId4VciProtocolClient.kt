@@ -77,7 +77,12 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
      * material, and parses the credential responses.
      */
     private val openId4VciClient: OpenId4VciClient = OpenId4VciClient(
-        proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2ProtocolClient.oAuth2Client.clientId))
+        proofCreators = listOf(
+            JwtProofCreator(
+                DeferredKeyMaterial { EphemeralKeyWithoutCert() }.let { key -> ProofKeySupplier { catching { key.get() } } },
+                oauth2ProtocolClient.oAuth2Client.clientId,
+            )
+        )
     ),
     /**
      * Validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the anchors of the WRPAC

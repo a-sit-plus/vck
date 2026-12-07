@@ -137,7 +137,7 @@ val ProofCreatorSelectionTest by matrixSuite {
             .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
         val compactParts = valid.proofs.jwt!!.single().toString().split('.')
-        val malformedJwt = JwsCompact("${compactParts[0]}.bm90LWpzb24.${compactParts[2]}")
+        val malformedJwt = JwsCompact.Raw("${compactParts[0]}.bm90LWpzb24.${compactParts[2]}")
         val malformedProof = valid.copy(proofs = valid.proofs.copy(jwt = setOf(malformedJwt)))
         val nextProof = CredentialRequestProofContainer()
 

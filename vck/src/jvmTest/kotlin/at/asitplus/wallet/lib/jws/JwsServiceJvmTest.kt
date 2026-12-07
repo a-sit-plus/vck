@@ -1,17 +1,24 @@
 package at.asitplus.wallet.lib.jws
 
 import at.asitplus.signum.HazardousMaterials
+import at.asitplus.signum.dsl.ec
+import at.asitplus.signum.dsl.rsa
 import at.asitplus.signum.indispensable.ECCurve
-import at.asitplus.signum.indispensable.X509SignatureAlgorithm
+import at.asitplus.signum.indispensable.digest.WellKnownDigest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.signum.indispensable.josef.joseBytes
+import at.asitplus.signum.indispensable.josef.jsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.signum.indispensable.nativeDigest
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
+import at.asitplus.signum.indispensable.sign.RsaAlgorithm
+import at.asitplus.signum.indispensable.sign.RsaPublicKey
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
+import at.asitplus.signum.indispensable.sign.Signer
 import at.asitplus.signum.indispensable.toJcaPublicKey
 import at.asitplus.signum.supreme.hazmat.jcaPrivateKey
-import at.asitplus.signum.supreme.sign.EphemeralKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import com.benasher44.uuid.uuid4
@@ -124,16 +131,16 @@ val JwsServiceJvmTest by matrixSuite {
                     val signed = jwsSigner(
                         JwsContentTypeConstants.JWT, randomPayload, JsonPrimitive.serializer()
                     ).getOrThrow()
-                    val selfVerify = verifyJwsSignatureObject(signed.jws)
-                    withClue("$algo: Signature: ${signed.jws.signature.encodeToTlv().toDerHexString()}") {
+                    val selfVerify = verifyJwsSignatureObject(signed)
+                    withClue("$algo: Signature: ${signed.raw.plainSignature.encodeToString(Base64UrlStrict)}") {
                         selfVerify.getOrThrow()
                     }
                 }
 
                 "Signed object from ext. library can be verified with int. library" {
-                    val libHeader = JWSHeader.Builder(JWSAlgorithm(algo.toJwsAlgorithm().getOrThrow().identifier))
+                    val libHeader = JWSHeader.Builder(JWSAlgorithm(algo.toJwsAlgorithm().identifier))
                         .type(JOSEObjectType("JWT"))
-                        .jwk(JWK.parse(joseCompliantSerializer.encodeToString(ephemeralKey.publicKey.toJsonWebKey())))
+                        .jwk(JWK.parse(joseCompliantSerializer.encodeToString(ephemeralKey.publicKey.jsonWebKey)))
                         .build()
                     val libObject = JWSObject(libHeader, Payload(randomPayload.content)).also {
                         it.sign(jvmSigner)
@@ -142,10 +149,9 @@ val JwsServiceJvmTest by matrixSuite {
 
                     // Parsing to our structure verifying payload
                     val signedLibObject = libObject.serialize()
-                    val parsedJwsSigned = JwsCompact(signedLibObject)
-                    parsedJwsSigned.getPayload<JsonElement>()
-                        .getOrThrow().jsonPrimitive.content shouldBe randomPayload.content
-                    val parsedSig = parsedJwsSigned.signature.rawByteArray.encodeToString(Base64UrlStrict)
+                    val parsedJwsSigned = JwsCompact<JwsHeaderLegacy, JsonElement>(signedLibObject)
+                    parsedJwsSigned.payload.jsonPrimitive.content shouldBe randomPayload.content
+                    val parsedSig = parsedJwsSigned.signature.joseBytes.encodeToString(Base64UrlStrict)
 
                     withClue(
                         "$algo: \nSignatures should match\n" +
@@ -157,7 +163,7 @@ val JwsServiceJvmTest by matrixSuite {
                         parsedSig shouldBe libObject.signature.toString()
                     }
 
-                    withClue("$algo: Signature: ${parsedJwsSigned.signature.encodeToTlv().toDerHexString()}") {
+                    withClue("$algo: Signature: $parsedSig") {
                         verifyJwsSignatureObject(parsedJwsSigned).getOrThrow()
                     }
                 }

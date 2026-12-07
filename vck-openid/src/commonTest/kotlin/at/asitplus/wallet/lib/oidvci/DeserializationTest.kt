@@ -8,6 +8,7 @@ import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentString
 import at.asitplus.openid.SupportedCredentialFormatIsoMdoc
 import at.asitplus.openid.SupportedCredentialFormatSdJwt
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -107,12 +108,12 @@ val DeserializationTest by matrixSuite {
                     scope shouldBe "UniversityDegree"
                     supportedBindingMethods.shouldNotBeNull().shouldBeSingleton().shouldContain("did:example")
                     supportedSigningAlgorithms.shouldNotBeNull().apply {
-                        shouldContain(EcdsaAlgorithm.withSHA256)
+                        shouldContain(JwsAlgorithm.Signature.ES256.algorithm) // the JWS name ES256 fixes the curve
                     }
                     supportedProofTypes.shouldNotBeNull().apply {
                         get("jwt").shouldNotBeNull().apply {
                             supportedSigningAlgorithmsParsed.shouldNotBeNull().apply {
-                                shouldContain(EcdsaAlgorithm.withSHA256)
+                                shouldContain(JwsAlgorithm.Signature.ES256.algorithm)
                             }
                         }
                     }
@@ -349,12 +350,12 @@ val DeserializationTest by matrixSuite {
                     sdJwtVcType shouldBe "SD_JWT_VC_example_in_OpenID4VCI"
                     supportedBindingMethods.shouldNotBeNull().shouldBeSingleton().shouldContain("jwk")
                     supportedSigningAlgorithms.shouldNotBeNull().apply {
-                        shouldContain(EcdsaAlgorithm.withSHA256)
+                        shouldContain(JwsAlgorithm.Signature.ES256.algorithm)
                     }
                     supportedProofTypes.shouldNotBeNull().apply {
                         get("jwt").shouldNotBeNull().apply {
                             supportedSigningAlgorithmsParsed.shouldNotBeNull().apply {
-                                shouldContain(EcdsaAlgorithm.withSHA256)
+                                shouldContain(JwsAlgorithm.Signature.ES256.algorithm)
                             }
                             keyAttestationRequired.shouldNotBeNull().apply {
                                 keyStorage.shouldNotBeNull().shouldContain("iso_18045_moderate")

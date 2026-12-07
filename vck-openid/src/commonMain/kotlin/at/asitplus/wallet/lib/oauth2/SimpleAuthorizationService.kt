@@ -36,6 +36,7 @@ import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
+import at.asitplus.wallet.lib.DeferredKeySignJwt
 import at.asitplus.wallet.lib.acceptsOverJson
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.data.CredentialRepresentation
@@ -157,7 +158,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
      * authorization server, i.e. the default ephemeral key is only good for tests.
      */
     private val signIntrospectionJwt: SignJwtFun<TokenIntrospectionJwtPayload> =
-        SignJwt(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk()),
+        DeferredKeySignJwt { EphemeralKeyWithoutCert() },
     /** Used to create and verify `issuer_state` values of credential offers. */
     private val issuerStateService: CodeService = DefaultCodeService(),
     /** Used to create and verify pre-authorized codes, see [providePreAuthorizedCode]. */

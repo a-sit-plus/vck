@@ -1,27 +1,41 @@
 package at.asitplus.wallet.lib.etsi
 
-import at.asitplus.awesn1.Asn1String
-import at.asitplus.awesn1.Asn1Time
 import at.asitplus.etsi.ListOfTrustedEntities
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsHeader
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
+import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
 import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.Name
 import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
-import at.asitplus.signum.indispensable.toX509SignatureAlgorithm
+import at.asitplus.signum.indispensable.pki.attributes.CommonName
+import at.asitplus.signum.indispensable.pki.attributes.Country
+import at.asitplus.signum.indispensable.pki.attributes.Organization
+import at.asitplus.signum.indispensable.sign.sign
+import at.asitplus.signum.indispensable.sign.signature
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.KeyWithFixedCert
 import at.asitplus.wallet.lib.agent.TrustedCertificates
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.jwsCompactSignedByHand
+import at.asitplus.wallet.lib.jws.toJsonObject
 import at.asitplus.wallet.lib.validation.TimelinessException
+import com.ionspin.kotlin.bignum.integer.BigInteger
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -88,6 +102,31 @@ val VerifyLoTETest by matrixSuite {
                 .exceptionOrNull().shouldNotBeNull().message.shouldNotBeNull() shouldContain "LoTESequenceNumber"
         }
 
+        "with x5t#o marked critical is verified" {
+            val operator = operatorKey()
+            val signed = sign(operator, payload(), crit = listOf("x5t#o"), additionalMembers = x5tO(operator))
+
+            val result = verifier(operator).invoke(signed, null)
+
+            result.isSuccess shouldBe true
+        }
+
+        "with a header member marked critical that is not processed is rejected" {
+            val operator = operatorKey()
+            val critical = "urn:example:critical"
+            val signed = sign(
+                operator,
+                payload(),
+                crit = listOf("x5t#o", critical),
+                additionalMembers = x5tO(operator) + (critical to JsonPrimitive("value")),
+            )
+
+            val result = verifier(operator).invoke(signed, null)
+
+            result.exceptionOrNull().shouldNotBeNull().message.shouldNotBeNull() shouldContain
+                    "Unprocessed critical header"
+        }
+
         "compared to a list in force of another type is rejected" {
             val operator = operatorKey()
             val inForce = verifiedList(operator, sequenceNumber = 1, loteType = LoteProfile.WALLET.loteType)
@@ -114,35 +153,56 @@ private suspend fun verifiedList(
 /** A key with a self-signed certificate for `C=EU, O=[organization]`, as a scheme operator seals its lists with. */
 private suspend fun operatorKey(organization: String = OPERATOR): KeyMaterial {
     val key = EphemeralKeyWithoutCert()
-    val algorithm = key.signatureAlgorithm.toX509SignatureAlgorithm().getOrThrow()
     val notBefore = Clock.System.now().truncateToSeconds()
-    val name = listOf(
-        RelativeDistinguishedName(AttributeTypeAndValue.Country(Asn1String.Printable("EU"))),
-        RelativeDistinguishedName(AttributeTypeAndValue.Organization(Asn1String.UTF8(organization))),
-        RelativeDistinguishedName(AttributeTypeAndValue.CommonName(Asn1String.UTF8("Seal ${Random.nextInt()}"))),
+    val name = Name(
+        listOf(
+            RelativeDistinguishedName(Country("EU")),
+            RelativeDistinguishedName(Organization(organization)),
+            RelativeDistinguishedName(CommonName("Seal ${Random.nextInt()}")),
+        )
     )
     val tbsCertificate = TbsCertificate(
-        version = 2,
-        serialNumber = Random.nextBytes(8),
+        serialNumber = BigInteger.fromLong(Random.nextLong(1, Long.MAX_VALUE)),
+        signatureAlgorithm = key.signatureAlgorithm,
         issuerName = name,
+        validFrom = notBefore,
+        validUntil = notBefore + 1.days,
         subjectName = name,
-        validFrom = Asn1Time(notBefore),
-        validUntil = Asn1Time(notBefore + 1.days),
-        signatureAlgorithm = algorithm,
         publicKey = key.publicKey,
     )
-    val signature = key.sign(tbsCertificate.encodeToDer()).asKmmResult().getOrThrow()
-    return KeyWithFixedCert(key, Certificate(tbsCertificate, algorithm, signature))
+    val signature = key.sign(tbsCertificate.asn1.toDer()).signature
+    return KeyWithFixedCert(key, Certificate(tbsCertificate, signature))
 }
 
-private suspend fun sign(operator: KeyMaterial, payload: String): String = JwsCompact(
-    protectedHeader = JwsHeader(
-        algorithm = operator.signatureAlgorithm.toJwsAlgorithm().getOrThrow(),
+/**
+ * Seals [payload] with [operator] in a compact JWS, signed by hand to sign [payload] byte for byte, and to set a `crit`
+ * header, which the JWS signer refuses unless it processes the members named in it.
+ */
+private suspend fun sign(
+    operator: KeyMaterial,
+    payload: String,
+    crit: List<String>? = null,
+    additionalMembers: Map<String, JsonElement> = emptyMap(),
+): String {
+    val header = JwsHeaderLegacy(
+        algorithm = operator.signatureAlgorithm.toJwsAlgorithm(),
         certificateChain = listOf(operator.getCertificate()!!),
-    ),
-    payload = payload.encodeToByteArray(),
-    signer = { operator.sign(it).asKmmResult().getOrThrow().rawByteArray },
-).toString()
+        crit = crit,
+    ).toJsonObject()
+    return jwsCompactSignedByHand(
+        header = JsonObject(header + additionalMembers),
+        payload = payload.encodeToByteArray(),
+        signer = operator,
+    ).toString()
+}
+
+/** The `x5t#o` header member of a JAdES signature (ETSI TS 119 182-1, 5.2.2.2) for the certificate of [operator]. */
+private suspend fun x5tO(operator: KeyMaterial): Map<String, JsonElement> = mapOf(
+    "x5t#o" to buildJsonObject {
+        put("digAlg", "S512")
+        put("digVal", Digest.SHA512.digest(operator.getCertificate()!!.asn1.toDer()).encodeToString(Base64UrlStrict))
+    }
+)
 
 private fun payload(
     sequenceNumber: Int = 1,

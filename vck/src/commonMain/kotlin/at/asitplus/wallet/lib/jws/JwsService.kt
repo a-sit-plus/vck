@@ -3,13 +3,14 @@ package at.asitplus.wallet.lib.jws
 import at.asitplus.KmmResult
 import at.asitplus.awesn1.encoding.encodeTo4Bytes
 import at.asitplus.catching
+import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.keyAgreement
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
@@ -19,30 +20,23 @@ import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.JwsExtensions.prependWith4BytesSize
 import at.asitplus.signum.indispensable.josef.JwsHeader
+import at.asitplus.signum.indispensable.josef.JwsSigner
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.jsonWebKey
 import at.asitplus.signum.indispensable.josef.jsonWebKeyBytes
-import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.signum.indispensable.sign.ECDSASigner
 import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.indispensable.sign.SignatureVerifier
-import at.asitplus.signum.indispensable.sign.Signer
-import at.asitplus.signum.indispensable.sign.sign
-import at.asitplus.signum.indispensable.sign.signature
-import at.asitplus.signum.indispensable.symmetric.AuthCapability
-import at.asitplus.signum.indispensable.symmetric.KeyType
-import at.asitplus.signum.indispensable.symmetric.NonceTrait
 import at.asitplus.signum.indispensable.symmetric.SymmetricEncryptionAlgorithm
 import at.asitplus.signum.indispensable.symmetric.SymmetricKey
 import at.asitplus.signum.indispensable.symmetric.authTag
 import at.asitplus.signum.indispensable.symmetric.hasDedicatedMac
 import at.asitplus.signum.indispensable.symmetric.hasNonce
 import at.asitplus.signum.indispensable.symmetric.isAuthenticated
-import at.asitplus.signum.indispensable.symmetric.isIntegrated
 import at.asitplus.signum.indispensable.symmetric.keyFrom
 import at.asitplus.signum.indispensable.symmetric.nonce
 import at.asitplus.signum.indispensable.symmetric.randomKey
@@ -58,28 +52,28 @@ import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
 import at.asitplus.wallet.lib.agent.requireTrustedSigningCertificate
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlin.io.encoding.Base64
 import kotlin.jvm.JvmOverloads
 
 
-/** Modify the [JwsHeader] before it being signed. */
+/** Modify the [JwsHeaderLegacy] before it being signed. */
 fun interface JwsHeaderModifierFun {
-    suspend operator fun invoke(it: JwsHeader): JwsHeader
+    suspend operator fun invoke(it: JwsHeaderLegacy): JwsHeaderLegacy
 }
 
-/** How to identify the key material in a [JwsHeader] */
+/** How to identify the key material in a [JwsHeaderLegacy] */
 fun interface JwsHeaderIdentifierFun {
-    suspend operator fun invoke(it: JwsHeader, keyMaterial: KeyMaterial): JwsHeader
+    suspend operator fun invoke(it: JwsHeaderLegacy, keyMaterial: KeyMaterial): JwsHeaderLegacy
 }
 
 /** Identify [KeyMaterial] with it's [KeyMaterial.jsonWebKey] in [JwsHeader.jsonWebKey]. */
 class JwsHeaderJwk : JwsHeaderIdentifierFun {
-    override suspend operator fun invoke(it: JwsHeader, keyMaterial: KeyMaterial) =
+    override suspend operator fun invoke(it: JwsHeaderLegacy, keyMaterial: KeyMaterial) =
         it.copy(jsonWebKey = keyMaterial.jsonWebKey)
 }
 
@@ -87,7 +81,7 @@ class JwsHeaderJwk : JwsHeaderIdentifierFun {
  * Identify [KeyMaterial] with it's [KeyMaterial.getCertificate] in [JwsHeader.certificateChain] if it exists,
  * or [KeyMaterial.jsonWebKey] in [JwsHeader.jsonWebKey]. */
 class JwsHeaderCertOrJwk : JwsHeaderIdentifierFun {
-    override suspend operator fun invoke(it: JwsHeader, keyMaterial: KeyMaterial) =
+    override suspend operator fun invoke(it: JwsHeaderLegacy, keyMaterial: KeyMaterial) =
         when (keyMaterial) {
             is PublishedKeyMaterial -> it.copy(
                 keyId = keyMaterial.identifier,
@@ -103,7 +97,7 @@ class JwsHeaderCertOrJwk : JwsHeaderIdentifierFun {
 /** Don't identify [KeyMaterial] at all in a [JwsHeader], used for SD-JWT KB-JWS. */
 class JwsHeaderNone : JwsHeaderIdentifierFun {
     override suspend operator fun invoke(
-        it: JwsHeader,
+        it: JwsHeaderLegacy,
         keyMaterial: KeyMaterial,
     ) = it
 }
@@ -113,8 +107,8 @@ fun interface SignJwtFun<P : Any> {
     suspend operator fun invoke(
         type: String?,
         payload: P,
-        serializer: SerializationStrategy<P>,
-    ): KmmResult<JwsCompactTyped<P>>
+        serializer: KSerializer<P>,
+    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>>
 }
 
 /** Create a [JwsCompact], setting [JwsHeader.type] to the specified value, applying the header modifier. */
@@ -122,9 +116,9 @@ fun interface SignJwtExtFun<P : Any> {
     suspend operator fun invoke(
         type: String?,
         payload: P,
-        serializer: SerializationStrategy<P>,
+        serializer: KSerializer<P>,
         additionalHeaderModifier: JwsHeaderModifierFun,
-    ): KmmResult<JwsCompactTyped<P>>
+    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>>
 }
 
 /** Create a [JwsCompact], setting [JwsHeader.type] to the specified value and applying [JwsHeaderIdentifierFun]. */
@@ -135,22 +129,15 @@ class SignJwt<P : Any>(
     override suspend operator fun invoke(
         type: String?,
         payload: P,
-        serializer: SerializationStrategy<P>,
-    ): KmmResult<JwsCompactTyped<P>> = catching {
-        val header = JwsHeader(
-            algorithm = keyMaterial.signatureAlgorithm.toJwsAlgorithm().getOrThrow(),
+        serializer: KSerializer<P>,
+    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>> = catching {
+        val header = JwsHeaderLegacy(
+            algorithm = keyMaterial.signatureAlgorithm.toJwsAlgorithm(),
             type = type,
         ).let {
             headerModifier(it, keyMaterial)
         }
-        JwsCompactTyped(
-            JwsCompact(
-                protectedHeader = header,
-                payload = joseCompliantSerializer.encodeToString(serializer, payload).encodeToByteArray(),
-                signer = { keyMaterial.sign(it).signature.rawByteArray }
-            ),
-            payload
-        )
+        keyMaterial.signCompact(header, payload, serializer)
     }
 }
 
@@ -162,27 +149,27 @@ class SignJwtExt<P : Any>(
     override suspend operator fun invoke(
         type: String?,
         payload: P,
-        serializer: SerializationStrategy<P>,
+        serializer: KSerializer<P>,
         additionalHeaderModifier: JwsHeaderModifierFun,
-    ): KmmResult<JwsCompactTyped<P>> = catching {
-        val header = JwsHeader(
-            algorithm = keyMaterial.signatureAlgorithm.toJwsAlgorithm().getOrThrow(),
+    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>> = catching {
+        val header = JwsHeaderLegacy(
+            algorithm = keyMaterial.signatureAlgorithm.toJwsAlgorithm(),
             type = type,
         ).let {
             headerModifier(it, keyMaterial)
         }.let {
             additionalHeaderModifier(it)
         }
-        JwsCompactTyped(
-            JwsCompact(
-                protectedHeader = header,
-                payload = joseCompliantSerializer.encodeToString(serializer, payload).encodeToByteArray(),
-                signer = { keyMaterial.sign(it).signature.rawByteArray }
-            ),
-            payload
-        )
+        keyMaterial.signCompact(header, payload, serializer)
     }
 }
+
+private suspend fun <P> KeyMaterial.signCompact(
+    header: JwsHeaderLegacy,
+    payload: P,
+    serializer: KSerializer<P>,
+): JwsCompact<JwsHeaderLegacy, P> = JwsSigner(listOf(this))
+    .signCompact(header, payload, serializer, JwsHeaderLegacy.serializer())
 
 /** Create a [JweEncrypted], setting values for [JweHeader]. */
 fun interface EncryptJweFun {
@@ -208,7 +195,7 @@ class EncryptJwe : EncryptJweFun {
             ?: throw IllegalArgumentException("No encryption in JWE header")
         val jweHeader = header.copy(
             jsonWebKey = recipientKey,
-            ephemeralKeyPair = ephemeralKeyPair.publicValue.asPublicKey().toJsonWebKey()
+            ephemeralKeyPair = ephemeralKeyPair.publicValue.asPublicKey().jsonWebKey
         )
         JweUtils.encryptJwe(ephemeralKeyPair, recipientKey, jweEncryption, jweHeader, payload)
     }
@@ -352,53 +339,49 @@ object JweUtils {
     }
 
     internal suspend fun decryptJwe(
-        key: SymmetricKey<AuthCapability<out KeyType>, NonceTrait, out KeyType>,
+        key: SymmetricKey<*>,
         jweObject: JweEncrypted,
         header: JweHeader,
     ): JweDecrypted<String> {
         val keyAlgorithm = (header.algorithm as JweAlgorithm.Symmetric).algorithm
         if (key.algorithm != keyAlgorithm)
             throw IllegalArgumentException("Key algorithm mismatch: $keyAlgorithm != ${key.algorithm}")
-        require(key is SymmetricKey.Integrated)
+        val keyWrapAlgorithm = key.algorithm
+        require(!keyWrapAlgorithm.hasDedicatedMac()) { "Unsupported key type: $key" }
+        val encryptedKey = jweObject.encryptedKey
+            ?: throw IllegalArgumentException("No encrypted key in JWE")
 
-        // TODO Can we simplify this?
-        val contentKeyBytes = if (key is SymmetricKey.Integrated.Authenticating.RequiringNonce) {
-            key.decrypt(
-                nonce = header.initializationVector!!,
-                encryptedData = jweObject.encryptedKey!!,
-                authTag = header.authenticationTag!!,
-            )
-        } else if (key is SymmetricKey.Integrated.Authenticating.WithoutNonce) {
-            key.decrypt(
-                encryptedData = jweObject.encryptedKey!!,
-                authTag = header.authenticationTag!!,
-            )
-        } else if (key is SymmetricKey.Integrated.NonAuthenticating.WithoutNonce) {
-            key.decrypt(
-                encryptedData = jweObject.encryptedKey!!,
-            )
-        } else if (key is SymmetricKey.Integrated.NonAuthenticating.RequiringNonce) {
-            key.decrypt(
-                nonce = header.initializationVector!!,
-                encryptedData = jweObject.encryptedKey!!,
-            )
+        @Suppress("UNCHECKED_CAST")
+        val contentKeyBytes = if (keyWrapAlgorithm.isAuthenticated()) {
+            val authTag = header.authenticationTag
+                ?: throw IllegalArgumentException("No authentication tag in JWE header")
+            if (keyWrapAlgorithm.requiresNonce()) {
+                (key as SymmetricKey<SymmetricEncryptionAlgorithm.AuthenticatedRequiringNonce>).decrypt(
+                    nonce = header.initializationVector
+                        ?: throw IllegalArgumentException("No initialization vector in JWE header"),
+                    encryptedData = encryptedKey,
+                    authTag = authTag,
+                )
+            } else {
+                (key as SymmetricKey<SymmetricEncryptionAlgorithm.AuthenticatedWithoutNonce>).decrypt(
+                    encryptedData = encryptedKey,
+                    authTag = authTag,
+                )
+            }
         } else {
-            throw IllegalArgumentException("Unsupported key type: $key")
+            if (keyWrapAlgorithm.requiresNonce()) {
+                (key as SymmetricKey<SymmetricEncryptionAlgorithm.UnauthenticatedRequiringNonce>).decrypt(
+                    nonce = header.initializationVector
+                        ?: throw IllegalArgumentException("No initialization vector in JWE header"),
+                    encryptedData = encryptedKey,
+                )
+            } else {
+                (key as SymmetricKey<SymmetricEncryptionAlgorithm.UnauthenticatedWithoutNonce>).decrypt(
+                    encryptedData = encryptedKey,
+                )
+            }
         }
-        val contentAlgorithm = header.encryption!!.algorithm
-        require(contentAlgorithm.requiresNonce())
-        require(contentAlgorithm.isAuthenticated())
-
-        // does not work as the method called doesn't guarantee the contract?
-        //val contentKey = header.encryption!!.symmetricKeyFromJsonWebKeyBytes(contentKeyBytes).getOrThrow()
-        val contentKey = if (contentAlgorithm.isIntegrated()) {
-            contentAlgorithm.keyFrom(contentKeyBytes)
-        } else {
-            contentAlgorithm.keyFrom(
-                contentKeyBytes.drop(contentKeyBytes.size / 2).toByteArray(),
-                contentKeyBytes.take(contentKeyBytes.size / 2).toByteArray()
-            )
-        }
+        val contentKey = header.encryption!!.algorithm.keyFromIntermediate(contentKeyBytes)
 
         val iv = jweObject.iv
         val aad = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encodeToByteArray(jweObject.headerAsParsed)
@@ -501,13 +484,13 @@ fun interface JwkSetRetrieverFunction {
  */
 fun interface PublicJsonWebKeyLookup {
     suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
     ): Set<JsonWebKey>?
 }
 
 fun interface VerifyJwsSignatureFun {
     suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
         publicKey: PublicKey,
     ): KmmResult<SignatureVerifier.Success>
 }
@@ -515,15 +498,21 @@ fun interface VerifyJwsSignatureFun {
 /**
  * Verifies a JWS signature against a provided public key.
  * Use when the verification key is already resolved out of band.
+ *
+ * Rejects a JWS whose `crit` header names a member not in [processedCriticalHeaders], see
+ * [RFC 7515, Section 4.1.11](https://datatracker.ietf.org/doc/html/rfc7515#section-4.1.11).
  */
 class VerifyJwsSignature @JvmOverloads constructor(
     val verifySignature: VerifySignatureFun = VerifySignature(),
+    /** Names of the header members the caller processes, and that may therefore be listed in `crit`. */
+    val processedCriticalHeaders: Set<String> = emptySet(),
 ) : VerifyJwsSignatureFun {
     override suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
         publicKey: PublicKey,
     ) = catching {
-        val jwsAlgorithm = jwsObject.jwsHeader.algorithm
+        jwsObject.header.requireCriticalProcessed(processedCriticalHeaders)
+        val jwsAlgorithm = jwsObject.header.algorithm
         require(jwsAlgorithm is JwsAlgorithm.Signature) { "Algorithm not supported: $jwsAlgorithm" }
         verifySignature(
             jwsObject.signatureInput,
@@ -536,7 +525,7 @@ class VerifyJwsSignature @JvmOverloads constructor(
 
 fun interface VerifyJwsSignatureWithKeyFun {
     suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
         signer: JsonWebKey,
     ): KmmResult<SignatureVerifier.Success>
 }
@@ -549,14 +538,14 @@ class VerifyJwsSignatureWithKey @JvmOverloads constructor(
     val verifyJwsSignature: VerifyJwsSignatureFun = VerifyJwsSignature(),
 ) : VerifyJwsSignatureWithKeyFun {
     override suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
         signer: JsonWebKey,
-    ) = verifyJwsSignature(jwsObject, signer.toCryptoPublicKey().getOrThrow())
+    ) = catching { verifyJwsSignature(jwsObject, signer.toPublicKey()).getOrThrow() }
 }
 
 fun interface VerifyJwsSignatureWithCnfFun {
     suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
         cnf: ConfirmationClaim,
     ): Boolean
 }
@@ -574,7 +563,7 @@ class VerifyJwsSignatureWithCnf @JvmOverloads constructor(
     val jwkSetRetriever: JwkSetRetrieverFunction = JwkSetRetrieverFunction { null },
 ) : VerifyJwsSignatureWithCnfFun {
     override suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
         cnf: ConfirmationClaim,
     ) = cnf.loadPublicKeys().any { verifyJwsSignature(jwsObject, it).isSuccess }
 
@@ -583,7 +572,7 @@ class VerifyJwsSignatureWithCnf @JvmOverloads constructor(
      */
     private suspend fun ConfirmationClaim.loadPublicKeys(): Set<PublicKey> =
         setOfNotNull(
-            jsonWebKey?.toCryptoPublicKey()?.getOrNull(),
+            jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() },
             jsonWebKeySetUrl?.let { retrieveJwkFromKeySetUrl(it, keyId) }
         )
 
@@ -617,8 +606,8 @@ class VerifyJwsObjectTrustedCertificate @JvmOverloads constructor(
     val verifyJwsSignature: VerifyJwsSignatureFun = VerifyJwsSignature(),
     val trustedIssuers: TrustedCertificates,
 ) : VerifyJwsObjectFun {
-    override suspend operator fun invoke(jwsObject: JwsCompact) = catching {
-        val signingCertificate = jwsObject.jwsHeader.certificateChain
+    override suspend operator fun invoke(jwsObject: JwsCompact<JwsHeader, *>) = catching {
+        val signingCertificate = jwsObject.header.certificateChain
             .requireTrustedSigningCertificate(trustedIssuers)
         verifyJwsSignature(jwsObject, signingCertificate.publicKey).getOrThrow()
     }
@@ -626,7 +615,7 @@ class VerifyJwsObjectTrustedCertificate @JvmOverloads constructor(
 
 fun interface VerifyJwsObjectFun {
     suspend operator fun invoke(
-        jwsObject: JwsCompact,
+        jwsObject: JwsCompact<JwsHeader, *>,
     ): KmmResult<SignatureVerifier.Success>
 }
 
@@ -650,7 +639,7 @@ class VerifyJwsObject @JvmOverloads constructor(
 ) : VerifyJwsObjectFun {
 
     override suspend operator fun invoke(
-        jwsObject: JwsCompact
+        jwsObject: JwsCompact<JwsHeader, *>,
     ) = catching {
         require(jwsObject.loadPublicKeys().any { verifyJwsSignature(jwsObject, it).isSuccess }) {
             "Invalid Signature"
@@ -662,10 +651,10 @@ class VerifyJwsObject @JvmOverloads constructor(
      * Returns a list of public keys that may have been used to sign this [JwsCompact]
      * by evaluating its header values (see [JwsHeader.jsonWebKey], [JwsHeader.jsonWebKeySetUrl]).
      */
-    private suspend fun JwsCompact.loadPublicKeys(): Set<PublicKey> =
-        jwsHeader.publicKey?.let { setOf(it) }
-            ?: jwsHeader.jsonWebKeySetUrl?.let {
-                retrieveJwkFromKeySetUrl(it, jwsHeader.keyId)?.let { setOf(it) }
+    private suspend fun JwsCompact<JwsHeader, *>.loadPublicKeys(): Set<PublicKey> =
+        header.publicKey?.let { setOf(it) }
+            ?: header.jsonWebKeySetUrl?.let {
+                retrieveJwkFromKeySetUrl(it, header.keyId)?.let { setOf(it) }
             } ?: setOf()
 
     /**
@@ -695,13 +684,13 @@ class VerifyJwsObjectTrusted @JvmOverloads constructor(
     val verifyJwsSignature: VerifyJwsSignatureFun = VerifyJwsSignature(),
     val trustedKeys: PublicJsonWebKeyLookup,
 ) : VerifyJwsObjectFun {
-    override suspend operator fun invoke(jwsObject: JwsCompact) = catching {
+    override suspend operator fun invoke(jwsObject: JwsCompact<JwsHeader, *>) = catching {
         val trusted = trustedKeys(jwsObject)
-            ?.mapNotNull { it.toCryptoPublicKey().getOrNull() }
+            ?.mapNotNull { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?.toSet() ?: setOf()
         require(trusted.isNotEmpty()) { "No trusted keys" }
         // If the JWS names its signer, that signer has to be trusted, we don't fall back to the other entries
-        val candidates = jwsObject.jwsHeader.publicKey?.let { headerKey ->
+        val candidates = jwsObject.header.publicKey?.let { headerKey ->
             require(headerKey in trusted) { "Signer asserted in JWS header is not trusted" }
             setOf(headerKey)
         } ?: trusted
@@ -717,10 +706,14 @@ class VerifyJwsObjectTrusted @JvmOverloads constructor(
  * Ensures that the JWS signature is valid using `VerifyJwsObject` and further enforces
  * the integrity of the signing certificate chain by validating the `x5t#o`
  * (X.509 certificate thumbprint) header parameter against the leaf certificate
- * in the `x5c` chain
+ * in the `x5c` chain.
+ *
+ * As it processes `x5t#o`, its default [verifyJwsObject] accepts `x5t#o` in the `crit` header.
  */
 class VerifyJwsObjectJades @JvmOverloads constructor(
-    val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
+    val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(
+        verifyJwsSignature = VerifyJwsSignature(processedCriticalHeaders = setOf(X5T_O))
+    ),
 ) : VerifyJwsObjectFun {
 
     @Serializable
@@ -729,7 +722,7 @@ class VerifyJwsObjectJades @JvmOverloads constructor(
         @SerialName("digVal") val digVal: String
     )
 
-    override suspend operator fun invoke(jwsObject: JwsCompact): KmmResult<SignatureVerifier.Success> = catching {
+    override suspend operator fun invoke(jwsObject: JwsCompact<JwsHeader, *>): KmmResult<SignatureVerifier.Success> = catching {
         verifyJwsObject(jwsObject).getOrThrow()
         validateX5tO(jwsObject).getOrThrow()
         SignatureVerifier.Success
@@ -739,24 +732,28 @@ class VerifyJwsObjectJades @JvmOverloads constructor(
      * Validates the 'x5t#o' parameter against the leaf certificate of the 'x5c' chain.
      * The calculated thumbprint of the leaf certificate must match the value from `x5t#o`
      */
-    private fun validateX5tO(jwsObject: JwsCompact): KmmResult<Unit> = catching {
-        val headerJsonStr = jwsObject.plainProtectedHeader.decodeToString()
+    private suspend fun validateX5tO(jwsObject: JwsCompact<JwsHeader, *>): KmmResult<Unit> = catching {
+        val headerJsonStr = jwsObject.raw.plainProtectedHeader.decodeToString()
         val rawHeaderJson = joseCompliantSerializer.parseToJsonElement(headerJsonStr).jsonObject
-        val x5tOElement = rawHeaderJson["x5t#o"] ?: return@catching
+        val x5tOElement = rawHeaderJson[X5T_O] ?: return@catching
         val x5tO = joseCompliantSerializer.decodeFromJsonElement<JadesX5tO>(x5tOElement)
 
-        val certChain = jwsObject.jwsHeader.certificateChain
+        val certChain = jwsObject.header.certificateChain
             ?: throw IllegalArgumentException("JAdES Compliance Failure: 'x5t#o' parameter requires an 'x5c' certificate chain.")
 
         val digestAlgorithm = parseJadesDigestAlgorithm(x5tO.digAlg)
 
-        val certBytes = certChain.leaf.encodeToDer()
+        val certBytes = certChain.leaf.asn1.toDer()
         val calculatedHash = digestAlgorithm.digest(certBytes)
         val calculatedB64Url = calculatedHash.encodeToString(Base64UrlStrict)
 
         require(calculatedB64Url == x5tO.digVal) {
             "JAdES Integrity Violation: The calculated certificate thumbprint does not match 'x5t#o'."
         }
+    }
+
+    private companion object {
+        const val X5T_O = "x5t#o"
     }
 
     /**
@@ -779,16 +776,45 @@ class VerifyJwsObjectJades @JvmOverloads constructor(
 }
 
 /**
+ * Requires that `crit` lists only members in [processed], and is not empty, see
+ * [RFC 7515, Section 4.1.11](https://datatracker.ietf.org/doc/html/rfc7515#section-4.1.11).
+ */
+@Throws(IllegalArgumentException::class)
+internal fun JwsHeader.requireCriticalProcessed(processed: Set<String> = emptySet()) {
+    crit?.let { crit ->
+        require(crit.isNotEmpty()) { "Empty crit header" }
+        crit.firstOrNull { it !in processed }?.let {
+            throw IllegalArgumentException("Unprocessed critical header: $it")
+        }
+    }
+}
+
+/**
  * Derives the key, for use in content encryption in JWE,
  * per [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-5.2.2.1)
  */
 @Suppress("UNCHECKED_CAST")
-private fun SymmetricEncryptionAlgorithm<AuthCapability.Authenticated<*>, NonceTrait.Required, *>.keyFromIntermediate(
+private fun SymmetricEncryptionAlgorithm<*, *>.keyFromIntermediate(
     jweKeyBytes: ByteArray,
-): SymmetricKey<AuthCapability.Authenticated<*>, NonceTrait.Required, *> = ((if (hasDedicatedMac())
-    keyFrom(
-        jweKeyBytes.drop(jweKeyBytes.size / 2).toByteArray(),
-        jweKeyBytes.take(jweKeyBytes.size / 2).toByteArray()
-    )
-else
-    keyFrom(jweKeyBytes)) as SymmetricKey<AuthCapability.Authenticated<*>, NonceTrait.Required, *>)
+): SymmetricKey<SymmetricEncryptionAlgorithm.AuthenticatedRequiringNonce> {
+    requireAuthenticatedWithNonce()
+    return (if (hasDedicatedMac())
+        keyFrom(
+            jweKeyBytes.drop(jweKeyBytes.size / 2).toByteArray(),
+            jweKeyBytes.take(jweKeyBytes.size / 2).toByteArray()
+        )
+    else
+        keyFrom(jweKeyBytes)) as SymmetricKey<SymmetricEncryptionAlgorithm.AuthenticatedRequiringNonce>
+}
+
+/** Creates a random key for content encryption in JWE. */
+@Suppress("UNCHECKED_CAST")
+private suspend fun SymmetricEncryptionAlgorithm<*, *>.randomAuthenticatedKey(): SymmetricKey<SymmetricEncryptionAlgorithm.AuthenticatedRequiringNonce> {
+    requireAuthenticatedWithNonce()
+    return randomKey() as SymmetricKey<SymmetricEncryptionAlgorithm.AuthenticatedRequiringNonce>
+}
+
+private fun SymmetricEncryptionAlgorithm<*, *>.requireAuthenticatedWithNonce() {
+    require(requiresNonce()) { "Content encryption algorithm $this requires no nonce" }
+    require(isAuthenticated()) { "Content encryption algorithm $this is not authenticated" }
+}

@@ -1,11 +1,16 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
+import at.asitplus.catchingUnwrapped
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsHeader
+import at.asitplus.signum.indispensable.josef.JwsSigner
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -13,7 +18,10 @@ import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.cbor.CoseHeaderIdentifierFun
 import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
+import at.asitplus.wallet.lib.jws.jwsCompactSignedByHand
+import at.asitplus.wallet.lib.jws.toJsonObject
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 import io.kotest.matchers.nulls.shouldBeNull
@@ -21,33 +29,57 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 
 private val payload = JsonObject(mapOf("iss" to JsonPrimitive("https://issuer.example.com")))
 
 /** Signs with [signer], letting [header] set the header the way the test needs it. */
 private suspend fun jws(
     signer: KeyMaterial,
-    header: suspend (JwsHeader) -> JwsHeader,
-): JwsCompact = SignJwt<JsonObject>(signer, JwsHeaderIdentifierFun { it, _ -> header(it) })
-    .invoke(null, payload, JsonObject.serializer()).getOrThrow().jws
+    header: suspend (JwsHeaderLegacy) -> JwsHeaderLegacy,
+): JwsCompact<JwsHeaderLegacy, JsonObject> =
+    SignJwt<JsonObject>(signer, JwsHeaderIdentifierFun { it, _ -> header(it) })
+        .invoke(null, payload, JsonObject.serializer()).getOrThrow()
+
+/**
+ * Signs [header] with [signer] by hand, for headers [JwsSigner] refuses to sign, e.g. with a `jwk` of another key, or
+ * with a `crit`.
+ */
+private suspend fun jwsSignedByHand(
+    signer: KeyMaterial,
+    header: JsonObject,
+): JwsCompact<JwsHeaderLegacy, JsonObject> = jwsCompactSignedByHand(
+    header = header,
+    payload = joseCompliantSerializer.encodeToString(JsonObject.serializer(), payload).encodeToByteArray(),
+    signer = signer,
+).typed<JwsHeaderLegacy, JsonObject>()
+
+private fun KeyMaterial.header() = JwsHeaderLegacy(algorithm = signatureAlgorithm.toJwsAlgorithm())
 
 private suspend fun KeyMaterial.chain() = listOf(getCertificate().shouldNotBeNull())
 
 private suspend fun cose(
     signer: KeyMaterial,
-    protectedHeader: suspend (CoseHeader) -> CoseHeader = { it },
-    unprotectedHeader: suspend (CoseHeader) -> CoseHeader = { it },
-): CoseSigned<ByteArray> = SignCose<ByteArray>(
+    protectedHeader: suspend (CoseHeaderLegacy) -> CoseHeaderLegacy = { it },
+    unprotectedHeader: suspend (CoseHeaderLegacy) -> CoseHeaderLegacy = { it },
+): CoseSign1<CoseHeaderLegacy, ByteArray> = SignCose<ByteArray>(
     keyMaterial = signer,
-    protectedHeaderModifier = CoseHeaderIdentifierFun { it, _ -> protectedHeader(it ?: CoseHeader()) },
-    unprotectedHeaderModifier = CoseHeaderIdentifierFun { it, _ -> unprotectedHeader(it ?: CoseHeader()) },
-).invoke(null, null, byteArrayOf(1, 2, 3), ByteArraySerializer()).getOrThrow()
+    protectedHeaderModifier = CoseHeaderIdentifierFun { it, _ -> protectedHeader(it) },
+    unprotectedHeaderModifier = CoseHeaderIdentifierFun { it, _ -> unprotectedHeader(it) },
+).invoke(null, emptySet(), byteArrayOf(1, 2, 3), ByteArraySerializer()).getOrThrow()
 
-private suspend fun KeyMaterial.derChain() = listOf(getCertificate().shouldNotBeNull().encodeToDer())
+private suspend fun KeyMaterial.derChain() = listOf(getCertificate().shouldNotBeNull().asn1.toDer())
+
+/** The items of the `COSE_Sign1` array of this message, each in its CBOR encoding. */
+private fun CoseSign1<*, *>.items(): List<ByteArray> =
+    CborRaw.deserialize(raw.encodeToByteArray()).items().map { it.encoded }
+
+/** An untagged `COSE_Sign1` assembled by hand from the CBOR encodings of its four [items]. */
+private fun coseSign1ByHand(items: List<ByteArray>): ByteArray =
+    items.fold(byteArrayOf(0x84.toByte())) { acc, item -> acc + item }
 
 private fun CheckOutcome.failureMessage() = shouldBeInstanceOf<Failed>().throwable.message.shouldNotBeNull()
 
@@ -114,7 +146,7 @@ val SignatureCheckTest by matrixSuite {
             val parts = jws(signer) { it.copy(jsonWebKey = signer.jsonWebKey) }.toString().split(".")
             val forgedPayload = JsonObject(mapOf("iss" to JsonPrimitive("https://attacker.example.com"))).toString()
                 .encodeToByteArray().encodeToString(Base64UrlStrict)
-            val tampered = JwsCompact("${parts[0]}.$forgedPayload.${parts[2]}")
+            val tampered = JwsCompact<JwsHeaderLegacy, JsonObject>("${parts[0]}.$forgedPayload.${parts[2]}")
 
             check.verify(tampered).outcome.shouldBeInstanceOf<Failed>()
         }
@@ -122,7 +154,7 @@ val SignatureCheckTest by matrixSuite {
         "a key given by the caller is the only one used" {
             val holder = EphemeralKeyWithoutCert()
             val other = EphemeralKeyWithoutCert()
-            val signed = jws(holder) { it.copy(jsonWebKey = other.jsonWebKey) }
+            val signed = jwsSignedByHand(holder, holder.header().copy(jsonWebKey = other.jsonWebKey).toJsonObject())
 
             check.verify(signed, key = holder.publicKey).outcome shouldBe Passed
             check.verify(signed, key = other.publicKey).outcome.shouldBeInstanceOf<Failed>()
@@ -142,6 +174,28 @@ val SignatureCheckTest by matrixSuite {
             check.verify(signed).outcome.failureMessage() shouldContain "No key"
             check.verify(signed, key = signer.publicKey).outcome shouldBe Passed
         }
+
+        "a crit header fails, as no extension member is processed" {
+            val signer = EphemeralKeyWithSelfSignedCert()
+            val header = signer.header().copy(certificateChain = signer.chain(), crit = listOf("x5t#o")).toJsonObject()
+            val signed = jwsSignedByHand(signer, JsonObject(header + ("x5t#o" to JsonPrimitive("value"))))
+
+            val verification = check.verify(signed)
+
+            verification.outcome.failureMessage() shouldContain "Unprocessed critical header"
+            verification.key.shouldBeNull()
+            verification.certificateChain shouldBe signer.chain()
+        }
+
+        "a crit header fails, also with a key given by the caller" {
+            val signer = EphemeralKeyWithoutCert()
+            val header = signer.header().copy(crit = listOf("urn:example:critical")).toJsonObject()
+            val signed = jwsSignedByHand(signer, JsonObject(header + ("urn:example:critical" to JsonPrimitive(1))))
+
+            val verification = check.verify(signed, key = signer.publicKey)
+
+            verification.outcome.failureMessage() shouldContain "Unprocessed critical header"
+        }
     }
 
     "COSE" - {
@@ -158,16 +212,19 @@ val SignatureCheckTest by matrixSuite {
                 .outcome shouldBe Passed
         }
 
+        // A message can no longer be created this way, so it is assembled from two signed ones; it fails decoding
         "different chains in the protected and unprotected header fail" {
             val signer = EphemeralKeyWithSelfSignedCert()
             val other = EphemeralKeyWithSelfSignedCert()
-            val signed = cose(
-                signer,
-                protectedHeader = { it.copy(certificateChain = signer.derChain()) },
-                unprotectedHeader = { it.copy(certificateChain = other.derChain()) },
-            )
+            val protectedChain = cose(signer, protectedHeader = { it.copy(certificateChain = signer.derChain()) })
+            val unprotectedChain = cose(signer, unprotectedHeader = { it.copy(certificateChain = other.derChain()) })
+            val signed = protectedChain.items().toMutableList()
+                .apply { set(1, unprotectedChain.items()[1]) }
+                .let { coseSign1ByHand(it) }
 
-            check.verify(signed).outcome.failureMessage() shouldContain "different certificate chains"
+            val result = catchingUnwrapped { check.verify(CoseSign1<CoseHeaderLegacy, ByteArray>(signed)) }
+
+            result.isFailure shouldBe true
         }
 
         "a did:key in kid other than the x5chain leaf fails" {
@@ -175,7 +232,7 @@ val SignatureCheckTest by matrixSuite {
             val attacker = EphemeralKeyWithoutCert()
             val signed = cose(
                 attacker,
-                protectedHeader = { it.copy(kid = attacker.publicKey.didEncoded.encodeToByteArray()) },
+                protectedHeader = { it.copy(keyId = attacker.publicKey.didEncoded.encodeToByteArray()) },
                 unprotectedHeader = { it.copy(certificateChain = signer.derChain()) },
             )
 
@@ -189,15 +246,19 @@ val SignatureCheckTest by matrixSuite {
             check.verify(signed, externalAad = byteArrayOf(9)).outcome.shouldBeInstanceOf<Failed>()
         }
 
+        // A MAC algorithm can no longer be signed, so the protected header is replaced; it fails decoding
         "a MAC algorithm fails" {
             val signer = EphemeralKeyWithSelfSignedCert()
-            val signed = cose(
-                signer,
-                protectedHeader = { it.copy(algorithm = CoseAlgorithm.MAC.HS256) },
-                unprotectedHeader = { it.copy(certificateChain = signer.derChain()) },
-            )
+            val valid = cose(signer, unprotectedHeader = { it.copy(certificateChain = signer.derChain()) })
+            // bstr(h'A10105'), i.e. the protected header {1: 5}, with 5 being HMAC 256/256
+            val macProtectedHeader = byteArrayOf(0x43, 0xA1.toByte(), 0x01, 0x05)
+            val signed = valid.items().toMutableList()
+                .apply { set(0, macProtectedHeader) }
+                .let { coseSign1ByHand(it) }
 
-            check.verify(signed).outcome.failureMessage() shouldContain "not an asymmetric signature algorithm"
+            val result = catchingUnwrapped { check.verify(CoseSign1<CoseHeaderLegacy, ByteArray>(signed)) }
+
+            result.isFailure shouldBe true
         }
     }
 }

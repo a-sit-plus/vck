@@ -15,15 +15,16 @@ package at.asitplus.wallet.lib.agent.validation.vcJws
  */
 
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.matchesIdentifier
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import io.github.aakira.napier.Napier
 
 class VpJwsValidator {
     operator fun invoke(
         publicKey: PublicKey?,
-        vpJws: JwsCompactTyped<VerifiablePresentationJws>,
+        vpJws: JwsCompact<JwsHeaderLegacy, VerifiablePresentationJws>,
     ) = VpJwsValidationSummary(
         inconsistentIssuerError =
             if (!(publicKey?.matchesIdentifier(vpJws.payload.issuer) ?: false)) {

@@ -6,7 +6,7 @@ import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.CredentialPresentation
@@ -16,6 +16,7 @@ import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
 import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.validation.CheckOutcome
@@ -413,7 +414,7 @@ class HolderAgent private constructor(
         scheme: CredentialScheme,
     ): Holder.StoreCredentialInput = when (this) {
         is CredentialValidationInput.VcJwt -> Holder.StoreCredentialInput.Vc(
-            signedVcJws = JwsCompactTyped<VerifiableCredentialJws>(compact),
+            signedVcJws = JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(compact),
             vcJws = compact,
             scheme = scheme as VcJwtCredentialScheme,
         )

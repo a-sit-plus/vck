@@ -1,6 +1,6 @@
 package at.asitplus.iso
 
-import at.asitplus.catchingUnwrapped
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import io.github.aakira.napier.Napier
 import kotlinx.datetime.LocalDate
@@ -63,54 +63,27 @@ open class ZkSignedItemSerializer(private val namespace: String) :
 
 
     override fun deserialize(decoder: Decoder): ZkSignedItem {
-        var elementIdentifier: String? = null
-        var elementValue: Any? = null
-        decoder.decodeStructure(descriptor) {
-            while (true) {
-                val name = runCatching { decodeStringElement(descriptor, 0) }.getOrElse { break }
-                // Don't call decodeElementIndex, as it would check for tags. this would break decodeAnything
-                val index = descriptor.getElementIndex(name)
-                if (index == CompositeDecoder.UNKNOWN_NAME) {
-                    continue
-                }
-
-                when (name) {
-                    ZkSignedItem.PROP_ELEMENT_ID -> elementIdentifier = decodeStringElement(descriptor, index)
-                    ZkSignedItem.PROP_ELEMENT_VALUE -> elementValue = decodeAnything(index, elementIdentifier)
-
-                    // TODO: Fix broken by design implementation. In non-canonicalized cbor, the order of
-                    //  elementIdentifier and elementValue may vary. We can't correctly predict how the elementValue
-                    //  should be deserialized. Possible solution: obor maps
-                }
-                if (elementValue != null && elementIdentifier != null) break
-            }
-        }
+        val entries = decoder.decodeCborRaw().entriesByTextKey("ZkSignedItem")
+        val elementIdentifier = entries[ZkSignedItem.PROP_ELEMENT_ID]?.text()
         return ZkSignedItem(
             elementIdentifier = requireNotNull(elementIdentifier) { "Missing elementIdentifier" },
-            elementValue = requireNotNull(elementValue) { "Missing elementValue" }
+            elementValue = requireNotNull(entries[ZkSignedItem.PROP_ELEMENT_VALUE]?.decodeAnything(elementIdentifier)) {
+                "Missing elementValue"
+            }
         )
     }
 
-    private fun CompositeDecoder.decodeAnything(index: Int, elementIdentifier: String?): Any {
+    private fun CborRaw.decodeAnything(elementIdentifier: String): Any {
         if (namespace.isBlank())
             Napier.w("This decoder is not namespace-aware! Unspeakable things may happen…")
 
-        // Tags are not read out here but skipped because `decodeElementIndex` is never called, so we cannot
-        // discriminate technically, this should be a good thing though, because otherwise we'd consume more from the
-        // input
-        elementIdentifier?.let {
-            CborCredentialSerializer.decode(descriptor, index, this, it, namespace)
-                ?.let { return it }
-        }
+        decodeRegisteredElementValue(namespace, elementIdentifier)?.let { return it }
 
         // These are the ones that map to different CBOR data types, the rest don't, so if it is not registered, we'll
-        // lose type information. No others must be added here, as they could consume data from the underlying bytes
-        catchingUnwrapped { return decodeStringElement(descriptor, index) }
-        catchingUnwrapped { return decodeLongElement(descriptor, index) }
-        catchingUnwrapped { return decodeDoubleElement(descriptor, index) }
-        catchingUnwrapped { return decodeBooleanElement(descriptor, index) }
+        // lose type information
+        decodePrimitiveElementValue()?.let { return it }
 
-        throw IllegalArgumentException("Could not decode value at $index")
+        throw IllegalArgumentException("Could not decode value for $elementIdentifier")
     }
 
     companion object {

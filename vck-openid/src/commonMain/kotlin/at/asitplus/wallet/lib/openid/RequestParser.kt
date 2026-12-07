@@ -243,14 +243,14 @@ class RequestParser(
         decryptedFrom: JweHeader? = null,
         invalidRequestDescription: String = "request content not a valid request object",
     ): RequestParametersFrom<*>? {
-        val jws = catching { JwsCompact(this) }.getOrNull() ?: return null
-        val typedJws = catching { jws.typed<RequestParameters, JwsCompact>() }.getOrElse {
+        val jws = catching { JwsCompact.Raw(this) }.getOrNull() ?: return null
+        val parameters = catching { jws.getPayload<RequestParameters>() }.getOrElse {
             throw InvalidRequest(invalidRequestDescription, it)
         }
-        typedJws.jws.requireRequestObjectType()
+        jws.requireRequestObjectType()
         return RequestParametersFrom.Jws(
-            jws = typedJws.jws,
-            parameters = typedJws.payload,
+            jws = jws,
+            parameters = parameters,
             parent = (parent as? RequestParametersFrom.Uri)?.url,
             decryptedFrom = decryptedFrom,
         )
@@ -267,7 +267,7 @@ class RequestParser(
         expectedKeyId: String?,
     ): RequestParametersFrom<*>? {
         if (count { it == '.' } != 4) return null
-        val jwe = JweEncrypted.deserialize(this).getOrNull() ?: return null
+        val jwe = catchingUnwrapped { JweEncrypted.deserialize(this) }.getOrNull() ?: return null
         if (expectedKeyId == null)
             throw InvalidRequest("Verifier sent an encrypted request, but we did not request encryption")
         if (jwe.header.keyId != expectedKeyId)

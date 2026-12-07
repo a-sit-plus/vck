@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
@@ -9,22 +10,16 @@ import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.digest
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.KeyAgreementPublicValue
-import at.asitplus.signum.indispensable.agree.keyAgreement
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseMac
+import at.asitplus.signum.indispensable.cosef.CoseMacCreator
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.kdf.HKDF
 import at.asitplus.signum.indispensable.kdf.deriveKey
-import at.asitplus.signum.indispensable.mac.HMAC
-import at.asitplus.signum.indispensable.mac.mac
 import at.asitplus.signum.indispensable.misc.bit
 import at.asitplus.signum.indispensable.sign.ECDSASigner
-import at.asitplus.signum.indispensable.sign.Signer
 import at.asitplus.signum.supreme.agree.Ephemeral
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -89,8 +84,8 @@ private suspend fun Issuance.presentedSdJwt(): String {
 }
 
 /** `sd_hash` with the hash function of the credential's `_sd_alg`, which the test issuer chooses at random. */
-private fun sdHashOf(sdJwt: String): ByteArray {
-    val payload = JwsCompact(sdJwt.substringBefore("~")).getPayload<JsonObject>().getOrThrow()
+private suspend fun sdHashOf(sdJwt: String): ByteArray {
+    val payload = JwsCompact.Raw(sdJwt.substringBefore("~")).getPayload<JsonObject>()
     return sdJwtDigest(payload["_sd_alg"]?.jsonPrimitive?.content).digest(sdJwt.encodeToByteArray())
 }
 
@@ -100,7 +95,8 @@ private suspend fun keyBinding(
     challenge: String = CHALLENGE,
     audience: String = AUDIENCE,
     issuedAt: Instant = Clock.System.now(),
-    sdHash: ByteArray = sdHashOf(sdJwt),
+    /** The `sd_hash` of [sdJwt] if `null`. */
+    sdHash: ByteArray? = null,
     transactionDataHashes: List<ByteArray>? = null,
     type: String = JwsContentTypeConstants.KB_JWT,
 ): String = SignJwt<KeyBindingJws>(signer, JwsHeaderNone())(
@@ -109,11 +105,11 @@ private suspend fun keyBinding(
         issuedAt = issuedAt,
         audience = audience,
         challenge = challenge,
-        sdHash = sdHash,
+        sdHash = sdHash ?: sdHashOf(sdJwt),
         transactionDataHashes = transactionDataHashes,
     ),
     KeyBindingJws.serializer(),
-).getOrThrow().jws.toString()
+).getOrThrow().toString()
 
 private suspend fun Issuance.vpJwt(
     vcs: List<String>,
@@ -127,10 +123,10 @@ private suspend fun Issuance.vpJwt(
     null,
     VerifiablePresentationJws(vp, challenge, issuer, audience, jwtId),
     VerifiablePresentationJws.serializer(),
-).getOrThrow().jws.toString()
+).getOrThrow().toString()
 
 private suspend fun Issuance.vcJwt() =
-    (issue(CredentialRepresentation.PLAIN_JWT) as Issuer.IssuedCredential.VcJwt).signedVcJws.jws.toString()
+    (issue(CredentialRepresentation.PLAIN_JWT) as Issuer.IssuedCredential.VcJwt).signedVcJws.toString()
 
 private fun sessionTranscript() = SessionTranscript.Qr(Random.nextBytes(16), Random.nextBytes(16))
 
@@ -144,7 +140,7 @@ private suspend fun Issuance.document(
     val namespaces = ByteStringWrapper(DeviceNameSpaces(emptyMap()))
     val unsigned = Document(docType, issuerSigned, DeviceSigned(namespaces, DeviceAuth()))
     val deviceSignature = SignCoseDetached<ByteArray>(signer)(
-        null, null, unsigned.deviceAuthenticationBytes(signedTranscript), ByteArraySerializer()
+        null, setOf(), unsigned.deviceAuthenticationBytes(signedTranscript), ByteArraySerializer()
     ).getOrThrow()
     return unsigned.copy(deviceSigned = DeviceSigned(namespaces, DeviceAuth(deviceSignature = deviceSignature)))
 }
@@ -161,20 +157,19 @@ private suspend fun Issuance.macDocument(
     val issuerSigned = (issue(CredentialRepresentation.ISO_MDOC) as Issuer.IssuedCredential.Iso).issuerSigned
     val namespaces = ByteStringWrapper(DeviceNameSpaces(emptyMap()))
     val unsigned = Document(scheme.isoDocType, issuerSigned, DeviceSigned(namespaces, DeviceAuth()))
-    val sharedSecret = (holder.getUnderLyingSigner() as ECDSASigner).keyAgreement(eReaderKey).getOrThrow()
+    val sharedSecret = (holder.getUnderLyingSigner() as ECDSASigner).keyAgreement(eReaderKey)
     val eMacKey = HKDF.SHA256(info = "EMacKey".encodeToByteArray()).deriveKey(
         salt = Digest.SHA256.digest(transcript.sessionTranscriptBytes()),
         ikm = sharedSecret,
         derivedKeyLength = 256.bit,
-    ).getOrThrow()
-    val protectedHeader = CoseHeader(algorithm = CoseAlgorithm.MAC.HS256)
-    val macInput = CoseMac.prepare(
-        protectedHeader = protectedHeader,
+    )
+    val deviceMac = CoseMacCreator(CoseAlgorithm.MAC.HS256, eMacKey).mac0(
+        header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
         payload = unsigned.deviceAuthenticationBytes(transcript),
         payloadSerializer = ByteArraySerializer(),
+        headerSerializer = CoseHeaderLegacy.serializer(),
+        detached = true,
     )
-    val tag = HMAC.SHA256.mac(eMacKey, coseCompliantSerializer.encodeToByteArray(macInput)).getOrThrow()
-    val deviceMac = CoseMac.create(protectedHeader, null, null, tag, ByteArraySerializer())
     return unsigned.copy(deviceSigned = DeviceSigned(namespaces, DeviceAuth(deviceMac = deviceMac)))
 }
 

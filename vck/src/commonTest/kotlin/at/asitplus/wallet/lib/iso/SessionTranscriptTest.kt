@@ -7,7 +7,6 @@ import at.asitplus.iso.OpenId4VpHandover
 import at.asitplus.iso.OpenId4VpHandoverInfo
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.sha256
-import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -158,7 +157,6 @@ val SessionTranscriptTest by matrixSuite {
                   636e6663010301ffff0402010000     #     "cnfc\x01\x03\x01\xff\xff\x04\x02\x01\x00\x00"
         """.decodeFromAnnotatedCbor()
 
-        val eReaderCoseKey = coseCompliantSerializer.decodeFromByteArray<CoseKey>(coseEncodedEReaderKey)
         val nfcHandover = coseCompliantSerializer.decodeFromByteArray<NFCHandover>(coseEncodedNFCHandover)
 
         val encodedDeviceEngagement = """
@@ -194,7 +192,8 @@ val SessionTranscriptTest by matrixSuite {
 
         val sessionTranscript = SessionTranscript.Nfc(
             deviceEngagementBytes = encodedDeviceEngagement,
-            eReaderKeyBytes = coseCompliantSerializer.encodeToByteArray(eReaderCoseKey),
+            // the received bytes: a decoded CoseKey does not necessarily encode to the same bytes again
+            eReaderKeyBytes = coseEncodedEReaderKey,
             handover = nfcHandover
         )
 
@@ -283,7 +282,6 @@ val SessionTranscriptTest by matrixSuite {
                   3e1b070fb57135b8fa46907c2bd07e4c #     ">\x1b\x07\x0f\xb5q5\xb8\xfaF\x90|+\xd0~L"
         """.decodeFromAnnotatedCbor()
 
-        val eReaderCoseKey = coseCompliantSerializer.decodeFromByteArray<CoseKey>(coseEncodedEReaderKey)
 
         val encodedDeviceEngagement = """
             a2                                           # map(2)
@@ -318,7 +316,8 @@ val SessionTranscriptTest by matrixSuite {
 
         val sessionTranscript = SessionTranscript.Qr(
             deviceEngagementBytes = encodedDeviceEngagement,
-            eReaderKeyBytes = coseCompliantSerializer.encodeToByteArray(eReaderCoseKey)
+            // the received bytes: a decoded CoseKey does not necessarily encode to the same bytes again
+            eReaderKeyBytes = coseEncodedEReaderKey
         )
         coseCompliantSerializer.encodeToByteArray(sessionTranscript) shouldBe expectedEncodedSessionTranscript
         expectedEncodedSessionTranscript.shouldRoundTripTo(sessionTranscript)

@@ -3,13 +3,14 @@ package at.asitplus.wallet.lib.oidvci
 import at.asitplus.iso.sha256
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.ClientStatus
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.JsonWebKey
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.jws.ClientStatus
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import io.github.aakira.napier.Napier
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
@@ -33,16 +34,16 @@ object BuildDPoPHeader {
      * @param issuedAt timestamp to use as the creation timestamp
      */
     suspend operator fun invoke(
-        signDpop: SignJwtFun<JsonWebToken>,
+        signDpop: SignJwtFun<JwtPayloadLegacy>,
         url: String,
         httpMethod: String = "POST",
         accessToken: String? = null,
         nonce: String? = null,
         randomSource: RandomSource = RandomSource.Secure,
         issuedAt: Instant = Clock.System.now().truncateToSeconds(),
-    ): JwsCompactTyped<JsonWebToken> = signDpop(
+    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = signDpop(
         type = JwsContentTypeConstants.DPOP_JWT,
-        payload = JsonWebToken(
+        payload = JwtPayloadLegacy(
             jwtId = randomSource.nextBytes(12).encodeToString(Base64UrlStrict),
             httpMethod = httpMethod,
             httpTargetUrl = url,
@@ -50,7 +51,7 @@ object BuildDPoPHeader {
             issuedAt = issuedAt,
             nonce = nonce,
         ),
-        serializer = JsonWebToken.serializer(),
+        serializer = JwtPayloadLegacy.serializer(),
     ).getOrThrow()
 }
 
@@ -71,7 +72,7 @@ object BuildClientAttestationJwt {
      * @param issuedAt timestamp to use as the creation timestamp
      */
     suspend operator fun invoke(
-        signJwt: SignJwtFun<JsonWebToken>,
+        signJwt: SignJwtFun<JwtPayloadLegacy>,
         clientId: String,
         clientKey: JsonWebKey,
         walletName: String = clientId,
@@ -81,9 +82,9 @@ object BuildClientAttestationJwt {
         walletLink: String? = null,
         lifetime: Duration = 60.minutes,
         issuedAt: Instant = Clock.System.now().truncateToSeconds(),
-    ): JwsCompactTyped<JsonWebToken> = signJwt(
+    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = signJwt(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_JWT,
-        payload = JsonWebToken(
+        payload = JwtPayloadLegacy(
             subject = clientId,
             issuedAt = issuedAt,
             expiration = issuedAt + lifetime.coerceAtMost(24.hours - 1.minutes),
@@ -94,7 +95,7 @@ object BuildClientAttestationJwt {
             clientStatus = clientStatus,
             confirmationClaim = ConfirmationClaim(jsonWebKey = clientKey)
         ),
-        serializer = JsonWebToken.serializer(),
+        serializer = JwtPayloadLegacy.serializer(),
     ).getOrThrow()
 }
 
@@ -109,15 +110,15 @@ object BuildClientAttestationPoPJwt {
      * @param issuedAt timestamp to use as the creation timestamp
      */
     suspend operator fun invoke(
-        signJwt: SignJwtFun<JsonWebToken>,
+        signJwt: SignJwtFun<JwtPayloadLegacy>,
         audience: String,
         nonce: String? = null,
         randomSource: RandomSource = RandomSource.Secure,
         issuedAt: Instant = Clock.System.now().truncateToSeconds(),
-    ): JwsCompactTyped<JsonWebToken> = signJwt(
+    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = signJwt(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
-        payload = JsonWebToken(
-            audience = audience,
+        payload = JwtPayloadLegacy(
+            audience = listOf(audience),
             jwtId = randomSource.nextBytes(12).encodeToString(Base64UrlStrict),
             // Setting both fields here, this changed in draft 10 of OAuth 2.0 Attestation-Based Client Auth
             nonce = nonce,
@@ -126,6 +127,6 @@ object BuildClientAttestationPoPJwt {
         ).also {
             Napier.d("Building client attestation PoP JWT: $it")
         },
-        serializer = JsonWebToken.serializer(),
+        serializer = JwtPayloadLegacy.serializer(),
     ).getOrThrow()
 }

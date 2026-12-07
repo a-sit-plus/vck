@@ -55,7 +55,7 @@ val ReceivedCredentialHolderBindingTest by matrixSuite {
                     ).getOrThrow()
                     val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(proofKey))
                     val received = ReceivedCredential.Decoded(
-                        input = CredentialValidationInput.SdJwtVc("${signed.jws}~"),
+                        input = CredentialValidationInput.SdJwtVc("${signed}~"),
                         proofKeys = if (bindingRequired) setOf(proofKey.publicKey) else emptySet(),
                         holderBindingRequired = bindingRequired,
                     )
@@ -124,5 +124,5 @@ private suspend fun boundSdJwtVc(key: EphemeralKeyWithoutCert): CredentialValida
         },
         serializer = JsonObject.serializer(),
     ).getOrThrow()
-    return CredentialValidationInput.SdJwtVc("${signed.jws}~")
+    return CredentialValidationInput.SdJwtVc("${signed}~")
 }

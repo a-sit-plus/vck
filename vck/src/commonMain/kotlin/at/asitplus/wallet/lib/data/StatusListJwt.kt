@@ -2,15 +2,16 @@ package at.asitplus.wallet.lib.data
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import kotlin.time.Instant
 
 data class StatusListJwt(
-    val value: JwsCompactTyped<StatusListTokenPayload>,
+    val value: JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>,
     override val resolvedAt: Instant?,
 ) : StatusListToken() {
 
@@ -47,10 +48,10 @@ data class StatusListJwt(
         statusListToken: StatusListJwt
     ): KmmResult<StatusListTokenPayload> = catching {
         val jwsSigned = statusListToken.value
-        verifyJwsObject(jwsSigned.jws).getOrElse {
+        verifyJwsObject(jwsSigned).getOrElse {
             throw IllegalStateException("Invalid signature", it)
         }
-        val type = jwsSigned.jws.jwsHeader.type?.lowercase()
+        val type = jwsSigned.header.type?.lowercase()
             ?: throw IllegalArgumentException("Invalid type header")
         if (type != MediaTypes.STATUSLIST_JWT.lowercase()) {
             throw IllegalArgumentException("Invalid type header: $type")

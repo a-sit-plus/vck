@@ -25,6 +25,25 @@ val ZkSystemSpecSerializerTest by matrixSuite {
         )
     )
 
+    "deserialize ZkSystemSpec whose params precede its system" {
+        val serialized = coseCompliantSerializer.encodeToByteArray(
+            ParamsFirstZkSystemSpec.serializer(),
+            ParamsFirstZkSystemSpec(
+                params = mapOf("int_param" to 42),
+                system = TEST_SYSTEM_NAME,
+                id = "test-id-params-first",
+            ),
+        )
+
+        val deserialized = coseCompliantSerializer.decodeFromByteArray<ZkSystemSpec>(serialized)
+
+        deserialized shouldBe ZkSystemSpec(
+            id = "test-id-params-first",
+            system = TEST_SYSTEM_NAME,
+            params = mapOf("int_param" to 42),
+        )
+    }
+
     "serialize and deserialize ZkSystemSpec with string param" {
         val input = ZkSystemSpec(
             id = "test-id-123",

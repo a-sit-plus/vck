@@ -13,6 +13,7 @@ import at.asitplus.etsi.relyingParty.WrpCredentialMeta
 import at.asitplus.etsi.relyingParty.WrpIntermediary
 import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.iso.AlternativeDataElementsSet
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceRequestInfo
 import at.asitplus.iso.DocRequest
@@ -40,11 +41,11 @@ import at.asitplus.openid.dcql.DCQLJsonClaimsQuery
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
-import at.asitplus.signum.indispensable.cosef.CoseHeader
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.cosef.toCoseKey
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.Certificate
@@ -775,7 +776,7 @@ val RelyingPartyValidatorTest by matrixSuite {
             type = "oauth-authz-req+jwt",
             payload = parameters,
             serializer = AuthenticationRequestParameters.serializer(),
-        ).getOrThrow().let { RequestParametersFrom.Jws(jws = it.jws, parameters = parameters) }
+        ).getOrThrow().let { RequestParametersFrom.Jws(jws = it.raw, parameters = parameters) }
 
         fixture.validate(request).apply {
             report.decision shouldBe REJECTED
@@ -1226,7 +1227,7 @@ private suspend fun WrpFixture.isoRequest(
                 unsigned.copy(readerAuthAll = arrayOf(readerAuth)),
                 EncryptionInfo(
                     "dcapi",
-                    EncryptionParameters(recipientPublicKey = wrpKey.publicKey.toCoseKey().getOrThrow()),
+                    EncryptionParameters(recipientPublicKey = wrpKey.publicKey.coseKey),
                 ),
             )
         ),
@@ -1241,7 +1242,7 @@ private suspend fun readerAuthAll(
     transcript: SessionTranscript,
     key: KeyMaterial,
     chain: List<Certificate>,
-): CoseSigned<ByteArray> = signDetached(key, chain, ReaderAuthenticationAll.detachedPayload(unsigned, transcript))
+): CoseSign1<CoseHeaderLegacy, ByteArray> = signDetached(key, chain, ReaderAuthenticationAll.detachedPayload(unsigned, transcript))
 
 /** The `readerAuth` of [docRequest] over [transcript] by the WRPAC. */
 private suspend fun WrpFixture.readerAuth(docRequest: DocRequest, transcript: SessionTranscript) =
@@ -1250,10 +1251,10 @@ private suspend fun WrpFixture.readerAuth(docRequest: DocRequest, transcript: Se
 private suspend fun signDetached(key: KeyMaterial, chain: List<Certificate>, payload: ByteArray) =
     SignCoseDetached<ByteArray>(
         key,
-        unprotectedHeaderModifier = { header, _ -> header?.copy(certificateChain = chain.map { it.encodeToDer() }) },
+        unprotectedHeaderModifier = { header, _ -> header.copy(certificateChain = chain.map { it.asn1.toDer() }) },
     )(
-        protectedHeader = null,
-        unprotectedHeader = CoseHeader(),
+        header = null,
+        unprotectedLabels = setOf(),
         payload = payload,
         serializer = ByteArraySerializer(),
     ).getOrThrow()

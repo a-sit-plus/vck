@@ -1,18 +1,23 @@
 package at.asitplus.wallet.lib.data
 
 import at.asitplus.KmmResult
-import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.signum.indispensable.sign.SignatureVerifier
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.StatusListAgent
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
+import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.jwsCompactByHand
+import at.asitplus.wallet.lib.jws.toJsonObject
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 
 val StatusListTokenTypeValidationTest by matrixSuite {
     "jwt status list token type validation" - {
         "accepts typ=statuslist+jwt" {
-            val issued = StatusListAgent().issueStatusListJwt()
+            val issued = StatusListAgent(EphemeralKeyWithSelfSignedCert()).issueStatusListJwt()
             val statusListToken = StatusListJwt(issued, resolvedAt = null)
 
             statusListToken.validate(
@@ -23,15 +28,14 @@ val StatusListTokenTypeValidationTest by matrixSuite {
         }
 
         "rejects typ=application/statuslist+jwt" {
-            val issued = StatusListAgent().issueStatusListJwt()
+            val issued = StatusListAgent(EphemeralKeyWithSelfSignedCert()).issueStatusListJwt()
+            // Assembled by hand, as the signature is copied over from the issued token
             val statusListToken = StatusListJwt(
-                value = issued.copy(
-                    jws = JwsCompact(
-                        protectedHeader = issued.jws.jwsHeader.copy(type = MediaTypes.Application.STATUSLIST_JWT),
-                        payload = issued.jws.plainPayload,
-                        signer = { issued.jws.plainSignature },
-                    )
-                ),
+                value = jwsCompactByHand(
+                    header = issued.header.copy(type = MediaTypes.Application.STATUSLIST_JWT).toJsonObject(),
+                    payload = issued.raw.plainPayload,
+                    signature = issued.raw.plainSignature,
+                ).typed<JwsHeaderLegacy, StatusListTokenPayload>(),
                 resolvedAt = null,
             )
 

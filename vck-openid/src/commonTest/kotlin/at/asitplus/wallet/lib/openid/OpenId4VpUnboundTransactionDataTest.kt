@@ -136,7 +136,7 @@ private suspend fun unboundCredential(): StoreEntry.SdJwt {
         JsonObject.serializer(),
     ).getOrThrow()
     return StoreEntry.SdJwt(
-        vcSerialized = "${jws.jws}~$disclosure~",
+        vcSerialized = "${jws.raw}~$disclosure~",
         sdJwt = VerifiableCredentialSdJwt(verifiableCredentialType = UNBOUND_VCT),
         disclosures = mapOf(
             disclosure to SelectiveDisclosureItem(

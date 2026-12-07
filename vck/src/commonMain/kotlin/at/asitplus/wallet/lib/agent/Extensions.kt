@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.SessionTranscript
@@ -9,7 +10,7 @@ import at.asitplus.iso.wrapInCborTag
 import at.asitplus.openid.Base64URLTransactionDataSerializer
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.digest
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
@@ -111,14 +112,14 @@ fun calculateIsoDeviceAuthenticationBytes(
  *
  * @param deviceAuthenticationBytes The encoded CBOR bytes of the [DeviceAuthentication] structure.
  * @param signDeviceAuthDetached Callback function that performs the COSE signature over the payload.
- * @return A [KmmResult] containing the signed [CoseSigned] structure, or a failure if signing fails.
+ * @return A [KmmResult] containing the signed [CoseSign1] structure, or a failure if signing fails.
  */
 suspend fun calculateIsoDeviceSignature(
     deviceAuthenticationBytes: ByteArray,
     signDeviceAuthDetached: SignCoseDetachedFun<ByteArray>
 ) = signDeviceAuthDetached(
-    protectedHeader = null,
-    unprotectedHeader = null,
+    header = null,
+    unprotectedLabels = setOf(),
     payload = deviceAuthenticationBytes,
     serializer = ByteArraySerializer()
 )

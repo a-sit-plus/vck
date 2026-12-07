@@ -1,6 +1,8 @@
 package at.asitplus.wallet.lib.iso
 
 import at.asitplus.catching
+import at.asitplus.catchingUnwrapped
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceKeyInfo
 import at.asitplus.iso.DeviceNameSpaces
@@ -10,6 +12,7 @@ import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
+import at.asitplus.iso.IssuerAuthSerializer
 import at.asitplus.iso.IssuerSignedItemSerializer
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
@@ -20,26 +23,25 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.stripCborTag
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.Signature
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
-import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseKeyParams
 import at.asitplus.signum.indispensable.cosef.CoseKeyType
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapperSerializer
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
-import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueIsoMdoc
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.cbor.SignCose
+import at.asitplus.wallet.lib.cbor.SignCoseDetached
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import io.github.z4kn4fein.semver.Version
 import io.kotest.assertions.withClue
@@ -82,13 +84,14 @@ val Tag24SerializationTest by matrixSuite {
                 )
             ),
             deviceAuth = DeviceAuth(
-                deviceSignature = CoseSigned.create(
-                    protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
-                    unprotectedHeader = null,
-                    payload = null,
-                    signature = RsaSignature(byteArrayOf()),
-                    payloadSerializer = ByteArraySerializer()
-                )
+                deviceSignature = withoutTag24 {
+                    SignCoseDetached<ByteArray>(EphemeralKeyWithoutCert())(
+                        header = null,
+                        unprotectedLabels = setOf(),
+                        payload = byteArrayOf(),
+                        serializer = ByteArraySerializer(),
+                    ).getOrThrow()
+                }.received()
             )
         )
 
@@ -115,11 +118,12 @@ val Tag24SerializationTest by matrixSuite {
     }
 
     "IssuerSigned" {
+        val issuerAuth = issuerAuth()
         val input = IssuerSigned.fromIssuerSignedItems(
             namespacedItems = mapOf(
                 "org.iso.something" to listOf(issuerSignedItem())
             ),
-            issuerAuth = issuerAuth()
+            issuerAuth = issuerAuth
         )
 
         val serialized = coseCompliantSerializer.encodeToByteArray(input)
@@ -154,33 +158,66 @@ val Tag24SerializationTest by matrixSuite {
     }
 
     "IssuerAuth" {
-        val mso = MobileSecurityObject(
-            parsedVersion = Version(1, 0),
-            digest = Digest.SHA256,
-            valueDigests = mapOf("foo" to ValueDigestList(listOf(ValueDigest(0U, byteArrayOf())))),
-            deviceKeyInfo = deviceKeyInfo(),
-            docType = "docType",
-            validityInfo = ValidityInfo(Clock.System.now(), Clock.System.now(), Clock.System.now())
-        )
+        val mso = mso()
         val serializedMso = mso.serializeForIssuerAuth()
-        val input = CoseSigned.create(
-            protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
-            unprotectedHeader = null,
-            payload = mso,
-            signature = RsaSignature(byteArrayOf()),
-            payloadSerializer = MobileSecurityObject.serializer(),
-        )
+        val input = withoutTag24(allowed = 1) {
+            SignCose<MobileSecurityObject>(EphemeralKeyWithoutCert())(
+                header = null,
+                unprotectedLabels = setOf(),
+                payload = mso,
+                serializer = MobileSecurityObject.serializer(),
+            ).getOrThrow()
+        }
 
         val serialized = coseCompliantSerializer.encodeToByteArray(input)
 
         serialized.encodeToString(Base16(true)).shouldContainOnlyOnce("D818")
         serializedMso.encodeToString(Base16(true)).shouldStartWith("D818")
-        coseCompliantSerializer.decodeFromByteArray<CoseSigned<MobileSecurityObject>>(serialized) shouldBe input
+        coseCompliantSerializer.decodeFromByteArray<CoseSign1<CoseHeaderLegacy, MobileSecurityObject>>(serialized) shouldBe input
         MobileSecurityObject.deserializeFromIssuerAuth(serializedMso).getOrThrow() shouldBe mso
     }
 
+    "IssuerAuth with the MSO in a byte string without tag 24 does not decode" {
+        // MobileSecurityObjectBytes without the tag, which Signum 3.26 still accepted
+        val untaggedMso = coseCompliantSerializer.encodeToByteArray(
+            ByteStringWrapperSerializer(MobileSecurityObject.serializer()), ByteStringWrapper(mso())
+        )
+        val issuerAuth = SignCose<ByteArray>(EphemeralKeyWithoutCert())(
+            header = null,
+            unprotectedLabels = setOf(),
+            payload = untaggedMso,
+            serializer = ByteArraySerializer(),
+        ).getOrThrow().encodeToByteArray()
 
+        val result = catchingUnwrapped {
+            coseCompliantSerializer.decodeFromByteArray(IssuerAuthSerializer, issuerAuth)
+        }
+
+        result.exceptionOrNull().shouldBeInstanceOf<SerializationException>()
+    }
 }
+
+/**
+ * Creates COSE messages with [create] until one does not contain `D818` more than [allowed] times, as a random
+ * signature may contain these bytes by accident.
+ */
+private suspend inline fun <P> withoutTag24(
+    allowed: Int = 0,
+    create: () -> CoseSign1<CoseHeaderLegacy, P>,
+): CoseSign1<CoseHeaderLegacy, P> {
+    while (true) {
+        val created = create()
+        if ("D818".toRegex().findAll(created.encodeToByteArray().encodeToString(Base16(true))).count() <= allowed)
+            return created
+    }
+}
+
+/**
+ * This message as it is received, i.e. decoded from its encoding: a created message with a detached payload still
+ * holds its payload, while a received one does not, so the two are not equal.
+ */
+private inline fun <reified P> CoseSign1<CoseHeaderLegacy, P>.received(): CoseSign1<CoseHeaderLegacy, P> =
+    CoseSign1<CoseHeaderLegacy, P>(encodeToByteArray())
 
 /**
  * Ensures serialization of this structure in [IssuerSigned.issuerAuth]:
@@ -214,13 +251,24 @@ private fun MobileSecurityObject.Companion.deserializeFromIssuerAuth(it: ByteArr
 private fun deviceKeyInfo() =
     DeviceKeyInfo(CoseKey(CoseKeyType.EC2, keyParams = CoseKeyParams.EcYBoolParams(CoseEllipticCurve.P256)))
 
-private fun issuerAuth() = CoseSigned.create(
-    protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
-    unprotectedHeader = null,
-    payload = null,
-    signature = RsaSignature(byteArrayOf()),
-    payloadSerializer = MobileSecurityObject.serializer(),
+private fun mso() = MobileSecurityObject(
+    parsedVersion = Version(1, 0),
+    digest = Digest.SHA256,
+    valueDigests = mapOf("foo" to ValueDigestList(listOf(ValueDigest(0U, byteArrayOf())))),
+    deviceKeyInfo = deviceKeyInfo(),
+    docType = "docType",
+    validityInfo = ValidityInfo(Clock.System.now(), Clock.System.now(), Clock.System.now())
 )
+
+/** An `IssuerAuth` with a detached MSO, i.e. without an MSO wrapped in tag 24. */
+private suspend fun issuerAuth() = withoutTag24 {
+    SignCoseDetached<MobileSecurityObject>(EphemeralKeyWithoutCert())(
+        header = null,
+        unprotectedLabels = setOf(),
+        payload = mso(),
+        serializer = MobileSecurityObject.serializer(),
+    ).getOrThrow()
+}.received()
 
 private fun issuerSignedItem() = generateSequence {
     IssuerSignedItem(0u, Random.nextBytes(16), "identifier", "value")

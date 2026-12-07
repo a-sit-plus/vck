@@ -9,13 +9,14 @@ import at.asitplus.openid.OpenIdConstants.TOKEN_PREFIX_DPOP
 import at.asitplus.openid.OpenIdConstants.TOKEN_TYPE_BEARER
 import at.asitplus.openid.OpenIdConstants.TOKEN_TYPE_DPOP
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.JsonWebKey
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKey
@@ -159,24 +160,24 @@ class JwtTokenVerificationService(
         if (!dpopNonceService.verifyAndRemoveNonce(nonce)) {
             throw UseDpopNonce(dpopNonceService.provideNonce(), "DPoP JWT nonce not valid: $nonce")
         }
-        dpopProof.jws.jwsHeader.jsonWebKey
+        dpopProof.header.jsonWebKey
             ?: throw InvalidDpopProof("DPoP JWT contains no public key")
     }
 
     private suspend fun verifyDpopProof(
         httpRequest: RequestInfo,
-    ): JwsCompactTyped<JsonWebToken> = httpRequest.dpop?.also {
-        verifyJwsObject(it.jws).getOrElse { throw InvalidDpopProof("DPoP JWT not verified.", it) }
-        if (it.jws.jwsHeader.type != JwsContentTypeConstants.DPOP_JWT) {
-            throw InvalidDpopProof("DPoP JWT invalid type: ${it.jws.jwsHeader.type}")
+    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = httpRequest.dpop?.also {
+        verifyJwsObject(it).getOrElse { throw InvalidDpopProof("DPoP JWT not verified.", it) }
+        if (it.header.type != JwsContentTypeConstants.DPOP_JWT) {
+            throw InvalidDpopProof("DPoP JWT invalid type: ${it.header.type}")
         }
-        if (it.jws.jwsHeader.jsonWebKey == null) {
+        if (it.header.jsonWebKey == null) {
             throw InvalidDpopProof("DPoP JWT contains no public key")
         }
-        if (it.jws.jwsHeader.algorithm !is JwsAlgorithm.Signature ||
-            it.jws.jwsHeader.algorithm !in supportedSignatureAlgorithms
+        if (it.header.algorithm !is JwsAlgorithm.Signature ||
+            it.header.algorithm !in supportedSignatureAlgorithms
         ) {
-            throw InvalidDpopProof("DPoP JWT unsupported alg: ${it.jws.jwsHeader.algorithm}")
+            throw InvalidDpopProof("DPoP JWT unsupported alg: ${it.header.algorithm}")
         }
         if (it.payload.httpTargetUrl != httpRequest.url) {
             throw InvalidDpopProof("DPoP JWT htu incorrect: ${it.payload.httpTargetUrl}")
@@ -200,7 +201,7 @@ class JwtTokenVerificationService(
     /** @param validatedClientKey the key from the extracted DPoP proof */
     internal suspend fun validateDpopProof(
         accessToken: String?,
-        tokenJwt: JwsCompactTyped<OpenId4VciAccessToken>,
+        tokenJwt: JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>,
         httpRequest: RequestInfo?,
         dpopNonceService: NonceService,
         validatedClientKey: JsonWebKey?,
@@ -208,8 +209,8 @@ class JwtTokenVerificationService(
         val dpopProof = verifyDpopProof(httpRequest ?: throw InvalidDpopProof("Missing RequestInfo"))
         val jwkThumbprintFromToken = tokenJwt.payload.confirmationClaim?.jsonWebKeyThumbprint
         if (jwkThumbprintFromToken == null ||
-            dpopProof.jws.jwsHeader.jsonWebKey == null ||
-            dpopProof.jws.jwsHeader.jsonWebKey!!.jwkThumbprintPlain != jwkThumbprintFromToken
+            dpopProof.header.jsonWebKey == null ||
+            dpopProof.header.jsonWebKey!!.jwkThumbprintPlain != jwkThumbprintFromToken
         ) {
             throw InvalidDpopProof("DPoP JWT JWK not matching cnf.jkt")
         }
@@ -240,14 +241,14 @@ class JwtTokenVerificationService(
         accessToken: String,
         expectedType: String,
         nonceService: NonceService = this.nonceService,
-    ): JwsCompactTyped<OpenId4VciAccessToken> {
-        val jwt = catching { JwsCompactTyped<OpenId4VciAccessToken>(accessToken) }
+    ): JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken> {
+        val jwt = catching { JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(accessToken) }
             .getOrElse { throw InvalidToken("could not parse DPoP Token", it) }
-        verifyJwsSignatureWithKey(jwt.jws, issuerKey).getOrElse {
+        verifyJwsSignatureWithKey(jwt, issuerKey).getOrElse {
             throw InvalidToken("DPoP Token not verified")
         }
-        if (jwt.jws.jwsHeader.type != expectedType) {
-            throw InvalidToken("typ not valid: ${jwt.jws.jwsHeader.type}")
+        if (jwt.header.type != expectedType) {
+            throw InvalidToken("typ not valid: ${jwt.header.type}")
         }
         if (jwt.payload.jwtId == null || !nonceService.verifyNonce(jwt.payload.jwtId!!)) {
             throw InvalidToken("jti not valid: ${jwt.payload.jwtId}")
@@ -265,7 +266,7 @@ class JwtTokenVerificationService(
     }
 
     private val JsonWebKey.jwkThumbprintPlain
-        get() = this.jwkThumbprint.removePrefix("urn:ietf:params:oauth:jwk-thumbprint:sha256:")
+        get() = this.jwkThumbprint.substringAfterLast(':') // RFC 9278 URN to the bare thumbprint (RFC 7638)
 
 }
 

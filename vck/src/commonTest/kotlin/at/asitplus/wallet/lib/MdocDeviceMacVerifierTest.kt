@@ -1,13 +1,22 @@
 package at.asitplus.wallet.lib
 
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.signum.indispensable.ECCurve
-import at.asitplus.signum.indispensable.PrivateKey
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
+import at.asitplus.signum.indispensable.agree.keyAgreement
+import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
+import at.asitplus.signum.indispensable.cosef.CoseMacCreator
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.digest
+import at.asitplus.signum.indispensable.kdf.HKDF
+import at.asitplus.signum.indispensable.kdf.deriveKey
+import at.asitplus.signum.indispensable.misc.bit
 import at.asitplus.signum.indispensable.sign.EcdsaPrivateKey
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.agree.Ephemeral
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.cbor.iso18013AnnexDDeviceResponse
@@ -30,8 +39,17 @@ private fun iso18013AnnexDEReaderKey(): KeyAgreementPrivateValue.ECDH = EcdsaPri
         Sign.POSITIVE
     ),
     curve = ECCurve.SECP_256_R_1,
-    encodeCurve = true,
-    encodePublicKey = true,
+)
+
+/** `EMacKey` as the reader derives it, see [verifyDeviceMac]. */
+private suspend fun eMacKey(
+    eReaderKey: KeyAgreementPrivateValue.ECDH,
+    deviceKey: EcdsaPublicKey,
+    sessionTranscript: SessionTranscript,
+): ByteArray = HKDF.SHA256(info = "EMacKey".encodeToByteArray()).deriveKey(
+    salt = Digest.SHA256.digest(sessionTranscript.sessionTranscriptBytes()),
+    ikm = eReaderKey.keyAgreement(deviceKey),
+    derivedKeyLength = 256.bit,
 )
 
 val MdocDeviceMacVerifierTest by matrixSuite {
@@ -71,9 +89,42 @@ val MdocDeviceMacVerifierTest by matrixSuite {
     }
 
     "device MAC fails with a reader key on another curve" {
-        val otherKey = KeyAgreementPrivateValue.ECDH.Ephemeral(ECCurve.SECP_384_R_1).getOrThrow()
+        val otherKey = KeyAgreementPrivateValue.ECDH.Ephemeral(ECCurve.SECP_384_R_1)
 
         document.verifyDeviceMac(deviceMac, deviceKey, otherKey, sessionTranscript)
             .isFailure shouldBe true
+    }
+
+    "device MAC created with the derived EMacKey and a protected algorithm verifies" {
+        val eMacKey = eMacKey(iso18013AnnexDEReaderKey(), deviceKey as EcdsaPublicKey, sessionTranscript)
+        val protectedAlgorithm = CoseMacCreator(CoseAlgorithm.MAC.HS256, eMacKey).mac0(
+            header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
+            payload = document.deviceAuthenticationBytes(sessionTranscript),
+            payloadSerializer = ByteArraySerializer(),
+            headerSerializer = CoseHeaderLegacy.serializer(),
+            detached = true,
+        )
+
+        document.verifyDeviceMac(protectedAlgorithm, deviceKey, iso18013AnnexDEReaderKey(), sessionTranscript)
+            .isSuccess shouldBe true
+    }
+
+    "device MAC with an unprotected algorithm is rejected, although its tag is valid" {
+        val eMacKey = eMacKey(iso18013AnnexDEReaderKey(), deviceKey as EcdsaPublicKey, sessionTranscript)
+        // VC-K's MacCoseDetached refuses to create this, Signum's CoseMacCreator does not
+        val unprotectedAlgorithm = CoseMacCreator(CoseAlgorithm.MAC.HS256, eMacKey).mac0(
+            header = CoseHeaderLegacy(algorithm = CoseAlgorithm.MAC.HS256),
+            payload = document.deviceAuthenticationBytes(sessionTranscript),
+            payloadSerializer = ByteArraySerializer(),
+            headerSerializer = CoseHeaderLegacy.serializer(),
+            unprotectedLabels = setOf(CoseHeaderLegacy.LABEL_ALGORITHM),
+            detached = true,
+        )
+
+        document.verifyDeviceMac(unprotectedAlgorithm, deviceKey, iso18013AnnexDEReaderKey(), sessionTranscript)
+            .apply {
+                isFailure shouldBe true
+                exceptionOrNull().shouldNotBeNull().message.shouldNotBeNull() shouldContain "unprotected algorithm"
+            }
     }
 }

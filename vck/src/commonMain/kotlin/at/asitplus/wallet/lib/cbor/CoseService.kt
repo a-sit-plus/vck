@@ -3,23 +3,24 @@ package at.asitplus.wallet.lib.cbor
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
-import at.asitplus.signum.indispensable.Signature
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseHeader
+import at.asitplus.signum.indispensable.cosef.CoseIdentifier
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseKeyParams
-import at.asitplus.signum.indispensable.cosef.CoseMac
-import at.asitplus.signum.indispensable.cosef.CoseSigned
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.cosef.CoseMac0
+import at.asitplus.signum.indispensable.cosef.CoseMacCreator
+import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.cosef.CoseSigner
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.cosef.toCoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.toCoseKey
 import at.asitplus.signum.indispensable.fromAsn1
-import at.asitplus.signum.indispensable.mac.mac
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.sign.SignatureVerifier
-import at.asitplus.signum.indispensable.sign.sign
-import at.asitplus.signum.indispensable.sign.signature
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.VerifyMac
@@ -27,21 +28,16 @@ import at.asitplus.wallet.lib.agent.VerifyMacFun
 import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
 import at.asitplus.wallet.lib.agent.requireTrustedSigningCertificate
-import at.asitplus.wallet.lib.cbor.CoseUtils.calcMac
-import at.asitplus.wallet.lib.cbor.CoseUtils.calcSignature
 import io.github.aakira.napier.Napier
-import io.matthewnelson.encoding.base16.Base16
-import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
 
-/** How to identify the key material in a [CoseHeader] */
+/** How to identify the key material in a [CoseHeaderLegacy] */
 fun interface CoseHeaderIdentifierFun<T> {
     suspend operator fun invoke(
-        it: CoseHeader?,
+        it: CoseHeaderLegacy,
         keyMaterial: T,
-    ): CoseHeader?
+    ): CoseHeaderLegacy
 }
 
 /** How to extract the algorithm from [KeyMaterial] */
@@ -57,7 +53,7 @@ fun interface CoseHeaderAlgorithmExtractor {
  */
 object LegacyCoseHeaderAlgorithmExtractor : CoseHeaderAlgorithmExtractor {
     override suspend fun invoke(keyMaterial: KeyMaterial): CoseAlgorithm =
-        keyMaterial.signatureAlgorithm.toCoseAlgorithm().getOrThrow().notFullySpecified()
+        keyMaterial.signatureAlgorithm.toCoseAlgorithm().notFullySpecified()
 
     private fun CoseAlgorithm.Signature.notFullySpecified() = when (this) {
         CoseAlgorithm.Signature.ESP256 -> CoseAlgorithm.Signature.ES256
@@ -72,55 +68,61 @@ object LegacyCoseHeaderAlgorithmExtractor : CoseHeaderAlgorithmExtractor {
  * see [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864). */
 object FullySpecifiedCoseHeaderAlgorithmExtractor : CoseHeaderAlgorithmExtractor {
     override suspend fun invoke(keyMaterial: KeyMaterial): CoseAlgorithm =
-        keyMaterial.signatureAlgorithm.toCoseAlgorithm().getOrThrow()
+        keyMaterial.signatureAlgorithm.toCoseAlgorithm()
 
 }
 
-/** Don't identify [KeyMaterial] in [CoseHeader]. */
+/** Don't identify [KeyMaterial] in [CoseHeaderLegacy]. */
 class CoseHeaderNone<T> : CoseHeaderIdentifierFun<T> {
     override suspend fun invoke(
-        it: CoseHeader?,
+        it: CoseHeaderLegacy,
         keyMaterial: T,
-    ): CoseHeader? = it
+    ): CoseHeaderLegacy = it
 }
 
-/** Identify [KeyMaterial] with it's [KeyMaterial.identifier] in (protected) [CoseHeader.kid]. */
+/** Identify [KeyMaterial] with it's [KeyMaterial.identifier] in [CoseHeaderLegacy.keyId]. */
 class CoseHeaderKeyIdForKeyMaterial : CoseHeaderIdentifierFun<KeyMaterial> {
     override suspend operator fun invoke(
-        it: CoseHeader?,
+        it: CoseHeaderLegacy,
         keyMaterial: KeyMaterial,
-    ): CoseHeader? = it?.copy(kid = keyMaterial.identifier.encodeToByteArray())
+    ): CoseHeaderLegacy = it.copy(keyId = keyMaterial.identifier.encodeToByteArray())
 }
 
-/** Identify [CoseKey] with its key identifier in (protected) [CoseHeader.kid]. */
+/** Identify [CoseKey] with its key identifier in [CoseHeaderLegacy.keyId]. */
 class CoseHeaderKeyIdForCoseKey : CoseHeaderIdentifierFun<CoseKey> {
     override suspend operator fun invoke(
-        it: CoseHeader?,
+        it: CoseHeaderLegacy,
         keyMaterial: CoseKey,
-    ): CoseHeader? = it?.copy(kid = keyMaterial.keyId)
+    ): CoseHeaderLegacy = it.copy(keyId = keyMaterial.keyId)
 }
 
-/** Identify [KeyMaterial] with it's [KeyMaterial.getCertificate] in (unprotected) [CoseHeader.certificateChain]. */
+/** Identify [KeyMaterial] with it's [KeyMaterial.getCertificate] in [CoseHeaderLegacy.certificateChain]. */
 class CoseHeaderCertificate : CoseHeaderIdentifierFun<KeyMaterial> {
     override suspend operator fun invoke(
-        it: CoseHeader?,
+        it: CoseHeaderLegacy,
         keyMaterial: KeyMaterial,
-    ) = it?.copy(certificateChain = keyMaterial.getCertificate()?.let { listOf(it.encodeToDer()) })
+    ) = it.copy(certificateChain = keyMaterial.getCertificate()?.let { listOf(it.asn1.toDer()) })
 }
 
+/**
+ * Creates a `COSE_Sign1`. Parameters of [header] whose label is in [unprotectedLabels] go into the unprotected bucket,
+ * all others into the protected one.
+ */
 fun interface SignCoseFun<P> {
     suspend operator fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<CoseSigned<P>>
+    ): KmmResult<CoseSign1<CoseHeaderLegacy, P>>
 }
 
-/** Create a [CoseSigned], setting protected and unprotected headers, and applying [CoseHeaderIdentifierFun]. */
 /**
  * Signs a COSE payload with [KeyMaterial] while applying header modifiers.
  * Use when creating COSE signatures for credentials or device responses.
+ *
+ * Parameters set by [protectedHeaderModifier] go into the protected bucket, those set by [unprotectedHeaderModifier]
+ * into the unprotected one. The algorithm is always protected.
  */
 class SignCose<P : Any> @JvmOverloads constructor(
     val keyMaterial: KeyMaterial,
@@ -129,34 +131,39 @@ class SignCose<P : Any> @JvmOverloads constructor(
     val algorithmExtractor: CoseHeaderAlgorithmExtractor = LegacyCoseHeaderAlgorithmExtractor,
 ) : SignCoseFun<P> {
     override suspend operator fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<CoseSigned<P>> = catching {
-        val headerWithAlg = (protectedHeader ?: CoseHeader()).copy(algorithm = algorithmExtractor.invoke(keyMaterial))
-        val protectedHeader = protectedHeaderModifier?.invoke(headerWithAlg, keyMaterial) ?: headerWithAlg
-        val unprotectedHeader = unprotectedHeaderModifier?.invoke(unprotectedHeader ?: CoseHeader(), keyMaterial)
-            ?: unprotectedHeader
-        calcSignature(keyMaterial, protectedHeader, payload, serializer).let { signature ->
-            CoseSigned.create(
-                protectedHeader = protectedHeader,
-                unprotectedHeader = unprotectedHeader,
-                payload = payload,
-                signature = signature,
-                payloadSerializer = serializer,
-            )
-        }
+    ): KmmResult<CoseSign1<CoseHeaderLegacy, P>> = catching {
+        val (fullHeader, labels) = header.prepare(
+            algorithm = algorithmExtractor(keyMaterial),
+            unprotectedLabels = unprotectedLabels,
+            keyMaterial = keyMaterial,
+            protectedHeaderModifier = protectedHeaderModifier,
+            unprotectedHeaderModifier = unprotectedHeaderModifier,
+        )
+        CoseSigner(keyMaterial).sign1(
+            header = fullHeader,
+            payload = payload,
+            payloadSerializer = serializer,
+            headerSerializer = CoseHeaderLegacy.serializer(),
+            unprotectedLabels = labels,
+        )
     }
 }
 
+/**
+ * Creates a `COSE_Mac0`. Parameters of [header] whose label is in [unprotectedLabels] go into the unprotected bucket,
+ * all others into the protected one.
+ */
 fun interface MacCoseFun<P> {
     suspend operator fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<CoseMac<P>>
+    ): KmmResult<CoseMac0<CoseHeaderLegacy, P>>
 }
 
 /**
@@ -169,40 +176,34 @@ class MacCose<P : Any> @JvmOverloads constructor(
     val unprotectedHeaderModifier: CoseHeaderIdentifierFun<CoseKey>? = null,
 ) : MacCoseFun<P> {
     override suspend fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
-        serializer: KSerializer<P>
-    ): KmmResult<CoseMac<P>> = catching {
-        val algorithm = keyMaterial.algorithm
-        val headerWithAlg = (protectedHeader ?: CoseHeader()).copy(algorithm = algorithm)
-        val protectedHeader = protectedHeaderModifier?.invoke(headerWithAlg, keyMaterial) ?: headerWithAlg
-        val unprotectedHeader = unprotectedHeaderModifier?.invoke(unprotectedHeader ?: CoseHeader(), keyMaterial)
-            ?: unprotectedHeader
-        calcMac(keyMaterial, protectedHeader, payload, serializer).let { mac ->
-            CoseMac.create(
-                protectedHeader = protectedHeader,
-                unprotectedHeader = unprotectedHeader,
-                payload = payload,
-                tag = mac,
-                payloadSerializer = serializer,
-            )
-        }
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
+        serializer: KSerializer<P>,
+    ): KmmResult<CoseMac0<CoseHeaderLegacy, P>> = catching {
+        keyMaterial.macCreator().macCose(
+            header, unprotectedLabels, payload, serializer, protectedHeaderModifier, unprotectedHeaderModifier,
+            keyMaterial, detached = false
+        )
     }
 }
 
+/**
+ * Creates a `COSE_Sign1` with a detached payload. Parameters of [header] whose label is in [unprotectedLabels] go
+ * into the unprotected bucket, all others into the protected one.
+ */
 fun interface SignCoseDetachedFun<P> {
     suspend operator fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<CoseSigned<P>>
+    ): KmmResult<CoseSign1<CoseHeaderLegacy, P>>
 }
 
 /**
- * Create a [CoseSigned] with detached payload,
- * setting protected and unprotected headers, and applying [CoseHeaderIdentifierFun]. */
+ * Create a [CoseSign1] with detached payload, applying [CoseHeaderIdentifierFun]s like [SignCose].
+ */
 class SignCoseDetached<P : Any> @JvmOverloads constructor(
     val keyMaterial: KeyMaterial,
     val protectedHeaderModifier: CoseHeaderIdentifierFun<KeyMaterial>? = null,
@@ -210,34 +211,40 @@ class SignCoseDetached<P : Any> @JvmOverloads constructor(
     val algorithmExtractor: CoseHeaderAlgorithmExtractor = LegacyCoseHeaderAlgorithmExtractor,
 ) : SignCoseDetachedFun<P> {
     override suspend operator fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
         serializer: KSerializer<P>,
     ) = catching {
-        val headerWithAlg = (protectedHeader ?: CoseHeader()).copy(algorithm = algorithmExtractor.invoke(keyMaterial))
-        val protectedHeader = protectedHeaderModifier?.invoke(headerWithAlg, keyMaterial) ?: headerWithAlg
-        val unprotectedHeader = unprotectedHeaderModifier?.invoke(unprotectedHeader ?: CoseHeader(), keyMaterial)
-            ?: unprotectedHeader
-        calcSignature(keyMaterial, protectedHeader, payload, serializer).let { signature ->
-            CoseSigned.create(
-                protectedHeader = protectedHeader,
-                unprotectedHeader = unprotectedHeader,
-                payload = null,
-                signature = signature,
-                payloadSerializer = serializer,
-            )
-        }
+        val (fullHeader, labels) = header.prepare(
+            algorithm = algorithmExtractor(keyMaterial),
+            unprotectedLabels = unprotectedLabels,
+            keyMaterial = keyMaterial,
+            protectedHeaderModifier = protectedHeaderModifier,
+            unprotectedHeaderModifier = unprotectedHeaderModifier,
+        )
+        CoseSigner(keyMaterial).sign1(
+            header = fullHeader,
+            payload = payload,
+            payloadSerializer = serializer,
+            headerSerializer = CoseHeaderLegacy.serializer(),
+            unprotectedLabels = labels,
+            detached = true,
+        )
     }
 }
 
+/**
+ * Creates a `COSE_Mac0` with a detached payload. Parameters of [header] whose label is in [unprotectedLabels] go
+ * into the unprotected bucket, all others into the protected one.
+ */
 fun interface MacCoseDetachedFun<P> {
     suspend operator fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<CoseMac<P>>
+    ): KmmResult<CoseMac0<CoseHeaderLegacy, P>>
 }
 
 /**
@@ -250,88 +257,104 @@ class MacCoseDetached<P : Any> @JvmOverloads constructor(
     val unprotectedHeaderModifier: CoseHeaderIdentifierFun<CoseKey>? = null,
 ) : MacCoseDetachedFun<P> {
     override suspend fun invoke(
-        protectedHeader: CoseHeader?,
-        unprotectedHeader: CoseHeader?,
-        payload: P?,
-        serializer: KSerializer<P>
-    ): KmmResult<CoseMac<P>> = catching {
-        val algorithm = keyMaterial.algorithm
-        val headerWithAlg = (protectedHeader ?: CoseHeader()).copy(algorithm = algorithm)
-        val protectedHeader = protectedHeaderModifier?.invoke(headerWithAlg, keyMaterial) ?: headerWithAlg
-        val unprotectedHeader = unprotectedHeaderModifier?.invoke(unprotectedHeader ?: CoseHeader(), keyMaterial)
-            ?: unprotectedHeader
-        calcMac(keyMaterial, protectedHeader, payload, serializer).let { mac ->
-            CoseMac.create(
-                protectedHeader = protectedHeader,
-                unprotectedHeader = unprotectedHeader,
-                payload = null,
-                tag = mac,
-                payloadSerializer = serializer,
-            )
-        }
+        header: CoseHeaderLegacy?,
+        unprotectedLabels: Set<CoseIdentifier>,
+        payload: P,
+        serializer: KSerializer<P>,
+    ): KmmResult<CoseMac0<CoseHeaderLegacy, P>> = catching {
+        keyMaterial.macCreator().macCose(
+            header, unprotectedLabels, payload, serializer, protectedHeaderModifier, unprotectedHeaderModifier,
+            keyMaterial, detached = true
+        )
     }
 }
 
-object CoseUtils {
+private fun CoseKey.macCreator(): CoseMacCreator {
+    val algorithm = algorithm as? CoseAlgorithm.MAC
+        ?: throw IllegalArgumentException("No MAC algorithm in COSE key: $algorithm")
+    val key = (keyParams as? CoseKeyParams.SymmKeyParams)?.k
+        ?: throw IllegalArgumentException("No symmetric COSE key")
+    return CoseMacCreator(algorithm, key, keyId)
+}
 
-    /**
-     * @return payload to calculated signature
-     */
-    @Throws(Throwable::class)
-    suspend fun <P : Any> calcSignature(
-        keyMaterial: KeyMaterial,
-        protectedHeader: CoseHeader,
-        payload: P?,
-        serializer: KSerializer<P>,
-    ): Signature.RawByteEncodable =
-        CoseSigned.prepare<P>(
-            protectedHeader = protectedHeader,
-            externalAad = byteArrayOf(),
-            payload = payload,
-            payloadSerializer = serializer
-        ).let { signatureInput ->
-            val serialized = coseCompliantSerializer.encodeToByteArray(signatureInput)
-            Napier.d("COSE Signature input is ${serialized.encodeToString(Base16())}")
-            catching { keyMaterial.sign(serialized).signature }.getOrElse {
-                throw IllegalStateException("No signature from native code", it)
-            }
-        }
+private suspend fun <P> CoseMacCreator.macCose(
+    header: CoseHeaderLegacy?,
+    unprotectedLabels: Set<CoseIdentifier>,
+    payload: P,
+    serializer: KSerializer<P>,
+    protectedHeaderModifier: CoseHeaderIdentifierFun<CoseKey>?,
+    unprotectedHeaderModifier: CoseHeaderIdentifierFun<CoseKey>?,
+    keyMaterial: CoseKey,
+    detached: Boolean,
+): CoseMac0<CoseHeaderLegacy, P> {
+    val (fullHeader, labels) = header.prepare(
+        algorithm = algorithm,
+        unprotectedLabels = unprotectedLabels,
+        keyMaterial = keyMaterial,
+        protectedHeaderModifier = protectedHeaderModifier,
+        unprotectedHeaderModifier = unprotectedHeaderModifier,
+    )
+    return mac0(
+        header = fullHeader,
+        payload = payload,
+        payloadSerializer = serializer,
+        headerSerializer = CoseHeaderLegacy.serializer(),
+        unprotectedLabels = labels,
+        detached = detached,
+    )
+}
 
-    /**
-     * @return payload to calculated MAC
-     */
-    @Throws(Throwable::class)
-    suspend fun <P : Any> calcMac(
-        keyMaterial: CoseKey,
-        protectedHeader: CoseHeader,
-        payload: P?,
-        serializer: KSerializer<P>,
-    ): ByteArray =
-        CoseMac.prepare<P>(
-            protectedHeader = protectedHeader,
-            externalAad = byteArrayOf(),
-            payload = payload,
-            payloadSerializer = serializer
-        ).let { macInput ->
-            val serialized = coseCompliantSerializer.encodeToByteArray(macInput)
-            Napier.d("COSE Mac input is ${serialized.encodeToString(Base16())}")
-            val key = (keyMaterial.keyParams as CoseKeyParams.SymmKeyParams).k
-            (keyMaterial.algorithm as CoseAlgorithm.MAC).algorithm.mac(key, serialized)
-        }
+/**
+ * Sets [algorithm] (always protected), then applies [protectedHeaderModifier] and [unprotectedHeaderModifier].
+ *
+ * @return the header, and the labels of the unprotected bucket: [unprotectedLabels] without those set by
+ * [protectedHeaderModifier], plus those set by [unprotectedHeaderModifier]
+ */
+private suspend fun <T> CoseHeaderLegacy?.prepare(
+    algorithm: CoseAlgorithm,
+    unprotectedLabels: Set<CoseIdentifier>,
+    keyMaterial: T,
+    protectedHeaderModifier: CoseHeaderIdentifierFun<T>?,
+    unprotectedHeaderModifier: CoseHeaderIdentifierFun<T>?,
+): Pair<CoseHeaderLegacy, Set<CoseIdentifier>> {
+    require(CoseHeaderLegacy.LABEL_ALGORITHM !in unprotectedLabels) { "The algorithm must be protected" }
+    val withAlgorithm = (this ?: CoseHeaderLegacy()).copy(algorithm = algorithm)
+    val withProtected = protectedHeaderModifier?.invoke(withAlgorithm, keyMaterial) ?: withAlgorithm
+    val withUnprotected = unprotectedHeaderModifier?.invoke(withProtected, keyMaterial) ?: withProtected
+    val protectedByModifier = withProtected.labelsDifferentFrom(withAlgorithm)
+    val unprotectedByModifier = withUnprotected.labelsDifferentFrom(withProtected)
+    require(CoseHeaderLegacy.LABEL_ALGORITHM !in unprotectedByModifier) { "The algorithm must be protected" }
+    return withUnprotected to (unprotectedLabels - protectedByModifier + unprotectedByModifier)
+}
 
+/** Labels of the parameters whose values differ between this header and [other]. */
+private fun CoseHeaderLegacy.labelsDifferentFrom(other: CoseHeaderLegacy): Set<CoseIdentifier> = buildSet {
+    fun label(value: Long) = CoseIdentifier.Numeric(value.toInt())
+    if (algorithm != other.algorithm) add(label(CoseHeader.Labels.ALGORITHM))
+    if (crit != other.crit) add(label(CoseHeader.Labels.CRIT))
+    if (contentType != other.contentType) add(label(CoseHeader.Labels.CONTENT_TYPE))
+    if (!keyId.contentEquals(other.keyId)) add(label(CoseHeader.Labels.KEY_ID))
+    if (!iv.contentEquals(other.iv)) add(label(CoseHeader.Labels.IV))
+    if (!partialIv.contentEquals(other.partialIv)) add(label(CoseHeader.Labels.PARTIAL_IV))
+    val chain = certificateChain
+    val otherChain = other.certificateChain
+    if ((chain == null) != (otherChain == null) || (chain != null && otherChain != null &&
+                (chain.size != otherChain.size || chain.zip(otherChain).any { (a, b) -> !a.contentEquals(b) }))
+    ) add(label(CoseHeader.Labels.CERTIFICATE_CHAIN))
+    if (type != other.type) add(label(CoseHeader.Labels.TYPE))
 }
 
 fun interface VerifyCoseSignatureFun<P> {
     suspend operator fun invoke(
-        coseSigned: CoseSigned<P>,
+        coseSigned: CoseSign1<CoseHeader, P>,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
     ): KmmResult<SignatureVerifier.Success>
 }
 
 /**
- * Verifies COSE signatures against the key material asserted by the [CoseSigned] itself, i.e. its headers
- * (see [CoseHeader.kid], [CoseHeader.certificateChain]).
+ * Verifies COSE signatures against the key material asserted by the [CoseSign1] itself, i.e. its headers
+ * (see [CoseHeader.keyId], [CoseHeader.certificateChain]).
  *
  * This makes **no trust decision**: it only establishes that the object is signed by whoever it claims signed
  * it. Where the signer needs to be an entity from a trust list, use [VerifyCoseSignatureTrusted] instead.
@@ -341,7 +364,7 @@ class VerifyCoseSignature<P : Any> @JvmOverloads constructor(
 ) : VerifyCoseSignatureFun<P> {
 
     override suspend operator fun invoke(
-        coseSigned: CoseSigned<P>,
+        coseSigned: CoseSign1<CoseHeader, P>,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
     ) = catching {
@@ -352,16 +375,16 @@ class VerifyCoseSignature<P : Any> @JvmOverloads constructor(
         }
     }
 
-    suspend fun CoseSigned<*>.loadPublicKeys(): Set<CoseKey> =
-        (protectedHeader.publicKey ?: unprotectedHeader?.publicKey)?.let { setOf(it) } ?: setOf()
+    suspend fun CoseSign1<CoseHeader, *>.loadPublicKeys(): Set<CoseKey> =
+        header.publicKey?.let { setOf(it) } ?: setOf()
 }
 
 /**
  * Verifies COSE signatures against a fixed set of trusted keys, e.g. entries of a trust list, supplied by
  * [trustedKeys].
  *
- * Those keys are the *only* accepted signers: key material asserted by the [CoseSigned] itself
- * (see [CoseHeader.kid], [CoseHeader.certificateChain]) never supplies a verification key. If the headers do
+ * Those keys are the *only* accepted signers: key material asserted by the [CoseSign1] itself
+ * (see [CoseHeader.keyId], [CoseHeader.certificateChain]) never supplies a verification key. If the headers do
  * assert a key, it must be contained in [trustedKeys], otherwise verification fails.
  *
  * Note that this does not build a certificate path to a trust anchor, it compares public keys.
@@ -371,18 +394,18 @@ class VerifyCoseSignatureTrusted<P : Any> @JvmOverloads constructor(
     val trustedKeys: PublicCoseKeyLookup,
 ) : VerifyCoseSignatureFun<P> {
     override suspend operator fun invoke(
-        coseSigned: CoseSigned<P>,
+        coseSigned: CoseSign1<CoseHeader, P>,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
     ) = catching {
         val trusted = trustedKeys(coseSigned) ?: setOf()
         require(trusted.isNotEmpty()) { "No trusted keys" }
         // If the object names its signer, that signer has to be trusted, we don't fall back to the other entries
-        val headerKey = coseSigned.protectedHeader.publicKey ?: coseSigned.unprotectedHeader?.publicKey
+        val headerKey = coseSigned.header.publicKey
         val candidates = headerKey?.let { key ->
             // Compare the actual public key, as `alg` or `kid` may differ between header and trust list entry
-            val trustedPublicKeys = trusted.mapNotNull { it.toCryptoPublicKey().getOrNull() }
-            require(key.toCryptoPublicKey().getOrNull() in trustedPublicKeys) {
+            val trustedPublicKeys = trusted.mapNotNull { it.toPublicKeyOrNull() }
+            require(key.toPublicKeyOrNull() in trustedPublicKeys) {
                 "Signer asserted in COSE header is not trusted"
             }
             setOf(key)
@@ -398,7 +421,7 @@ class VerifyCoseSignatureTrusted<P : Any> @JvmOverloads constructor(
  * e.g. extracted from an ETSI trust list.
  *
  * The certificate transported in [CoseHeader.certificateChain] has to be signed by one of those certificates,
- * see [requireTrustedSigningCertificate] for the exact rules. A [CoseHeader.kid] is ignored, a [CoseSigned]
+ * see [requireTrustedSigningCertificate] for the exact rules. A [CoseHeader.keyId] is ignored, a [CoseSign1]
  * without a certificate chain can never be verified by this.
  *
  * Use this to verify the `issuerAuth` of an mdoc, i.e. the [at.asitplus.iso.MobileSecurityObject] signed by the
@@ -409,19 +432,19 @@ class VerifyCoseSignatureTrustedCertificate<P : Any> @JvmOverloads constructor(
     val trustedIssuers: TrustedCertificates,
 ) : VerifyCoseSignatureFun<P> {
     override suspend operator fun invoke(
-        coseSigned: CoseSigned<P>,
+        coseSigned: CoseSign1<CoseHeader, P>,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
     ) = catching {
         val signingCertificate = coseSigned.certificateChain()
             .requireTrustedSigningCertificate(trustedIssuers)
-        val issuerKey = signingCertificate.publicKey.toCoseKey().getOrThrow()
+        val issuerKey = signingCertificate.publicKey.coseKey
         verifyCoseSignature(coseSigned, issuerKey, externalAad, detachedPayload).getOrThrow()
     }
 
     /** Certificates are transported DER-encoded in COSE headers, in contrast to JWS headers. */
-    private fun CoseSigned<*>.certificateChain(): CertificateChain? =
-        (protectedHeader.certificateChain ?: unprotectedHeader?.certificateChain)?.map {
+    private fun CoseSign1<CoseHeader, *>.certificateChain(): CertificateChain? =
+        header.certificateChain?.map {
             catching { Certificate.fromAsn1(it) }.getOrElse { throwable ->
                 throw IllegalArgumentException("Could not parse certificate from COSE header", throwable)
             }
@@ -430,7 +453,7 @@ class VerifyCoseSignatureTrustedCertificate<P : Any> @JvmOverloads constructor(
 
 fun interface VerifyCoseSignatureWithKeyFun<P> {
     suspend operator fun invoke(
-        coseSigned: CoseSigned<P>,
+        coseSigned: CoseSign1<CoseHeader, P>,
         signer: CoseKey,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
@@ -440,21 +463,24 @@ fun interface VerifyCoseSignatureWithKeyFun<P> {
 /**
  * Verifies a COSE signature using a provided [CoseKey].
  * Use when the signer key is known or resolved out of band.
+ *
+ * Rejects a message whose algorithm is not in the protected bucket.
  */
 class VerifyCoseSignatureWithKey<P : Any> @JvmOverloads constructor(
     val verifySignature: VerifySignatureFun = VerifySignature(),
 ) : VerifyCoseSignatureWithKeyFun<P> {
     override suspend operator fun invoke(
-        coseSigned: CoseSigned<P>,
+        coseSigned: CoseSign1<CoseHeader, P>,
         signer: CoseKey,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
     ) = catching {
-        val signatureInput = coseSigned.prepareCoseSignatureInput(externalAad, detachedPayload)
-        val algorithm = coseSigned.protectedHeader.algorithm
+        require(CoseHeaderLegacy.LABEL_ALGORITHM !in coseSigned.unprotectedLabels) { "Algorithm not protected" }
+        val signatureInput = coseSigned.signatureInput(externalAad, detachedPayload)
+        val algorithm = coseSigned.header.algorithm
             ?: throw IllegalArgumentException("Algorithm not specified")
         require(algorithm is CoseAlgorithm.Signature) { "CoseAlgorithm not supported: $algorithm" }
-        val publicKey = signer.toCryptoPublicKey().getOrElse {
+        val publicKey = catching { signer.toPublicKey() }.getOrElse {
             throw IllegalArgumentException("Signer not convertible", it)
         }
         verifySignature(
@@ -468,7 +494,7 @@ class VerifyCoseSignatureWithKey<P : Any> @JvmOverloads constructor(
 
 fun interface VerifyCoseMacWithKeyFun<P> {
     suspend operator fun invoke(
-        coseMac: CoseMac<P>,
+        coseMac: CoseMac0<CoseHeader, P>,
         coseKey: CoseKey,
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
@@ -478,18 +504,21 @@ fun interface VerifyCoseMacWithKeyFun<P> {
 /**
  * Verifies a COSE MAC using a provided symmetric [CoseKey].
  * Use when validating integrity-protected COSE MAC objects.
+ *
+ * Rejects a message whose algorithm is not in the protected bucket.
  */
 class VerifyCoseMacWithKey<P : Any> @JvmOverloads constructor(
     val verifyMac: VerifyMacFun = VerifyMac(),
 ) : VerifyCoseMacWithKeyFun<P> {
     override suspend fun invoke(
-        coseMac: CoseMac<P>,
+        coseMac: CoseMac0<CoseHeader, P>,
         coseKey: CoseKey,
         externalAad: ByteArray,
         detachedPayload: ByteArray?
     ) = catching {
-        val macInput = coseMac.prepareCoseMacInput(externalAad, detachedPayload)
-        val algorithm = coseMac.protectedHeader.algorithm
+        require(CoseHeaderLegacy.LABEL_ALGORITHM !in coseMac.unprotectedLabels) { "Algorithm not protected" }
+        val macInput = coseMac.macInput(externalAad, detachedPayload)
+        val algorithm = coseMac.header.algorithm
             ?: throw IllegalArgumentException("Algorithm not specified")
         require(algorithm is CoseAlgorithm.MAC) { "CoseAlgorithm not supported: ${algorithm}" }
         val key = (coseKey.keyParams as CoseKeyParams.SymmKeyParams).k
@@ -509,18 +538,18 @@ class VerifyCoseMacWithKey<P : Any> @JvmOverloads constructor(
  */
 fun interface PublicCoseKeyLookup {
     suspend operator fun invoke(
-        coseSigned: CoseSigned<*>,
+        coseSigned: CoseSign1<CoseHeader, *>,
     ): Set<CoseKey>?
 }
 
 /**
- * Tries to compute a public key in order from [CoseHeader.kid] or
+ * Tries to compute a public key in order from [CoseHeader.keyId] (as a `did:key`) or
  * [CoseHeader.certificateChain], and takes the first success or null.
  */
 val CoseHeader.publicKey: CoseKey?
-    get() = kid?.let { CoseKey.fromDid(it.decodeToString()) }?.getOrNull()
+    get() = keyId?.let { catchingUnwrapped { CoseKey.fromDid(it.decodeToString()) }.getOrNull() }
         ?: certificateChain?.firstOrNull()?.let {
-            catchingUnwrapped {
-                Certificate.fromAsn1(it)
-            }.getOrNull()?.publicKey?.toCoseKey()?.getOrThrow()
+            catchingUnwrapped { Certificate.fromAsn1(it).publicKey.coseKey }.getOrNull()
         }
+
+private fun CoseKey.toPublicKeyOrNull(): PublicKey? = catchingUnwrapped { toPublicKey() }.getOrNull()

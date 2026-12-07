@@ -15,20 +15,16 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.sha256
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.Signature
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
-import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseKey
 import at.asitplus.signum.indispensable.cosef.CoseKeyParams
 import at.asitplus.signum.indispensable.cosef.CoseKeyType
-import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
-import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import com.benasher44.uuid.uuid4
 import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.shouldBe
@@ -62,7 +58,6 @@ val DocumentSerializationTest by matrixSuite {
                 elementIdentifier = it.elementId,
                 elementValue = Random.Default.nextBytes(32),
             )
-            val protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256)
             val mso = MobileSecurityObject(
                 parsedVersion = Version(1, 0),
                 digest = Digest.SHA256,
@@ -80,13 +75,12 @@ val DocumentSerializationTest by matrixSuite {
                 docType = it.namespace,
                 validityInfo = ValidityInfo(Clock.System.now(), Clock.System.now(), Clock.System.now()),
             )
-            val issuerAuth = CoseSigned.Companion.create(
-                protectedHeader,
+            val issuerAuth = SignCose<MobileSecurityObject>(EphemeralKeyWithoutCert())(
                 null,
+                emptySet(),
                 mso,
-                RsaSignature(byteArrayOf()),
                 MobileSecurityObject.serializer()
-            )
+            ).getOrThrow()
             val doc = Document(
                 docType = uuid4().toString(),
                 issuerSigned = IssuerSigned.Companion.fromIssuerSignedItems(

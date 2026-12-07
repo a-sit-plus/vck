@@ -15,13 +15,14 @@ import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
 import at.asitplus.wallet.lib.jws.SignJwtExt
 import at.asitplus.wallet.lib.jws.SignJwtExtFun
@@ -185,9 +186,9 @@ private class SignWithLeadingArrayDecoy(
     override suspend fun invoke(
         type: String?,
         payload: JsonObject,
-        serializer: SerializationStrategy<JsonObject>,
+        serializer: KSerializer<JsonObject>,
         additionalHeaderModifier: JwsHeaderModifierFun,
-    ): KmmResult<JwsCompactTyped<JsonObject>> {
+    ): KmmResult<JwsCompact<JwsHeaderLegacy, JsonObject>> {
         val decoy = buildJsonObject {
             put("...", JsonPrimitive(Random.nextBytes(32).encodeToString(Base64UrlStrict)))
         }

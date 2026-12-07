@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.SignCose
@@ -172,12 +172,12 @@ private suspend fun signJws(
     headerModifier: JwsHeaderIdentifierFun = JwsHeaderCertOrJwk(),
 ) = SignJwt<String>(keyMaterial, headerModifier)(
     null, "payload", String.serializer()
-).getOrThrow().jws
+).getOrThrow()
 
 private suspend fun signCose(keyMaterial: KeyMaterial) =
     SignCose<ByteArray>(keyMaterial, unprotectedHeaderModifier = CoseHeaderCertificate())(
-        protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.ES256),
-        unprotectedHeader = CoseHeader(),
+        header = CoseHeaderLegacy(algorithm = CoseAlgorithm.Signature.ES256),
+        unprotectedLabels = setOf(),
         payload = byteArrayOf(1, 2, 3),
         serializer = kotlinx.serialization.builtins.ByteArraySerializer(),
     ).getOrThrow()

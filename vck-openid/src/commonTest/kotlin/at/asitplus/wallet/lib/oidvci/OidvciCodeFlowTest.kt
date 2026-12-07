@@ -24,7 +24,7 @@ import at.asitplus.openid.RequestParameters
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
@@ -40,6 +40,7 @@ import at.asitplus.wallet.lib.data.ExtractedSdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.oauth2.ClientAuthRequest
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
@@ -102,7 +103,9 @@ val OidvciCodeFlowTest by matrixSuite {
                 credentialSchemeMapper = mapper,
             )
             val client = OpenId4VciClient(
-                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.a-sit.plus/app"))
+                proofCreators = listOf(
+                    JwtProofCreator(runBlocking { EphemeralKeyWithoutCert() }, "https://wallet.a-sit.plus/app")
+                )
             )
             val oauth2Client = OAuth2Client()
             val state = uuid4().toString()
@@ -203,7 +206,7 @@ val OidvciCodeFlowTest by matrixSuite {
             val serializedCredential = credential.credentials.shouldNotBeEmpty()
                 .first().credentialString.shouldNotBeNull()
 
-            JwsCompactTyped<VerifiableCredentialJws>(
+            JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
                 serializedCredential
             ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                 shouldNotThrowAny {
@@ -315,7 +318,7 @@ val OidvciCodeFlowTest by matrixSuite {
                 .credentials.shouldNotBeEmpty().shouldHaveSize(2)
             // subject identifies the key of the client, here the keys of different proofs, so they should be unique
             credentials.map {
-                JwsCompactTyped<VerifiableCredentialJws>(
+                JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
                     it.credentialString.shouldNotBeNull()
                 ).payload.subject
             }.toSet().shouldHaveSize(2)
@@ -782,7 +785,7 @@ val OidvciCodeFlowTest by matrixSuite {
     }
 }
 
-private fun String.assertSdJwtReceived(): Int = JwsCompactTyped<VerifiableCredentialSdJwt>(
+private fun String.assertSdJwtReceived(): Int = JwsCompact<JwsHeaderLegacy, VerifiableCredentialSdJwt>(
     substringBefore("~")
 ).payload.disclosureDigests
     .shouldNotBeNull()

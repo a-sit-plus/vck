@@ -9,7 +9,6 @@ import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.sign.SignatureInput
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -25,6 +24,7 @@ import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.VerifyJwsSignature
 import io.github.z4kn4fein.semver.Version
 import io.kotest.assertions.throwables.shouldThrow
@@ -89,7 +89,7 @@ val HolderAgentMultipleKeysTest by matrixSuite {
                     .getOrThrow().shouldBeInstanceOf<CreatePresentationResult.SdJwt>()
 
                 val keyBinding = presentation.sdJwt.keyBindingJws.shouldNotBeNull()
-                VerifyJwsSignature()(keyBinding.jws, key.publicKey).isSuccess.shouldBeTrue()
+                VerifyJwsSignature()(keyBinding, key.publicKey).isSuccess.shouldBeTrue()
             }
         }
 
@@ -102,7 +102,7 @@ val HolderAgentMultipleKeysTest by matrixSuite {
                     .createVerifiablePresentation(fixture.request, entry, AllClaimsMatchingResult)
                     .getOrThrow().shouldBeInstanceOf<CreatePresentationResult.VpJws>()
 
-                VerifyJwsSignature()(presentation.jwsSigned.jws, key.publicKey).isSuccess.shouldBeTrue()
+                VerifyJwsSignature()(presentation.jwsSigned, key.publicKey).isSuccess.shouldBeTrue()
                 presentation.jwsSigned.payload.issuer shouldBe key.publicKey.didEncoded
             }
         }

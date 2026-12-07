@@ -15,6 +15,7 @@ import at.asitplus.dcapi.request.verifier.CredentialRequestOptions
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest.*
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest.OpenId4Vp.SignedDataElement
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DocRequestInfo
@@ -30,9 +31,9 @@ import at.asitplus.openid.RelyingPartyMetadata
 import at.asitplus.openid.ResponseParametersFrom
 import at.asitplus.openid.dcql.toIso180137AnnexCDeviceRequest
 import at.asitplus.signum.indispensable.cosef.CoseHeader
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.cosef.toCoseKey
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
@@ -307,7 +308,7 @@ class DcApiVerifier @JvmOverloads constructor(
                 requestFactory.createSignedRequestObject(
                     openId4VpRequestOptions.getValue(this),
                     RequestObjectSigning.DcApi,
-                ).getOrThrow().jws
+                ).getOrThrow().raw
             )
         )
 
@@ -317,8 +318,7 @@ class DcApiVerifier @JvmOverloads constructor(
                 type = TYPE_DCAPI,
                 encryptionParameters = EncryptionParameters(
                     nonceService.provideNonce().toByteArray(),
-                    ephemeralEncryptionKeyService.createKey(requestOptions.state)
-                        .publicKey.toCoseKey().getOrThrow()
+                    ephemeralEncryptionKeyService.createKey(requestOptions.state).publicKey.coseKey
                 )
             )
             val deviceRequest = requireNotNull(isoDeviceRequest) { "The ISO DeviceRequest has not been converted" }
@@ -378,8 +378,8 @@ class DcApiVerifier @JvmOverloads constructor(
 
     /** The detached signature over [payload] by [keyMaterial], see [signReaderAuth]. */
     private suspend fun readerAuthOf(payload: ByteArray) = signReaderAuth(
-        protectedHeader = null,
-        unprotectedHeader = CoseHeader(),
+        header = null,
+        unprotectedLabels = emptySet(),
         payload = payload,
         serializer = ByteArraySerializer(),
     ).getOrThrow()

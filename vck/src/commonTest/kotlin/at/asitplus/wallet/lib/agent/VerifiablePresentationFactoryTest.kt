@@ -12,7 +12,6 @@ import at.asitplus.openid.dcql.DCQLSelectedClaim
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -29,6 +28,7 @@ import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem.Companion.hashDisclosure
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -107,7 +107,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             ).getOrThrow()
 
             val credential = SubjectCredentialStore.StoreEntry.SdJwt(
-                vcSerialized = "${issuerSignedJws.jws}~$rawDisclosure~",
+                vcSerialized = "${issuerSignedJws.raw}~$rawDisclosure~",
                 sdJwt = VerifiableCredentialSdJwt(
                     verifiableCredentialType = "https://example.com/credentials/unknown",
                     confirmationClaim = cnf,
@@ -369,7 +369,7 @@ private fun presentationRequest() = PresentationRequestParameters(
     calcIsoSessionTranscript = simpleTranscriptCallback,
 )
 
-private fun CreatePresentationResult.SdJwt.disclosedClaimNames(): Set<String> =
+private suspend fun CreatePresentationResult.SdJwt.disclosedClaimNames(): Set<String> =
     SdJwtDecoded(sdJwt).reconstructedJsonObject.keys
 
 private fun CreatePresentationResult.DeviceResponse.disclosedIsoClaimNames(namespace: String) =

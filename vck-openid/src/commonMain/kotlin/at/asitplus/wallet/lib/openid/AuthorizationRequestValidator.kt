@@ -9,13 +9,14 @@ import at.asitplus.openid.OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.Signature
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.JWS
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.JwsFlattened
 import at.asitplus.signum.indispensable.josef.JwsGeneral
-import at.asitplus.signum.indispensable.josef.JwsHeader
+import at.asitplus.signum.indispensable.josef.JwsHeaderWrapped
+import at.asitplus.signum.indispensable.josef.JwsRaw
 import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.leaf
@@ -24,6 +25,9 @@ import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.jwsHeader
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidRequest
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidTransactionData
@@ -46,7 +50,9 @@ import at.asitplus.wallet.lib.validation.VerifierAttestationChecks
 import at.asitplus.wallet.lib.validation.toOutcome
 import io.ktor.http.*
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -168,7 +174,7 @@ internal class AuthorizationRequestValidator(
      */
     @Throws(OAuth2Exception::class, CancellationException::class)
     private suspend fun RequestParametersFrom<AuthenticationRequestParameters>.requireWellFormed() {
-        (this as? Signed)?.jwsTyped?.jws?.requireRequestObjectType()
+        (this as? Signed)?.jws?.requireRequestObjectType()
         parameters.responseType?.let {
             if (!it.contains(OpenIdConstants.VP_TOKEN)) {
                 throw InvalidRequest("invalid response_type: $it")
@@ -274,7 +280,9 @@ internal class AuthorizationRequestValidator(
                 trust = TrustValidation(Blocked()),
                 clientId = Blocked(),
             )
-        val chain = signed.jwsTyped.jws.signatures().first().header.certificateChain
+        val chain = catchingUnwrapped { signed.jws.requestSignatures() }.getOrElse {
+            return PrefixEvaluation(signature = Failed(it), trust = TrustValidation(Blocked()), clientId = Blocked())
+        }.first().header.certificateChain
         val leaf = chain?.takeIf { it.isNotEmpty() }?.leaf
             ?: return PrefixEvaluation(
                 signature = Failed(
@@ -323,7 +331,8 @@ internal class AuthorizationRequestValidator(
                 trust = TrustValidation(Blocked()),
                 clientId = Blocked(),
             )
-        val attestation = (signed.jwsTyped.jws as? JwsCompact)?.jwsHeader?.attestationJwt
+        val attestation = (signed.jws as? JwsCompact.Raw)?.let { catchingUnwrapped { it.jwsHeader }.getOrNull() }
+            ?.attestationJwt
             ?: return PrefixEvaluation(
                 signature = Failed(
                     InvalidRequest("verifier_attestation client_id_scheme requires a jwt in the JOSE header")
@@ -331,10 +340,15 @@ internal class AuthorizationRequestValidator(
                 trust = TrustValidation(Blocked()),
                 clientId = Blocked(),
             )
-        val payload = catchingUnwrapped { attestation.typed<JsonWebToken, JwsCompact>().payload }
+        val payload = catchingUnwrapped { attestation.getPayload<JwtPayloadLegacy>() }
         // A trusted attester key verified the signature, otherwise it is verified with the key it asserts
-        val attestationSignature = if (trust.outcome == Passed && attestation.jwsHeader.certificateChain == null) Passed
-        else signatureCheck.verify(attestation).outcome
+        val attestationSignature = catchingUnwrapped { attestation.typed<JwsHeaderLegacy, JsonElement>() }.fold(
+            onSuccess = {
+                if (trust.outcome == Passed && it.header.certificateChain == null) Passed
+                else signatureCheck.verify(it).outcome
+            },
+            onFailure = { Failed(it) },
+        )
         val clientId = payload.fold(
             onSuccess = {
                 if (it.subject == parameters.clientIdWithoutPrefix) Passed
@@ -353,8 +367,8 @@ internal class AuthorizationRequestValidator(
                 ?: Blocked(),
             clientId = clientId,
         )
-        // ponytail: `redirect_uris` in the attestation is not checked, JsonWebToken does not model that claim
-        val confirmedKey = payload.getOrNull()?.confirmationClaim?.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
+        // ponytail: `redirect_uris` in the attestation is not checked, JwtPayloadLegacy does not model that claim
+        val confirmedKey = payload.getOrNull()?.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
         return PrefixEvaluation(
             signature = confirmedKey?.let { signed.verifiedWith(listOf(it)) }
                 ?: Failed(InvalidRequest("verifier attestation has no key in cnf")),
@@ -366,7 +380,7 @@ internal class AuthorizationRequestValidator(
 
     /** `exp` and `nbf` of a signed request object, if present (RFC 7519, 4.1.4, 4.1.5). */
     private fun RequestParametersFrom<AuthenticationRequestParameters>.timeliness(timeScope: TimeScope): CheckOutcome {
-        val payload = (this as? Signed)?.jwsTyped?.jws?.plainPayload ?: return Passed
+        val payload = (this as? Signed)?.jws?.plainPayload ?: return Passed
         val claims = catchingUnwrapped { Json.parseToJsonElement(payload.decodeToString()).jsonObject }
             .getOrElse { return Failed(InvalidRequest("Request object payload is not a JSON object", it)) }
         return ValidityPeriod(notBefore = claims.instant("nbf"), notAfter = claims.instant("exp"))
@@ -403,7 +417,7 @@ internal class AuthorizationRequestValidator(
         keys: Collection<PublicKey>,
         message: String = "Request object signature not verified",
     ): CheckOutcome = catchingUnwrapped {
-        val verified = jwsTyped.jws.signatures().any { signature ->
+        val verified = jws.requestSignatures().any { signature ->
             val algorithm = signature.header.algorithm as? JwsAlgorithm.Signature
             algorithm != null && keys.any {
                 verifySignature(signature.input, signature.value, algorithm.algorithm, it).isSuccess
@@ -413,28 +427,18 @@ internal class AuthorizationRequestValidator(
     }.toOutcome()
 
     /** With the key the request asserts itself, i.e. the leaf of `x5c`, a `jwk`, or a `did:key` in `kid`. */
-    private suspend fun Signed.verifiedWithAssertedKey(): CheckOutcome = when (val jws = jwsTyped.jws) {
-        is JwsCompact -> signatureCheck.verify(jws).outcome
+    private suspend fun Signed.verifiedWithAssertedKey(): CheckOutcome = when (val jws = jws) {
+        is JwsCompact.Raw -> catchingUnwrapped { jws.typed<JwsHeaderLegacy, JsonElement>() }
+            .fold(onSuccess = { signatureCheck.verify(it).outcome }, onFailure = { Failed(it) })
+
         else -> {
-            val keys = catchingUnwrapped { jws.signatures() }.getOrElse { return Failed(it) }.mapNotNull {
+            val keys = catchingUnwrapped { jws.requestSignatures() }.getOrElse { return Failed(it) }.mapNotNull {
                 it.header.certificateChain?.firstOrNull()?.publicKey
-                    ?: it.header.jsonWebKey?.toCryptoPublicKey()?.getOrNull()
+                    ?: it.header.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             }
             if (keys.isEmpty()) Failed(InvalidRequest("No key to verify the request object signature with"))
             else verifiedWith(keys)
         }
-    }
-
-    /** One signature of a request object. */
-    private class RequestSignature(val header: JwsHeader, val input: ByteArray, val value: Signature)
-
-    @Throws(OAuth2Exception::class)
-    private fun JWS.signatures(): List<RequestSignature> = when (this) {
-        is JwsCompact -> listOf(RequestSignature(jwsHeader, signatureInput, signature))
-        is JwsGeneral ->
-            jwsHeaders.indices.map { RequestSignature(jwsHeaders[it], signatureInputs[it], signatures[it]) }
-
-        else -> throw InvalidRequest("Unsupported request object signature: $this")
     }
 
     private suspend fun RequestParametersFrom<AuthenticationRequestParameters>.validateDcApi() {
@@ -511,11 +515,11 @@ internal class AuthorizationRequestValidator(
         }
     }
 
-    private fun RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>.verifyX509SanHash(
+    private suspend fun RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>.verifyX509SanHash(
         leaf: Certificate,
     ) {
         val expectedHash = parameters.clientIdWithoutPrefix
-        val calculatedHash = leaf.encodeToDerSafe()
+        val calculatedHash = catchingUnwrapped { leaf.asn1.toDer() }
             .getOrElse { throw InvalidRequest("Could not encode certificate to DER", it) }
             .sha256().encodeToString(Base64UrlStrict)
         if (calculatedHash != expectedHash) {
@@ -579,11 +583,39 @@ private fun ValidationReport.rejection(policy: ValidationPolicy): OAuth2Exceptio
  * request object, so every protected header has to declare it.
  */
 @Throws(OAuth2Exception::class)
-internal fun JWS.requireRequestObjectType() = when (this) {
-    is JwsCompact -> listOf(jwsHeader)
-    is JwsGeneral -> jwsHeaders
-    else -> throw InvalidRequest("Unsupported request object signature: $this")
-}.forEach {
-    if (it.type != JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST)
-        throw InvalidRequest("request object typ is not ${JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST}: ${it.type}")
+internal fun JwsRaw.requireRequestObjectType() = requestSignatures().forEach {
+    if (it.header.type != JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST)
+        throw InvalidRequest(
+            "request object typ is not ${JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST}: ${it.header.type}"
+        )
 }
+
+/** One signature of a request object, with its [header] decoded but not verified. */
+private class RequestSignature(val header: JwsHeaderLegacy, val input: ByteArray, private val plainSignature: ByteArray) {
+    /** @throws SerializationException if it can not be decoded for the algorithm of [header] */
+    val value: Signature get() = JwsRaw.getSignature(header.algorithm, plainSignature)
+}
+
+/** The signatures of this request object; a multi-signed DC API request has several (OpenID4VP 1.0, A.3.2.2). */
+@Throws(OAuth2Exception::class)
+private fun JwsRaw.requestSignatures(): List<RequestSignature> = catchingUnwrapped {
+    when (this) {
+        is JwsCompact.Raw -> listOf(requestSignature(plainProtectedHeader, null, signatureInput, plainSignature))
+        is JwsGeneral.Raw -> signatureElements.zip(signatureInputs) { element, input ->
+            requestSignature(element.plainProtectedHeader, element.unprotectedHeader, input, element.plainSignature)
+        }
+
+        is JwsFlattened.Raw -> throw InvalidRequest("Unsupported request object signature: flattened JWS")
+    }
+}.getOrElse { throw it as? OAuth2Exception ?: InvalidRequest("Request object header not decoded", it) }
+
+private fun requestSignature(
+    protectedHeader: ByteArray?,
+    unprotectedHeader: JsonObject?,
+    input: ByteArray,
+    plainSignature: ByteArray,
+) = RequestSignature(
+    header = JwsHeaderWrapped.fromParts(JwsHeaderLegacy.serializer(), protectedHeader, unprotectedHeader).header,
+    input = input,
+    plainSignature = plainSignature,
+)

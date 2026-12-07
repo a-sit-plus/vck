@@ -11,16 +11,15 @@ import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JsonWebKey
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.JwsHeader
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.KeyAttestationJwt
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient.KeyAttestationInput
 import kotlin.jvm.JvmOverloads
@@ -107,6 +106,8 @@ data class ProofKeyRequest(
      * (OpenID4VCI 1.0, F.1, F.3), also tolerating COSE identifiers; unknown values are left out. The key of a `jwt`
      * proof signs it, so it has to use one of them (F.1); the key of an `attestation` proof signs nothing, they
      * constrain only the `alg` of its key attestation (F.3). The proof itself is checked against the exact names.
+     * A JWS name of ECDSA fixes the curve (`ES256` is P-256), a COSE identifier such as `-7` does not: use
+     * [SignatureAlgorithm.equalsCryptographically] to compare by digest only.
      */
     val supportedSigningAlgorithms: Set<SignatureAlgorithm> = emptySet(),
 )
@@ -118,14 +119,14 @@ private fun requireSupportedSigningAlgorithms(supportedAlgorithms: Collection<St
 
 /** Fail before signing when the selected key cannot use an algorithm advertised for this proof type. */
 private fun KeyMaterial.requireSupportedSigningAlgorithm(supportedAlgorithms: Collection<String>) {
-    val algorithm = signatureAlgorithm.toJwsAlgorithm().getOrThrow().identifier
+    val algorithm = signatureAlgorithm.toJwsAlgorithm().identifier
     require(algorithm in supportedAlgorithms) {
         "Proof signing algorithm $algorithm is not supported by the credential issuer"
     }
 }
 
-private fun JwsCompactTyped<*>.requireSupportedSigningAlgorithm(supportedAlgorithms: Collection<String>) {
-    val algorithm = jws.jwsHeader.algorithm.identifier
+private fun JwsCompact<JwsHeaderLegacy, *>.requireSupportedSigningAlgorithm(supportedAlgorithms: Collection<String>) {
+    val algorithm = header.algorithm.identifier
     require(algorithm in supportedAlgorithms) {
         "Proof signing algorithm $algorithm is not supported by the credential issuer"
     }
@@ -137,23 +138,23 @@ internal fun CreatedProof.requireSupportedSigningAlgorithms(credentialFormat: Su
         ?.supportedSigningAlgorithms?.takeIf { it.isNotEmpty() }
     proofs.jwt.orEmpty().forEach { rawProof ->
         val supportedAlgorithms = requireSupportedSigningAlgorithms(jwtAlgorithms)
-        val proof = rawProof.typed<JsonWebToken, JwsCompact>()
+        val proof = rawProof.typed<JwsHeaderLegacy, JwtPayloadLegacy>()
         proof.requireSupportedSigningAlgorithm(supportedAlgorithms)
-        proof.jws.jwsHeader.keyAttestation?.let { rawAttestation ->
-            rawAttestation.typed<KeyAttestationJwt, JwsCompact>()
+        proof.header.keyAttestation?.let { rawAttestation ->
+            rawAttestation.typed<JwsHeaderLegacy, KeyAttestationJwt>()
                 .requireSupportedSigningAlgorithm(supportedAlgorithms)
         }
     }
     val attestationAlgorithms = credentialFormat.supportedProofTypes?.get(ProofTypes.ATTESTATION)
         ?.supportedSigningAlgorithms?.takeIf { it.isNotEmpty() }
     proofs.attestation.orEmpty().forEach { rawAttestation ->
-        rawAttestation.typed<KeyAttestationJwt, JwsCompact>()
+        rawAttestation.typed<JwsHeaderLegacy, KeyAttestationJwt>()
             .requireSupportedSigningAlgorithm(requireSupportedSigningAlgorithms(attestationAlgorithms))
     }
 }
 
 /** Checks that [this] key attestation attests exactly [key] (TS3, 2.2.2.1); not retried with the same key. */
-private fun JwsCompactTyped<KeyAttestationJwt>.requireAttests(key: KeyMaterial) {
+private fun JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>.requireAttests(key: KeyMaterial) {
     val attested = payload.attestedKeys.map { it.jwkThumbprintPlain }
     require(attested.isNotEmpty()) { "Key attestation contains no attested_keys" }
     require(attested == listOf(key.jsonWebKey.jwkThumbprintPlain)) {
@@ -162,7 +163,7 @@ private fun JwsCompactTyped<KeyAttestationJwt>.requireAttests(key: KeyMaterial) 
 }
 
 private val JsonWebKey.jwkThumbprintPlain: String
-    get() = jwkThumbprint.removePrefix("urn:ietf:params:oauth:jwk-thumbprint:sha256:")
+    get() = jwkThumbprint.substringAfterLast(':') // RFC 9278 URN to the bare thumbprint (RFC 7638)
 
 /**
  * Creates proofs of the `jwt` proof type (OpenID4VCI 1.0, Appendix F.1): a JWT of type `openid4vci-proof+jwt`, signed
@@ -184,7 +185,7 @@ class JwtProofCreator(
     /** The client identifier to use for proof generation, which needs to align with the OAuth2 client identifier. */
     private val clientId: String,
     /** Optionally load key attestation when the issuer metadata requires it. */
-    private val loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>)? = null,
+    private val loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>>)? = null,
     /**
      * Selects the key binding to embed in the [JwsHeader] of a credential request proof JWT,
      * as defined in the OpenID for Verifiable Credential Issuance specification.
@@ -227,7 +228,7 @@ class JwtProofCreator(
         /** The client identifier to use for proof generation, which needs to align with the OAuth2 client identifier. */
         clientId: String,
         /** Optionally load key attestation when the issuer metadata requires it. */
-        loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>)? = null,
+        loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>>)? = null,
         /** See the primary constructor. */
         selectProofJwtKeyBinding: (suspend (KeyMaterial) -> Pair<JsonWebKey?, String?>) = { key ->
             Pair(key.jsonWebKey, null)
@@ -273,7 +274,7 @@ class JwtProofCreator(
             )
         ).getOrThrow()
         key.requireSupportedSigningAlgorithm(advertisedAlgorithms)
-        val keyAttestation: JwsCompactTyped<KeyAttestationJwt>? = if (keyAttestationRequired != null) {
+        val keyAttestation: JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>? = if (keyAttestationRequired != null) {
             loadKeyAttestation?.invoke(
                 KeyAttestationInput(
                     credentialIssuer = credentialIssuer,
@@ -291,17 +292,17 @@ class JwtProofCreator(
         return CreatedProof(
             proofs = CredentialRequestProofContainer(
                 jwt = setOf(
-                    SignJwt<JsonWebToken>(key, headerModifier(keyAttestation)).invoke(
+                    SignJwt<JwtPayloadLegacy>(key, headerModifier(keyAttestation)).invoke(
                         type = OpenIdConstants.PROOF_JWT_TYPE,
-                        payload = JsonWebToken(
+                        payload = JwtPayloadLegacy(
                             issuer = clientId, // omit when token was pre-authn?
-                            audience = credentialIssuer,
+                            audience = credentialIssuer?.let { listOf(it) },
                             // Apply a bit of clock skew to avoid getting rejected by the issuer
                             issuedAt = clock.now().truncateToSeconds() - 3.minutes,
                             nonce = clientNonce,
                         ),
-                        serializer = JsonWebToken.serializer(),
-                    ).getOrThrow().jws
+                        serializer = JwtPayloadLegacy.serializer(),
+                    ).getOrThrow().raw
                 )
             ),
             key = key.publicKey,
@@ -309,15 +310,15 @@ class JwtProofCreator(
     }
 
     private fun headerModifier(
-        keyAttestation: JwsCompactTyped<KeyAttestationJwt>?
-    ): JwsHeaderIdentifierFun = { header: JwsHeader, key: KeyMaterial ->
+        keyAttestation: JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>?
+    ): JwsHeaderIdentifierFun = JwsHeaderIdentifierFun { header, key ->
         val (jsonWebKey, keyId) = selectProofJwtKeyBinding.invoke(key)
         when {
             jsonWebKey != null && keyId.isNullOrEmpty() ->
-                header.copy(jsonWebKey = jsonWebKey, keyAttestation = keyAttestation?.jws)
+                header.copy(jsonWebKey = jsonWebKey, keyAttestation = keyAttestation?.raw)
 
             jsonWebKey == null && !keyId.isNullOrEmpty() ->
-                header.copy(keyId = keyId, keyAttestation = keyAttestation?.jws)
+                header.copy(keyId = keyId, keyAttestation = keyAttestation?.raw)
 
             jsonWebKey != null && !keyId.isNullOrEmpty() ->
                 throw IllegalArgumentException(
@@ -347,7 +348,7 @@ class JwtProofCreator(
  */
 class AttestationProofCreator(
     /** Load the key attestation for the proof. */
-    private val loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>),
+    private val loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>>),
     /**
      * Supplies the holder key of each request to attest, see [ProofKeySupplier]; `null` lets [loadKeyAttestation]
      * choose the key. No default, so that a trailing lambda still is the [loadKeyAttestation] of the other constructor.
@@ -358,7 +359,7 @@ class AttestationProofCreator(
     /** [loadKeyAttestation] chooses the key to attest. */
     constructor(
         /** Load the key attestation for the proof. */
-        loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>),
+        loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>>),
     ) : this(loadKeyAttestation, keySupplier = null)
 
     override suspend fun invoke(
@@ -407,7 +408,7 @@ class AttestationProofCreator(
         keyAttestation.requireSupportedSigningAlgorithm(advertisedAlgorithms)
         key?.let { keyAttestation.requireAttests(it) }
         return CreatedProof(
-            proofs = CredentialRequestProofContainer(attestation = setOf(keyAttestation.jws)),
+            proofs = CredentialRequestProofContainer(attestation = setOf(keyAttestation.raw)),
             key = key?.publicKey,
         )
     }

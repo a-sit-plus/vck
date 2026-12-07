@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catching
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.holderKey
 import at.asitplus.wallet.lib.agent.isHolderBound
 import at.asitplus.wallet.lib.agent.validation.TimeScope
@@ -9,6 +9,7 @@ import at.asitplus.wallet.lib.agent.validation.vcJws.VcJwsContentSemanticsValida
 import at.asitplus.wallet.lib.data.VcDataModelConstants
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 
@@ -26,10 +27,10 @@ internal suspend fun evaluateVcJwt(
     context: CredentialValidationContext,
     timeScope: TimeScope,
 ): FormatEvaluation {
-    val jws = catching { JwsCompactTyped<VerifiableCredentialJws>(input.compact) }.getOrElse {
+    val jws = catching { JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(input.compact) }.getOrElse {
         return FormatEvaluation.WithoutPrerequisites(Failed(it), issuerSignature = Passed)
     }
-    val signature = signatureCheck.verify(jws.jws)
+    val signature = signatureCheck.verify(jws)
     if (signature.outcome != Passed)
         return FormatEvaluation.WithoutPrerequisites(Passed, signature.outcome)
     val vcJws = jws.payload

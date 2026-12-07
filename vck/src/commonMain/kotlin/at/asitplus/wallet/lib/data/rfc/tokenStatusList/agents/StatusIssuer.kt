@@ -1,10 +1,12 @@
 package at.asitplus.wallet.lib.data.rfc.tokenStatusList.agents
 
-import at.asitplus.signum.indispensable.cosef.CoseSigned
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList.Kind.STATUS_LIST
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import kotlin.time.Instant
 
 /**
@@ -18,7 +20,7 @@ interface StatusIssuer {
     suspend fun issueStatusListJwt(
         time: Instant? = null,
         kind: RevocationList.Kind = STATUS_LIST
-    ): JwsCompactTyped<StatusListTokenPayload>
+    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>
 
     /**
      * @return a status list jwt for the given [timePeriod].
@@ -26,7 +28,7 @@ interface StatusIssuer {
     suspend fun issueStatusListJwt(
         timePeriod: Int,
         kind: RevocationList.Kind = STATUS_LIST
-    ): JwsCompactTyped<StatusListTokenPayload>
+    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>
 
     /**
      * @return a status list cwt.
@@ -34,7 +36,7 @@ interface StatusIssuer {
     suspend fun issueStatusListCwt(
         time: Instant? = null,
         kind: RevocationList.Kind = STATUS_LIST
-    ): CoseSigned<ByteArray>
+    ): CoseSign1<CoseHeaderLegacy, ByteArray>
 
     /**
      * @return a status list cwt for the given [timePeriod].
@@ -42,5 +44,5 @@ interface StatusIssuer {
     suspend fun issueStatusListCwt(
         timePeriod: Int,
         kind: RevocationList.Kind = STATUS_LIST
-    ): CoseSigned<ByteArray>
+    ): CoseSign1<CoseHeaderLegacy, ByteArray>
 }

@@ -2,12 +2,15 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdConstants
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.pki.x500.DNSName
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Represents the OpenID client identifier scheme used to validate verifier identity.
@@ -42,7 +45,7 @@ sealed class ClientIdScheme(
      * the public key MUST be obtained from the `client_metadata` parameter.
      */
     class VerifierAttestation(
-        val attestationJwt: JwsCompactTyped<JsonWebToken>,
+        val attestationJwt: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
         redirectUri: String,
     ) : ClientIdScheme(
         scheme = OpenIdConstants.ClientIdScheme.VerifierAttestation,

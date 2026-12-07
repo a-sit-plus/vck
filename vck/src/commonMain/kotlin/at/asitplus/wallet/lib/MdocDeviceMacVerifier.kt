@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.wrapInCborTag
@@ -9,7 +10,7 @@ import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.keyAgreement
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.CoseMac
+import at.asitplus.signum.indispensable.cosef.CoseMac0
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
@@ -28,15 +29,16 @@ import kotlinx.serialization.encodeToByteArray
  * info. The `COSE_Mac0` has to authenticate the detached `DeviceAuthenticationBytes` with HMAC 256/256.
  */
 internal suspend fun Document.verifyDeviceMac(
-    deviceMac: CoseMac<ByteArray>,
+    deviceMac: CoseMac0<CoseHeaderLegacy, ByteArray>,
     deviceKey: PublicKey,
     eReaderKey: KeyAgreementPrivateValue.ECDH,
     sessionTranscript: SessionTranscript,
 ): KmmResult<Unit> = catching {
-    require(deviceMac.protectedHeader.algorithm == CoseAlgorithm.MAC.HS256) {
-        "deviceMac has to use HMAC 256/256, not ${deviceMac.protectedHeader.algorithm}"
+    require(CoseHeaderLegacy.LABEL_ALGORITHM !in deviceMac.unprotectedLabels) { "deviceMac has an unprotected algorithm" }
+    require(deviceMac.header.algorithm == CoseAlgorithm.MAC.HS256) {
+        "deviceMac has to use HMAC 256/256, not ${deviceMac.header.algorithm}"
     }
-    require(deviceMac.payload == null) { "deviceMac has to authenticate the detached DeviceAuthenticationBytes" }
+    require(deviceMac.isDetached) { "deviceMac has to authenticate the detached DeviceAuthenticationBytes" }
     require(deviceKey is EcdsaPublicKey) { "MAC authentication requires an EC device key, not $deviceKey" }
     val readerCurve = eReaderKey.publicValue.asPublicKey().curve
     require(readerCurve == deviceKey.curve) {
@@ -49,7 +51,7 @@ internal suspend fun Document.verifyDeviceMac(
             ikm = sharedSecret,
             derivedKeyLength = 256.bit,
         )
-    val macInput = deviceMac.prepareCoseMacInput(detachedPayload = deviceAuthenticationBytes(sessionTranscript))
+    val macInput = deviceMac.macInput(detachedPayload = deviceAuthenticationBytes(sessionTranscript))
     val expectedTag = HMAC.SHA256.mac(eMacKey, macInput)
     require(expectedTag.contentEqualsConstantTime(deviceMac.tag)) { "deviceMac does not match" }
 }

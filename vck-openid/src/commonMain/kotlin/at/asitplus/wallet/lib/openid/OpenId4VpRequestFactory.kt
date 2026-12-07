@@ -20,7 +20,7 @@ import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JweHeader
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.NonceService
@@ -32,6 +32,7 @@ import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.utils.MapStore
@@ -76,9 +77,9 @@ internal class OpenId4VpRequestFactory(
 ) {
 
     private val supportedJwsAlgorithms = supportedAlgorithms
-        .mapNotNull { it.toJwsAlgorithm().getOrNull()?.identifier }
+        .mapNotNull { catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull()?.identifier }
     private val supportedCoseAlgorithms = supportedAlgorithms
-        .mapNotNull { it.toCoseAlgorithm().getOrNull()?.coseValue }
+        .mapNotNull { catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull()?.coseValue }
     private val supportedJweEncryptionAlgorithmStrings = supportedJweEncryptionAlgorithms
         .map { it.identifier }.toSet()
 
@@ -142,7 +143,7 @@ internal class OpenId4VpRequestFactory(
         requestOptions: OpenId4VpRequestOptions,
         signing: RequestObjectSigning,
         requestObjectParameters: RequestObjectParameters? = null,
-    ): KmmResult<JwsCompactTyped<AuthenticationRequestParameters>> = catching {
+    ): KmmResult<JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>> = catching {
         val requestObject = createPlainAuthnRequest(requestOptions, requestObjectParameters)
         val signedRequestObject = when (signing) {
             RequestObjectSigning.Redirect -> requestObject.copy(

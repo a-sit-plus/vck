@@ -1,7 +1,7 @@
 package at.asitplus.iso
 
-import at.asitplus.signum.indispensable.cosef.CoseMac
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseMac0
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -11,7 +11,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class DeviceAuth(
     @SerialName("deviceSignature")
-    val deviceSignature: CoseSigned<ByteArray>? = null,
+    @Serializable(with = CoseSign1BytesSerializer::class)
+    val deviceSignature: CoseSign1<CoseHeaderLegacy, ByteArray>? = null,
     @SerialName("deviceMac")
-    val deviceMac: CoseMac<ByteArray>? = null,
+    @Serializable(with = CoseMac0BytesSerializer::class)
+    val deviceMac: CoseMac0<CoseHeaderLegacy, ByteArray>? = null,
 )

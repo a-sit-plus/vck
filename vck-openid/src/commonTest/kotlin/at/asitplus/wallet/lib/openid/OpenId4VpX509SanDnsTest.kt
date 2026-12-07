@@ -17,6 +17,7 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.JsonClaimReference
+import at.asitplus.wallet.lib.jws.jwsHeader
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreSdJwt
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -105,7 +106,7 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
             val state = it.holderOid4vp.prepareAuthorizationResponse(createdRequest.url, endpoint).getOrThrow()
 
             state.request.shouldBeInstanceOf<RequestParametersFrom.Jws<AuthenticationRequestParameters>>().apply {
-                jws.shouldBeInstanceOf<JwsCompact>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
+                jws.shouldBeInstanceOf<JwsCompact.Raw>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
                 parameters.issuer shouldBe "x509_san_dns:example.com"
                 parameters.audience shouldBe "https://self-issued.me/v2"
                 parameters.clientId shouldBe "x509_san_dns:example.com"

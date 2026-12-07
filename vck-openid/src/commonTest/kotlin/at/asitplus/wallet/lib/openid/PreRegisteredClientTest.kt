@@ -22,7 +22,6 @@ import at.asitplus.openid.encodeToParameters
 import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.HttpErrorResponseException
@@ -32,7 +31,9 @@ import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
+import at.asitplus.wallet.lib.jws.jwsHeader
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStorePlainJwt
 import at.asitplus.wallet.lib.utils.MapStore
@@ -183,8 +184,8 @@ val PreRegisteredClientTest by matrixSuite {
             val authnRequest: JarRequestParameters = Url(authnRequestUrl).decodeFromQuery()
             authnRequest.clientId shouldBe it.clientId
             val jar = authnRequest.request.shouldNotBeNull()
-            val jwsObject = JwsCompactTyped<AuthenticationRequestParameters>(jar)
-            VerifyJwsObject().invoke(jwsObject.jws).getOrThrow()
+            val jwsObject = JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(jar)
+            VerifyJwsObject().invoke(jwsObject).getOrThrow()
 
             val authnResponse = it.holderOid4vp.createAuthorizationResponse(jar).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
@@ -371,7 +372,7 @@ val PreRegisteredClientTest by matrixSuite {
             val state = it.holderOid4vp.prepareAuthorizationResponse(createdRequest.url, endpoint).getOrThrow()
 
             state.request.shouldBeInstanceOf<RequestParametersFrom.Jws<AuthenticationRequestParameters>>().apply {
-                jws.shouldBeInstanceOf<JwsCompact>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
+                jws.shouldBeInstanceOf<JwsCompact.Raw>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
                 parameters.issuer shouldBe it.clientId
                 parameters.audience shouldBe "https://self-issued.me/v2"
                 parameters.clientId shouldBe it.clientId
@@ -427,7 +428,7 @@ val PreRegisteredClientTest by matrixSuite {
             )
             val endpoint = requestUriEndpoint(requestUrl) { parameters ->
                 jar.invoke(parameters).getOrThrow().also {
-                    JwsCompactTyped<AuthenticationRequestParameters>(it).payload.walletNonce.also {
+                    JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(it).payload.walletNonce.also {
                         it.shouldNotBeNull()
                         nonceMap.contains(it).shouldBeTrue()
                     }

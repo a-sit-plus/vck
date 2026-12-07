@@ -9,18 +9,19 @@ import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
 import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.KeyAttestationJwt
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKey
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKeyFun
+import at.asitplus.wallet.lib.jws.publicKey
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidCredentialRequest
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidNonce
@@ -179,11 +180,11 @@ class ProofValidator @JvmOverloads constructor(
      * if any (EUDI TS3, 2.2.2.2), else with the key in its header, which credentials are bound to.
      */
     private suspend fun validateJwtProof(
-        proof: JwsCompact,
+        proof: JwsCompact.Raw,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
     ): ProofValidation {
-        val parsed = catchingUnwrapped { proof.typed<JsonWebToken, JwsCompact>() }.getOrElse {
+        val parsed = catchingUnwrapped { proof.typed<JwsHeaderLegacy, JwtPayloadLegacy>() }.getOrElse {
             return ProofValidation(
                 report = ValidationReport.jwtProof(
                     checks = blockedJwtProof(Failed(InvalidProof("invalid proof", it))),
@@ -194,10 +195,10 @@ class ProofValidator @JvmOverloads constructor(
                 nonces = emptySet(),
             )
         }
-        val header = parsed.jws.jwsHeader
+        val header = parsed.header
         val payload = parsed.payload
         val keyAttestation = header.keyAttestation?.let { attestation ->
-            catchingUnwrapped { attestation.typed<KeyAttestationJwt, JwsCompact>() }.fold(
+            catchingUnwrapped { attestation.typed<JwsHeaderLegacy, KeyAttestationJwt>() }.fold(
                 onSuccess = { validateKeyAttestation(it, policy, evaluatedAt, embedded = true) },
                 onFailure = { null },
             )
@@ -221,7 +222,7 @@ class ProofValidator @JvmOverloads constructor(
         }.toOutcome()
         val attestedKey = keyAttestation?.attestation?.payload?.attestedKeys?.firstOrNull()
         val signature = when {
-            keyAttestation != null && attestedKey != null -> verifyJwsSignatureWithKey(parsed.jws, attestedKey)
+            keyAttestation != null && attestedKey != null -> verifyJwsSignatureWithKey(parsed, attestedKey)
                 .fold(
                     onSuccess = { Passed },
                     onFailure = {
@@ -230,7 +231,7 @@ class ProofValidator @JvmOverloads constructor(
                 )
 
             keyAttestation != null -> Blocked()
-            else -> verifyJwsObject(parsed.jws)
+            else -> verifyJwsObject(parsed)
                 .fold(onSuccess = { Passed }, onFailure = { Failed(InvalidProof("invalid signature", it)) })
         }
         val checks = JwtProofChecks(
@@ -242,7 +243,7 @@ class ProofValidator @JvmOverloads constructor(
                 } else Passed
             } ?: Blocked(),
             nonce = nonceOutcome(payload.nonce),
-            audience = if (payload.audience == publicContext) Passed
+            audience = if (payload.audience?.singleOrNull() == publicContext) Passed
             else Failed(InvalidProof("invalid audience: ${payload.audience}")),
         )
         val report = ValidationReport.jwtProof(checks, keyAttestation?.result?.report, evaluatedAt)
@@ -261,11 +262,11 @@ class ProofValidator @JvmOverloads constructor(
      * `attested_keys` (8.2.1.3).
      */
     private suspend fun validateAttestationProof(
-        proof: JwsCompact,
+        proof: JwsCompact.Raw,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
     ): ProofValidation {
-        val parsed = catchingUnwrapped { proof.typed<KeyAttestationJwt, JwsCompact>() }.getOrElse {
+        val parsed = catchingUnwrapped { proof.typed<JwsHeaderLegacy, KeyAttestationJwt>() }.getOrElse {
             return ProofValidation(
                 report = ValidationReport.keyAttestation(
                     checks = blockedKeyAttestation(Failed(InvalidProof("invalid proof", it))),
@@ -281,7 +282,7 @@ class ProofValidator @JvmOverloads constructor(
     }
 
     private class EmbeddedKeyAttestation(
-        val attestation: JwsCompactTyped<KeyAttestationJwt>,
+        val attestation: JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>,
         val result: KeyAttestationValidationResult,
     )
 
@@ -291,7 +292,7 @@ class ProofValidator @JvmOverloads constructor(
      * need not be the nonce of the proof, but is checked if present.
      */
     private suspend fun validateKeyAttestation(
-        attestation: JwsCompactTyped<KeyAttestationJwt>,
+        attestation: JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
         embedded: Boolean,

@@ -1,7 +1,6 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.iso.CborCredentialSerializer
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -11,9 +10,11 @@ import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueSdJwt
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.builtins.ByteArraySerializer
 
@@ -59,7 +60,8 @@ val StoreEntryHolderKeyTest by matrixSuite {
                 "kid" to ConfirmationClaim(keyId = "holder-key-1"),
                 "jku" to ConfirmationClaim(jsonWebKeySetUrl = "https://issuer.example.com/jwks"),
                 "jkt" to ConfirmationClaim(
-                    jsonWebKeyThumbprint = EphemeralKeyWithoutCert().publicKey.toJsonWebKey().jwkThumbprint
+                    jsonWebKeyThumbprint = runBlocking { EphemeralKeyWithoutCert() }.publicKey.toJsonWebKey()
+                        .jwkThumbprint
                 ),
             ).asData(nameFn = { "cnf with ${it.first}" }) test { (_, cnf) ->
                 val entry = fixture.holder.storeCredential(

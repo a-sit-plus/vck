@@ -3,13 +3,14 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.KmmResult
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.IssuerSigned
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 
 /**
@@ -32,7 +33,7 @@ interface Holder {
 
     sealed class StoreCredentialInput {
         data class Vc(
-            val signedVcJws: JwsCompactTyped<VerifiableCredentialJws>,
+            val signedVcJws: JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>,
             val vcJws: String,
             val scheme: VcJwtCredentialScheme,
         ) : StoreCredentialInput()

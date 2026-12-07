@@ -17,8 +17,7 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.RequestParameters
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -31,6 +30,8 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.RequestInfo
@@ -91,7 +92,7 @@ val OidvciSameScopeTest by matrixSuite {
             val oauth2Client = OAuth2Client()
             val client = OpenId4VciClient(
                 proofCreators = listOf(
-                    JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId)
+                    JwtProofCreator(runBlocking { EphemeralKeyWithoutCert() }, oauth2Client.clientId)
                 )
             )
             val state = uuid4().toString()
@@ -140,7 +141,7 @@ val OidvciSameScopeTest by matrixSuite {
             val serializedCredential = credential.credentials.shouldNotBeEmpty()
                 .first().credentialString.shouldNotBeNull()
 
-            JwsCompactTyped<VerifiableCredentialJws>(
+            JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
                 serializedCredential
             ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>()
         }
@@ -245,13 +246,14 @@ val OidvciSameScopeTest by matrixSuite {
             val issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
+                    keyMaterial = EphemeralKeyWithoutCert(),
                     identifier = "https://jwt-issuer.example.com".toUri(),
                     randomSource = RandomSource.Default,
                 ),
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = it.mapper,
             )
-            val signDpop = SignJwt<JsonWebToken>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
+            val signDpop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
 
             val requestOptions = setOf(
                 RequestOptions(AtomicAttribute2023, SD_JWT),
@@ -355,7 +357,7 @@ val OidvciSameScopeTest by matrixSuite {
 }
 
 private fun String.assertSdJwtReceived(): Int =
-    JwsCompactTyped<VerifiableCredentialSdJwt>(
+    JwsCompact<JwsHeaderLegacy, VerifiableCredentialSdJwt>(
         substringBefore("~")
     ).payload.disclosureDigests
         .shouldNotBeNull()

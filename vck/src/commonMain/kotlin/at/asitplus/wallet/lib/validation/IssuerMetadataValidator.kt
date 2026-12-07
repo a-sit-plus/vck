@@ -6,12 +6,13 @@ import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OpenIdConstants.ISSUER_METADATA_JWT_TYPE
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.agent.validation.relyingParty.WrpRegistrationCertificate.WrpJwtRegistrationCertificate
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -83,7 +84,7 @@ class IssuerMetadataValidator @JvmOverloads constructor(
         policy: ValidationPolicy,
     ): IssuerMetadataValidation {
         val evaluatedAt = clock.now()
-        val parsed = catchingUnwrapped { JwsCompactTyped<IssuerMetadata>(signedMetadata) }.getOrElse {
+        val parsed = catchingUnwrapped { JwsCompact<JwsHeaderLegacy, IssuerMetadata>(signedMetadata) }.getOrElse {
             val checks = IssuerMetadataChecks(
                 parsing = Failed(it),
                 signature = Blocked(),
@@ -95,7 +96,7 @@ class IssuerMetadataValidator @JvmOverloads constructor(
             return IssuerMetadataValidation(ValidationReport.issuerMetadata(checks, policy, evaluatedAt))
         }
         val metadata = parsed.payload
-        val verification = signatureCheck.verify(parsed.jws)
+        val verification = signatureCheck.verify(parsed)
         val chain = verification.certificateChain
         val timeScope = TimeScope(evaluatedAt, policy.timeLeeway)
         // Without x5c, there is no access certificate whose parsing and timeliness could be checked
@@ -205,8 +206,8 @@ class IssuerMetadataValidator @JvmOverloads constructor(
         return WrpJwtRegistrationCertificate(parseRegistrationCertificateJwt(data.content))
     }
 
-    private fun JwsCompactTyped<IssuerMetadata>.requireWellFormed() {
-        require(jws.jwsHeader.type == ISSUER_METADATA_JWT_TYPE) { "invalid typ: ${jws.jwsHeader.type}" }
+    private fun JwsCompact<JwsHeaderLegacy, IssuerMetadata>.requireWellFormed() {
+        require(header.type == ISSUER_METADATA_JWT_TYPE) { "invalid typ: ${header.type}" }
         requireNotNull(payload.subject) { "The signed metadata contains no sub" }
         requireNotNull(payload.issuedAt) { "The signed metadata contains no iat" }
     }

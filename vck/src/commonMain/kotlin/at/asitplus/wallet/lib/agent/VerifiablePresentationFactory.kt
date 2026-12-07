@@ -34,11 +34,11 @@ import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.WellKnownDigest
 import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.equalsCryptographically
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.cbor.CoseHeaderNone
 import at.asitplus.wallet.lib.cbor.SignCoseDetached
@@ -50,6 +50,7 @@ import at.asitplus.wallet.lib.data.VerifiablePresentationJws
 import at.asitplus.wallet.lib.extensions.sdHashInput
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -321,7 +322,7 @@ class VerifiablePresentationFactory private constructor(
     ): CreatePresentationResult.SdJwt {
         val issuerSignedJwsSerialized = validSdJwtCredential.vcSerialized.substringBefore("~")
         val issuerSignedJws =
-            catching { JwsCompact(issuerSignedJwsSerialized) }
+            catching { JwsCompact.Raw(issuerSignedJwsSerialized) }
                 .getOrElse { throw PresentationException(it) }
         if (!validSdJwtCredential.isHolderBound())
             return createSdJwtPresentationWithoutKeyBinding(request, issuerSignedJws, disclosures)
@@ -339,7 +340,7 @@ class VerifiablePresentationFactory private constructor(
      */
     private fun createSdJwtPresentationWithoutKeyBinding(
         request: PresentationRequestParameters,
-        issuerSignedJws: JwsCompact,
+        issuerSignedJws: JwsCompact.Raw,
         disclosures: Set<String>,
     ): CreatePresentationResult.SdJwt {
         if (!request.transactionData.isNullOrEmpty())
@@ -355,7 +356,7 @@ class VerifiablePresentationFactory private constructor(
      * [SdJwtDecoded.reconstructedJsonObject] (see [at.asitplus.wallet.lib.data.CredentialToJsonConverter]), so their
      * positions are those of [SdJwtDecoded.disclosuresByPath].
      */
-    private fun StoreEntry.SdJwt.loadDisclosures(
+    private suspend fun StoreEntry.SdJwt.loadDisclosures(
         disclosedAttributes: DCQLCredentialQueryMatchingResult,
     ): Set<String> = when (disclosedAttributes) {
         AllMandatoryClaimsMatchingResult -> emptySet()
@@ -363,8 +364,8 @@ class VerifiablePresentationFactory private constructor(
         is ClaimsQueryResults -> decodedOrThrow().disclosuresFor(disclosedAttributes.selectedClaims())
     }
 
-    private fun StoreEntry.SdJwt.decodedOrThrow(): SdJwtDecoded =
-        catchingUnwrapped { decoded }.getOrElse { throw PresentationException(it) }
+    private suspend fun StoreEntry.SdJwt.decodedOrThrow(): SdJwtDecoded =
+        catchingUnwrapped { decoded() }.getOrElse { throw PresentationException(it) }
 
     /**
      * The concrete positions of the claims DCQL selected, each element of an array on its own, so that the elements
@@ -379,7 +380,7 @@ class VerifiablePresentationFactory private constructor(
         hashInput: String,
         digest: Digest,
         keyMaterial: KeyMaterial,
-    ): JwsCompactTyped<KeyBindingJws> = signers.keyBinding(keyMaterial)(
+    ): JwsCompact<JwsHeaderLegacy, KeyBindingJws> = signers.keyBinding(keyMaterial)(
         JwsContentTypeConstants.KB_JWT,
         KeyBindingJws(
             issuedAt = clock.now().truncateToSeconds(),

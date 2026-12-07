@@ -21,8 +21,7 @@ import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.cosef.toCoseKey
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
@@ -36,6 +35,7 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.ktx.extractId
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SdJwtSigned
@@ -61,8 +61,11 @@ import kotlin.time.Instant
  * An agent that implements [Issuer], i.e., it issues credentials for other agents.
  */
 class IssuerAgent constructor(
-    /** Key material used to sign credentials in [signIssuedVc], [signIssuedSdJwt], [signMobileSecurityObject]. */
-    override val keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+    /**
+     * Key material used to sign credentials in [signIssuedVc], [signIssuedSdJwt], [signMobileSecurityObject], and
+     * status lists in the default [statusListAgent].
+     */
+    override val keyMaterial: KeyMaterial,
     private val issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
     private val clock: Clock = Clock.System,
     /** Time to adjust the [Clock.now] for issuance date of credentials. */
@@ -137,7 +140,7 @@ class IssuerAgent constructor(
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
         val expirationDate = credential.expiration
-        val coseKey = credential.subjectPublicKey.toCoseKey()
+        val coseKey = catching { credential.subjectPublicKey.coseKey }
             .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
         val deviceKeyInfo = DeviceKeyInfo(coseKey)
         val mso = MobileSecurityObject(
@@ -160,8 +163,8 @@ class IssuerAgent constructor(
         val issuerSigned = IssuerSigned.fromIssuerSignedItems(
             namespacedItems = mapOf(credential.scheme.isoNamespace to credential.issuerSignedItems),
             issuerAuth = signMobileSecurityObject(
-                protectedHeader = null,
-                unprotectedHeader = null,
+                header = null,
+                unprotectedLabels = setOf(),
                 payload = mso,
                 serializer = MobileSecurityObject.serializer(),
             ).getOrThrow(),
@@ -248,7 +251,7 @@ class IssuerAgent constructor(
         ).getOrElse {
             throw IllegalStateException("Could not sign SD-JWT", it)
         }
-        val sdJwtSigned = SdJwtSigned.issued(jws.jws, disclosures.toList())
+        val sdJwtSigned = SdJwtSigned.issued(jws.raw, disclosures.toList())
             .also { Napier.i("issueVcSd: $it") }
         return Issuer.IssuedCredential.VcSdJwt(
             sdJwtVc = vcSdJwt,

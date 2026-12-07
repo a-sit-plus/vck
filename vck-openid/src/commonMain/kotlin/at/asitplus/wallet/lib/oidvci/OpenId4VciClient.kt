@@ -156,7 +156,7 @@ class OpenId4VciClient @JvmOverloads constructor(
         companion object {
             fun parse(input: String): KmmResult<CredentialRequest> = catching {
                 if (input.count { it == '.' } == 4)
-                    Encrypted(JweEncrypted.deserialize(input).getOrThrow())
+                    Encrypted(JweEncrypted.deserialize(input))
                 else
                     Plain(joseCompliantSerializer.decodeFromString<CredentialRequestParameters>(input))
             }
@@ -670,7 +670,7 @@ class OpenId4VciClient @JvmOverloads constructor(
         if (isEncrypted) {
             if (count { it == '.' } != 4)
                 throw InvalidEncryptionParameters("Parsing of JWE failed, not five parts")
-            CredentialResponse.Encrypted(JweEncrypted.deserialize(this).getOrElse {
+            CredentialResponse.Encrypted(catchingUnwrapped { JweEncrypted.deserialize(this) }.getOrElse {
                 throw InvalidEncryptionParameters("Parsing of JWE failed", it)
             })
         } else CredentialResponse.Plain(joseCompliantSerializer.decodeFromString<CredentialResponseParameters>(this))

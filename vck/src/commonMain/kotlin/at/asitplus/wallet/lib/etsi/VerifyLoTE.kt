@@ -7,6 +7,7 @@ import at.asitplus.etsi.TrustListPayload
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.requireTrustedSigningCertificate
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectJades
 import at.asitplus.wallet.lib.jws.VerifyJwsSignature
@@ -55,7 +56,8 @@ fun interface VerifyLoTEFun {
 class VerifyLoTE @JvmOverloads constructor(
     /** Certificates to verify the signature or seal on the lists, as published by the scheme operator. */
     val trustedSigners: TrustedCertificates,
-    val verifyJwsSignature: VerifyJwsSignatureFun = VerifyJwsSignature(),
+    /** Accepts `x5t#o` in the `crit` header by default, as [VerifyJwsObjectJades] processes it. */
+    val verifyJwsSignature: VerifyJwsSignatureFun = VerifyJwsSignature(processedCriticalHeaders = setOf("x5t#o")),
     val clock: Clock = Clock.System,
 ) : VerifyLoTEFun {
 
@@ -64,14 +66,14 @@ class VerifyLoTE @JvmOverloads constructor(
         inForce: ListOfTrustedEntities?,
     ): KmmResult<ListOfTrustedEntities> = catching {
         val now = clock.now()
-        val jws = JwsCompact(signedLote)
-        val signingCertificate = jws.jwsHeader.certificateChain
+        val jws = JwsCompact<JwsHeaderLegacy, TrustListPayload>(signedLote)
+        val signingCertificate = jws.header.certificateChain
             .requireTrustedSigningCertificate(trustedSigners, now)
         VerifyJwsObjectJades(VerifyJwsObjectFun {
             verifyJwsSignature(it, signingCertificate.publicKey)
         }).invoke(jws).getOrThrow()
 
-        val lote = jws.getPayload<TrustListPayload>().getOrThrow().loTe
+        val lote = jws.payload.loTe
         val information = requireNotNull(lote.listAndSchemeInformation) { "LoTE has no ListAndSchemeInformation" }
         val organization = signingCertificate.organizationName
         require(information.schemeOperatorName.any { it.value.equals(organization, ignoreCase = true) }) {

@@ -1,6 +1,6 @@
 package at.asitplus.wallet.openid.dcql
 
-import at.asitplus.awesn1.Asn1EncapsulatingOctetString
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
@@ -8,11 +8,12 @@ import at.asitplus.iso.Document
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.openid.dcql.DCQLQuery
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.pki.X509CertificateExtension
+import at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueIsoMdoc
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issuePlainJwt
@@ -346,14 +347,9 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         val issuerAuth = issued.issuerSigned.issuerAuth
         // ISO/IEC DIS 18013-5:2026, 12.3.4: "An mdoc reader should support the presence of the x5chain element in the
         // protected header"; not signed again, as matching does not verify signatures, validation does
-        val protectedChainIssuerAuth = CoseSigned.create(
-            protectedHeader = issuerAuth.protectedHeader.copy(
-                certificateChain = issuerAuth.unprotectedHeader.shouldNotBeNull().certificateChain.shouldNotBeNull()
-            ),
-            unprotectedHeader = issuerAuth.unprotectedHeader?.copy(certificateChain = null),
-            payload = issuerAuth.payload,
-            signature = issuerAuth.signature,
-            payloadSerializer = MobileSecurityObject.serializer(),
+        val protectedChainIssuerAuth = issuerAuth.reassembled(
+            protectedHeader = coseCompliantSerializer.encodeToByteArray(issuerAuth.header),
+            unprotectedHeader = CoseHeaderLegacy(),
         )
         val issuerSigned = IssuerSigned.fromIssuerSignedItems(
             namespacedItems = issued.issuerSigned.namespaces.shouldNotBeNull()
@@ -435,20 +431,17 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         )
         val issued = issueIsoMdoc(issuer, EphemeralKeyWithoutCert()).shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
         val issuerAuth = issued.issuerSigned.issuerAuth
-        val header = issuerAuth.unprotectedHeader.shouldNotBeNull()
-        // The x5chain is not signed, so anyone can add a certificate issued under the requested authority to it
+        // The x5chain is not signed, so anyone can add a certificate issued under the requested authority to it; the
+        // unprotected header of the issued IssuerAuth holds nothing but the x5chain
         val issuerSigned = IssuerSigned.fromIssuerSignedItems(
             namespacedItems = issued.issuerSigned.namespaces.shouldNotBeNull()
                 .mapValues { namespace -> namespace.value.entries.map { it.value } },
-            issuerAuth = CoseSigned.create(
-                protectedHeader = issuerAuth.protectedHeader,
-                unprotectedHeader = header.copy(
-                    certificateChain = header.certificateChain.orEmpty() +
-                            authority.getCertificate().shouldNotBeNull().encodeToDer()
+            issuerAuth = issuerAuth.reassembled(
+                protectedHeader = issuerAuth.raw.plainProtectedHeader,
+                unprotectedHeader = CoseHeaderLegacy(
+                    certificateChain = issuerAuth.header.certificateChain.orEmpty() +
+                            authority.getCertificate().shouldNotBeNull().asn1.toDer()
                 ),
-                payload = issuerAuth.payload,
-                signature = issuerAuth.signature,
-                payloadSerializer = MobileSecurityObject.serializer(),
             ),
         )
         // A verifier that trusts the signing certificate itself, and so not the certificates transported with it
@@ -570,3 +563,18 @@ private suspend fun Issuer.IssuedCredential.VcSdJwt.presentWithoutHolderBinding(
         context = PresentationContext(challenge = "challenge", audience = "verifier", requireHolderBinding = false),
         policy = integrityOnlyPolicy,
     ).presentation.shouldNotBeNull()
+
+/**
+ * This `COSE_Sign1` with [protectedHeader] and [unprotectedHeader], but its payload and signature, encoded by hand, as
+ * the message API only creates messages it signs itself.
+ */
+private fun CoseSign1<CoseHeaderLegacy, MobileSecurityObject>.reassembled(
+    protectedHeader: ByteArray,
+    unprotectedHeader: CoseHeaderLegacy,
+) = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(
+    byteArrayOf(0x84.toByte()) +
+            coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), protectedHeader) +
+            coseCompliantSerializer.encodeToByteArray(unprotectedHeader) +
+            coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), raw.plainPayload.shouldNotBeNull()) +
+            coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), raw.plainSignature)
+)

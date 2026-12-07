@@ -6,9 +6,7 @@ import at.asitplus.openid.OpenIdConstants.AUTH_METHOD_ATTEST_JWT_CLIENT_AUTH_DPO
 import at.asitplus.openid.OpenIdConstants.ClientAttestationPopMethod
 import at.asitplus.openid.PushedAuthenticationResponseParameters
 import at.asitplus.openid.RequestParameters
-import at.asitplus.signum.indispensable.josef.ClientStatus
-import at.asitplus.signum.indispensable.josef.JsonWebToken
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
@@ -16,9 +14,12 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
+import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.BuildClientAttestationJwt
@@ -56,7 +57,7 @@ val OAuth2ClientAttestationDpopCombinedTest by matrixSuite {
         runBlocking {
             val walletProviderCa = TestCertificateAuthority()
             val walletProviderCaCert = walletProviderCa.certificate
-            val attesterBackend = SignJwt<JsonWebToken>(walletProviderCa.issue(), JwsHeaderCertOrJwk())
+            val attesterBackend = SignJwt<JwtPayloadLegacy>(walletProviderCa.issue(), JwsHeaderCertOrJwk())
             val client = OAuth2Client()
             val scope = randomString()
 
@@ -93,18 +94,22 @@ val OAuth2ClientAttestationDpopCombinedTest by matrixSuite {
                 )
             }
 
+            val combinedOnly = serverWith(ClientAttestationPopMethod.DpopCombined)
+            val normalOnly = serverWith(ClientAttestationPopMethod.AttestationPopJwt)
+            val bothModes = serverWith(
+                ClientAttestationPopMethod.AttestationPopJwt,
+                ClientAttestationPopMethod.DpopCombined,
+            )
+
             object {
                 val scope = scope
                 val client = client
                 val clientKey = clientKey
                 val clientAttestation = clientAttestation
                 val attesterBackend = attesterBackend
-                val combinedOnly = serverWith(ClientAttestationPopMethod.DpopCombined)
-                val normalOnly = serverWith(ClientAttestationPopMethod.AttestationPopJwt)
-                val bothModes = serverWith(
-                    ClientAttestationPopMethod.AttestationPopJwt,
-                    ClientAttestationPopMethod.DpopCombined,
-                )
+                val combinedOnly = combinedOnly
+                val normalOnly = normalOnly
+                val bothModes = bothModes
 
                 /**
                  * A request carrying both proofs, which no conformant client sends: draft-10 7 has the AS advertise
@@ -142,8 +147,8 @@ val OAuth2ClientAttestationDpopCombinedTest by matrixSuite {
                     server: SimpleAuthorizationService = combinedOnly,
                     url: String = "https://example.com/",
                     method: HttpMethod = HttpMethod.Post,
-                    attestation: JwsCompactTyped<JsonWebToken> = clientAttestation,
-                    dpopSigner: SignJwtFun<JsonWebToken> = SignJwt(clientKey, JwsHeaderJwk()),
+                    attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = clientAttestation,
+                    dpopSigner: SignJwtFun<JwtPayloadLegacy> = SignJwt(clientKey, JwsHeaderJwk()),
                 ): RequestInfo {
                     val dpop = BuildDPoPHeader(
                         signDpop = dpopSigner,

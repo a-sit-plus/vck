@@ -8,12 +8,13 @@ import at.asitplus.openid.RequestParametersFrom.SerialNames.PARAMETERS
 import at.asitplus.openid.RequestParametersFrom.SerialNames.PARENT
 import at.asitplus.openid.RequestParametersFrom.SerialNames.URL
 import at.asitplus.signum.indispensable.io.TransformingSerializerTemplate
-import at.asitplus.signum.indispensable.josef.JWS
+import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsFlattened
-import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.JwsGeneral
-import at.asitplus.signum.indispensable.josef.JwsTyped
+import at.asitplus.signum.indispensable.josef.JwsRaw
+import at.asitplus.signum.indispensable.josef.typed
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import io.ktor.http.*
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -46,7 +47,7 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
     @SerialName(PARAMETERS)
     val parameters: T,
     @SerialName(JWS)
-    val jws: JWS? = null,
+    val jws: JwsRaw? = null,
     @SerialName(JSON_STRING)
     val jsonString: String? = null,
     @Serializable(UrlSerializer::class)
@@ -69,8 +70,7 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
     constructor(value: RequestParametersFrom<T>) : this(
         parameters = value.parameters,
         jws = when (value) {
-            is RequestParametersFrom.Jws -> value.jws
-            is RequestParametersFrom.RequestParametersSigned -> value.jwsTyped.jws
+            is RequestParametersFrom.RequestParametersSigned -> value.jws
             else -> null
         },
         jsonString = when (value) {
@@ -101,7 +101,7 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
     fun toRequestParametersFrom(): RequestParametersFrom<T> = when {
         protocol == ExchangeProtocolIdentifier.OpenId4VpV1Multisigned ->
             RequestParametersFrom.OpenId4VpDcApiMultiSigned(
-                jwsTyped = JwsTyped(requireJwsGeneral(), requireAuthenticationRequestParameters()),
+                jwsTyped = requireJwsGeneral().typed(AuthenticationRequestParameters.serializer(), JwsHeaderLegacy.serializer()),
                 credentialIds = requireCredentialIds(),
                 callingPackageName = requireCallingPackageName(),
                 callingOrigin = requireCallingOrigin(),
@@ -109,7 +109,7 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
 
         protocol == ExchangeProtocolIdentifier.OpenId4VpV1Signed ->
             RequestParametersFrom.OpenId4VpDcApiSigned(
-                jwsTyped = JwsTyped(requireJwsCompact(), requireAuthenticationRequestParameters()),
+                jwsTyped = requireJwsCompact().typed(AuthenticationRequestParameters.serializer(), JwsHeaderLegacy.serializer()),
                 credentialIds = requireCredentialIds(),
                 callingPackageName = requireCallingPackageName(),
                 callingOrigin = requireCallingOrigin(),
@@ -133,7 +133,7 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
                 callingOrigin = requireCallingOrigin(),
             ).cast()
 
-        jws is JwsFlattened -> throw UnsupportedOperationException("Not implemented yet")
+        jws is JwsFlattened.Raw -> throw UnsupportedOperationException("Not implemented yet")
 
         jsonString != null ->
             RequestParametersFrom.Json(
@@ -168,12 +168,12 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
         parameters as? RequestParametersFrom.IsoMdocDcApi.IsoMdocRequestWrapper
             ?: throw SerializationException("Expected IsoMdocRequestWrapper for protocol $protocol")
 
-    private fun requireJwsCompact(): JwsCompact =
-        jws as? JwsCompact
+    private fun requireJwsCompact(): JwsCompact.Raw =
+        jws as? JwsCompact.Raw
             ?: throw SerializationException("Expected compact JWS for protocol $protocol")
 
-    private fun requireJwsGeneral(): JwsGeneral =
-        jws as? JwsGeneral
+    private fun requireJwsGeneral(): JwsGeneral.Raw =
+        jws as? JwsGeneral.Raw
             ?: throw SerializationException("Expected general JWS for protocol $protocol")
 
     private fun requireJsonString(): String =

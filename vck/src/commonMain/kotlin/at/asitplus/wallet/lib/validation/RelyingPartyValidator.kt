@@ -3,16 +3,18 @@ package at.asitplus.wallet.lib.validation
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.etsi.relyingParty.WrpPayload
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants.ClientIdScheme
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsGeneral
 import at.asitplus.signum.indispensable.josef.JwsHeader
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.agent.validation.relyingParty.AuthenticatedReader
@@ -23,6 +25,8 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.UnsupportedWrpReques
 import at.asitplus.wallet.lib.agent.validation.relyingParty.WrpRegistrationCertificate
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.jwsHeader
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlinx.serialization.decodeFromByteArray
 import kotlin.jvm.JvmOverloads
@@ -30,6 +34,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Validates the wallet-relying party behind a request, as a wallet: its access certificate (WRPAC), which has
@@ -60,12 +65,14 @@ class RelyingPartyValidator @JvmOverloads constructor(
         policy: ValidationPolicy,
     ): RelyingPartyValidationResult = when (request) {
         is RequestParametersFrom.Jws<*> -> extractSigned(
-            jws = request.jws as? JwsCompact,
+            jws = (request.jws as? JwsCompact.Raw)?.let { raw ->
+                catchingUnwrapped { raw.typed<JwsHeaderLegacy, JsonElement>() }.getOrNull()
+            },
             parameters = request.parameters as? AuthenticationRequestParameters,
         )
 
         is RequestParametersFrom.OpenId4VpDcApiSigned -> extractSigned(
-            jws = request.jwsTyped.jws,
+            jws = request.jwsTyped,
             parameters = request.parameters
         )
 
@@ -174,11 +181,14 @@ class RelyingPartyValidator @JvmOverloads constructor(
         signed: RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>?,
         at: TimeScope,
     ): TrustValidation {
-        val attestation = (signed?.jwsTyped?.jws as? JwsCompact)?.jwsHeader?.attestationJwt
+        val attestationJwt = (signed?.jws as? JwsCompact.Raw)?.let { catchingUnwrapped { it.jwsHeader }.getOrNull() }
+            ?.attestationJwt
             ?: return TrustValidation(Blocked(IllegalArgumentException("The request has no verifier attestation")))
         val attesters = trust.verifierAttesters
             ?: return TrustValidation(Blocked(IllegalStateException("No verifier attesters configured")))
-        val chain = attestation.jwsHeader.certificateChain
+        val attestation = catchingUnwrapped { attestationJwt.typed<JwsHeaderLegacy, JsonElement>() }
+            .getOrElse { return TrustValidation(Failed(it), source = VERIFIER_ATTESTERS) }
+        val chain = attestation.header.certificateChain
         val outcome = if (chain != null) {
             checkTrust(chain, attesters.certificates?.invoke(), at, TrustRule.ISSUED_BY_ANCHOR_OR_LISTED)
         } else {
@@ -223,11 +233,13 @@ class RelyingPartyValidator @JvmOverloads constructor(
     }
 
     private fun RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>.firstHeader():
-            JwsHeader? = when (val jws = jwsTyped.jws) {
-        is JwsCompact -> jws.jwsHeader
-        is JwsGeneral -> jws.jwsHeaders.firstOrNull()
-        else -> null
-    }
+            JwsHeader? = catchingUnwrapped {
+        when (val jws = jws) {
+            is JwsCompact.Raw -> jws.typed<JwsHeaderLegacy, JsonElement>().header
+            is JwsGeneral.Raw -> jws.typed<JwsHeaderLegacy, JsonElement>().headers.firstOrNull()
+            else -> null
+        }
+    }.getOrNull()
 
     private suspend fun validate(
         request: ExtractedRequest,
@@ -336,14 +348,14 @@ class RelyingPartyValidator @JvmOverloads constructor(
 
     /** A JAR, signed with the leaf of its `x5c`, with one WRPRC in `verifier_info` for its DCQL query. */
     private suspend fun extractSigned(
-        jws: JwsCompact?,
+        jws: JwsCompact<JwsHeader, *>?,
         parameters: AuthenticationRequestParameters?,
     ): ExtractedRequest {
         if (jws == null)
             return unsigned("The request is no signed authorization request")
         if (parameters == null)
             return unsupported("The request is no authorization request")
-        val chain = jws.jwsHeader.certificateChain?.takeIf { it.isNotEmpty() }
+        val chain = jws.header.certificateChain?.takeIf { it.isNotEmpty() }
         val requestData = catchingUnwrapped {
             requireNotNull(parameters.clientId) { "The request has no client_id" }
             requireNotNull(parameters.dcqlQuery) { "The request has no DCQL query" }
@@ -416,7 +428,7 @@ class RelyingPartyValidator @JvmOverloads constructor(
                     "A DocRequest has no registration certificate, while others have one"
                 )
             val certificate = catchingUnwrapped {
-                val cose = coseCompliantSerializer.decodeFromByteArray<CoseSigned<ByteArray>>(encoded)
+                val cose = coseCompliantSerializer.decodeFromByteArray<CoseSign1<CoseHeaderLegacy, ByteArray>>(encoded)
                 WrpRegistrationCertificate.WrpCwtRegistrationCertificate(
                     cose = cose,
                     payload = parseWrprcCose(cose),

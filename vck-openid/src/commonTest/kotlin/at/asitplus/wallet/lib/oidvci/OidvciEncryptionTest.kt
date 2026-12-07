@@ -521,12 +521,18 @@ val OidvciEncryptionTest by matrixSuite {
             val request = CredentialRequestParameters(credentialResponseEncryption = responseEncryption)
 
             shouldThrow<OAuth2Exception.InvalidEncryptionParameters> {
-                IssuerEncryptionService(supportedJweAlgorithms = emptySet()).encryptResponse(
+                IssuerEncryptionService(
+                    supportedJweAlgorithms = emptySet(),
+                    decryptionKeyMaterial = EphemeralKeyWithoutCert(),
+                ).encryptResponse(
                     CredentialResponseParameters(), request
                 )
             }
             shouldThrow<OAuth2Exception.InvalidEncryptionParameters> {
-                IssuerEncryptionService(supportedJweEncryptionAlgorithms = emptySet()).encryptResponse(
+                IssuerEncryptionService(
+                    supportedJweEncryptionAlgorithms = emptySet(),
+                    decryptionKeyMaterial = EphemeralKeyWithoutCert(),
+                ).encryptResponse(
                     CredentialResponseParameters(), request
                 )
             }

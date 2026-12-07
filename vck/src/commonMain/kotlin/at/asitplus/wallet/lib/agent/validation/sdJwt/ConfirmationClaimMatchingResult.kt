@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.agent.validation.sdJwt
 
 import at.asitplus.signum.indispensable.PublicKey
-import at.asitplus.signum.indispensable.josef.ConfirmationClaim
+import at.asitplus.wallet.lib.jws.ConfirmationClaim
 
 data class ConfirmationClaimMatchingResult(
     val confirmationClaim: ConfirmationClaim?,

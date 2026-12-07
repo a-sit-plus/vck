@@ -1,6 +1,6 @@
 package at.asitplus.iso
 
-import at.asitplus.catchingUnwrapped
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import io.github.aakira.napier.Napier
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.InternalSerializationApi
@@ -25,34 +25,12 @@ object ZkSystemSpecSerializer : KSerializer<ZkSystemSpec> {
         element(ZkSystemSpec.PROP_PARAMS, ZkSystemParamsMapSerializer("dummy").descriptor)
     }
     override fun deserialize(decoder: Decoder): ZkSystemSpec {
-        var id: String? = null
-        var system: String? = null
-        var params: Map<String, Any>? = null
-
-        decoder.decodeStructure(descriptor) {
-            while (true) {
-                val name = decodeStringElement(descriptor, 0)
-                val index = descriptor.getElementIndex(name)
-
-                when(name) {
-                    ZkSystemSpec.PROP_ZK_SYSTEM_ID -> id = decodeStringElement(descriptor, index)
-                    ZkSystemSpec.PROP_SYSTEM -> system = decodeStringElement(descriptor, index)
-                    ZkSystemSpec.PROP_PARAMS -> {
-                        params = decodeSerializableElement(
-                            descriptor, index,
-                            ZkSystemParamsMapSerializer(system ?: "")
-                        )
-                    }
-                }
-
-                if (id != null && system != null && params != null) break
-            }
-        }
-
+        val entries = decoder.decodeCborRaw().entriesByTextKey("ZkSystemSpec")
+        val system = entries[ZkSystemSpec.PROP_SYSTEM]?.text() ?: error("Missing system")
         return ZkSystemSpec(
-            id = id ?: error("Missing id"),
-            system = system ?: error("Missing system"),
-            params = params ?: error("Missing params"),
+            id = entries[ZkSystemSpec.PROP_ZK_SYSTEM_ID]?.text() ?: error("Missing id"),
+            system = system,
+            params = entries[ZkSystemSpec.PROP_PARAMS]?.decodeZkSystemParams(system) ?: error("Missing params"),
         )
     }
 
@@ -80,11 +58,8 @@ internal class ZkSystemParamsMapSerializer(
             MapSerializer(entrySerializer.keySerializer, entrySerializer.valueSerializer).serialize(encoder, value)
         }
     }
-    override fun deserialize(decoder: Decoder): Map<String, Any> {
-        return ParamMapEntrySerializer().let {entrySerializer ->
-            MapSerializer(entrySerializer.keySerializer, entrySerializer.valueSerializer).deserialize(decoder)
-        }
-    }
+    override fun deserialize(decoder: Decoder): Map<String, Any> =
+        decoder.decodeCborRaw().decodeZkSystemParams(systemName)
 
     private inner class ParamMapEntrySerializer {
         lateinit var currentKey: String
@@ -126,21 +101,22 @@ internal class ZkSystemParamsMapSerializer(
 
             }
 
-            override fun deserialize(decoder: Decoder): Any {
-                ZkSystemParamRegistry.lookupSerializer(systemName, currentKey)?.let { serializer ->
-                    @Suppress("UNCHECKED_CAST")
-                    return decoder.decodeSerializableValue(serializer)
-                        ?: error("Null value for param '$currentKey' is not supported")
-                }
-                Napier.d("param '$currentKey' not registered, using fallbacks to")
-                catchingUnwrapped { return decoder.decodeString() }
-                catchingUnwrapped { return decoder.decodeLong() }
-                catchingUnwrapped { return decoder.decodeDouble() }
-                catchingUnwrapped { return decoder.decodeBoolean() }
-
-                error("Could not decode param '$currentKey' for system '$systemName'")
-            }
+            // Decoding reads the whole map at once, see decodeZkSystemParams
+            override fun deserialize(decoder: Decoder): Any =
+                throw UnsupportedOperationException("Decoded by ZkSystemParamsMapSerializer.deserialize")
 
         }
     }
 }
+
+/**
+ * Decodes the parameters of the ZK system [systemName] from this CBOR map: with the serializer registered in
+ * [ZkSystemParamRegistry], or else as a text string, an integer, a floating point number or a boolean.
+ */
+private fun CborRaw.decodeZkSystemParams(systemName: String): Map<String, Any> =
+    entriesByTextKey("ZkSystemParams").mapValues { (key, value) ->
+        ZkSystemParamRegistry.lookupSerializer(systemName, key)?.let { serializer ->
+            value.decodeAs(serializer) ?: error("Null value for param '$key' is not supported")
+        } ?: value.decodePrimitiveElementValue()
+        ?: error("Could not decode param '$key' for system '$systemName'")
+    }
