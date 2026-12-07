@@ -229,7 +229,7 @@ val RemoteOAuth2AuthorizationServerAdapterTest by matrixSuite {
                         JwsContentTypeConstants.TOKEN_INTROSPECTION_JWT,
                         TokenIntrospectionJwtPayload(
                             issuer = issuer,
-                            audience = setOf(OAuth2Client().clientId),
+                            audience = listOf(OAuth2Client().clientId),
                             issuedAt = Clock.System.now(),
                             tokenIntrospection = TokenIntrospectionResponse(
                                 active = true,
@@ -311,7 +311,7 @@ val RemoteOAuth2AuthorizationServerAdapterTest by matrixSuite {
             TokenIntrospectionResponse(
                 active = true,
                 subject = "user",
-                audience = setOf(issuer, "https://other.example.com"),
+                audience = listOf(issuer, "https://other.example.com"),
                 additionalClaims = JsonObject(mapOf("given_name" to JsonPrimitive("Susan"))),
             )
         )

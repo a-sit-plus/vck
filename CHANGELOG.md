@@ -135,6 +135,10 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       4.1.3) and writes a single audience as a string, so tokens and stored entries keep their form. The key proofs of
       `ProofValidator` and client attestation PoPs pass the audience check if their `aud` contains the expected
       audience, also among others (RFC 7519, 4.1.3)
+    - BREAKING: Remove `at.asitplus.openid.JwtAudienceSerializer`, use Signum's
+      `at.asitplus.signum.indispensable.josef.io.JwtAudienceSerializer`, which reads and writes the same JSON.
+      `TokenIntrospectionResponse.audience` is a `List<String>?` and `TokenIntrospectionJwtPayload.audience` a
+      `List<String>`, instead of a `Set<String>`, and `TokenIntrospectionJwtPayload` implements `JwtPayload`
     - JWS names of ECDSA algorithms parse to an algorithm bound to their curve (`ES256` to P-256), COSE identifiers
       such as `-7` to one without a curve: `CredentialRequestProofSupported.supportedSigningAlgorithmsParsed` and
       `ProofKeyRequest.supportedSigningAlgorithms` hold both kinds, compare them with `equalsCryptographically`

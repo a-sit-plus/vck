@@ -854,7 +854,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                     JwsContentTypeConstants.TOKEN_INTROSPECTION_JWT,
                     TokenIntrospectionJwtPayload(
                         issuer = publicContext,
-                        audience = setOf(resourceServer),
+                        audience = listOf(resourceServer),
                         issuedAt = clock.now().truncateToSeconds(),
                         tokenIntrospection = response,
                     ),

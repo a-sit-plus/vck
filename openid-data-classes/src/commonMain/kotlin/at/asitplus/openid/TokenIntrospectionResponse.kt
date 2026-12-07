@@ -4,6 +4,8 @@ import at.asitplus.signum.indispensable.io.InstantLongSerializer
 import at.asitplus.signum.indispensable.io.TransformingSerializerTemplate
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsTypedSerializerTemplate
+import at.asitplus.signum.indispensable.josef.JwtPayload
+import at.asitplus.signum.indispensable.josef.io.JwtAudienceSerializer
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import kotlinx.serialization.KSerializer
@@ -105,7 +107,7 @@ data class TokenIntrospectionResponse(
      */
     @SerialName("aud")
     @Serializable(with = JwtAudienceSerializer::class)
-    val audience: Set<String>? = null,
+    val audience: List<String>? = null,
 
     /**
      * OPTIONAL.  String representing the issuer of this token, as
@@ -190,7 +192,7 @@ value class TokenIntrospectionJwtResponse(
 data class TokenIntrospectionJwtPayload(
     /** REQUIRED. The issuer identifier of the authorization server. */
     @SerialName("iss")
-    val issuer: String,
+    override val issuer: String,
 
     /**
      * REQUIRED. Identifies the resource server receiving the token introspection response; a single string on the
@@ -198,12 +200,12 @@ data class TokenIntrospectionJwtPayload(
      */
     @SerialName("aud")
     @Serializable(with = JwtAudienceSerializer::class)
-    val audience: Set<String>,
+    override val audience: List<String>,
 
     /** REQUIRED. The time when the authorization server created the introspection response. */
     @SerialName("iat")
     @Serializable(with = InstantLongSerializer::class)
-    val issuedAt: Instant,
+    override val issuedAt: Instant,
 
     /**
      * REQUIRED. The members of the token introspection response ([RFC 7662 2.2](https://datatracker.ietf.org/doc/html/rfc7662#section-2.2)).
@@ -212,4 +214,9 @@ data class TokenIntrospectionJwtPayload(
      */
     @SerialName("token_introspection")
     val tokenIntrospection: TokenIntrospectionResponse,
-)
+) : JwtPayload {
+    override val subject: String? get() = null
+    override val notBefore: Instant? get() = null
+    override val expiration: Instant? get() = null
+    override val jwtId: String? get() = null
+}
