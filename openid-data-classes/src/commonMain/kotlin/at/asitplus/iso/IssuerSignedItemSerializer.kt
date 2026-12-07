@@ -1,12 +1,10 @@
 package at.asitplus.iso
 
-import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_DIGEST_ID
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_ELEMENT_ID
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_ELEMENT_VALUE
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_RANDOM
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ByteArraySerializer
@@ -72,8 +70,8 @@ open class IssuerSignedItemSerializer(
     @OptIn(ExperimentalUnsignedTypes::class)
     private fun Any.annotations() =
         when (this) {
-            is LocalDate -> listOf(ValueTags(1004uL))
-            is Instant -> listOf(ValueTags(0uL))
+            is LocalDate -> listOf(ValueTags(TAG_FULL_DATE))
+            is Instant -> listOf(ValueTags(TAG_DATE_TIME))
             else -> emptyList()
         }
 
@@ -99,71 +97,34 @@ open class IssuerSignedItemSerializer(
 
 
     override fun deserialize(decoder: Decoder): IssuerSignedItem {
-        val entries = decoder.decodeCborRaw().entriesByTextKey("IssuerSignedItem")
-        val elementIdInPayload = entries[PROP_ELEMENT_ID]?.text()
-        if (elementIdentifier.isNotBlank() && elementIdInPayload != null && elementIdentifier != elementIdInPayload)
-            throw IllegalArgumentException("Element identifier mismatch")
-        val parsedElementId = elementIdInPayload ?: elementIdentifier.takeIf { it.isNotBlank() }
-        return IssuerSignedItem(
-            digestId = entries[PROP_DIGEST_ID]?.long()?.toUInt() ?: 0U,
-            random = entries[PROP_RANDOM]?.bytes()
-                ?: throw IllegalArgumentException("Missing random"),
-            elementIdentifier = parsedElementId
-                ?: throw IllegalArgumentException("Missing element identifier"),
-            elementValue = entries[PROP_ELEMENT_VALUE]?.decodeAnything(parsedElementId)
-                ?: throw IllegalArgumentException("Missing element value"),
-        )
-    }
-
-    private fun CborRaw.decodeAnything(elementIdentifier: String?): Any {
         if (namespace.isBlank())
             throw IllegalArgumentException("Can not decode $elementIdentifier without namespace")
-
-        decodeRegisteredElementValue(namespace, elementIdentifier)?.let { return it }
-
-        // These are the ones that map to different CBOR data types, the rest don't, so if it is not registered, we'll
-        // lose type information
-        decodePrimitiveElementValue()?.let { return it }
-
-        // Any sensible credential implementation should have registered a custom CborCredentialSerializer
-        if (type == CborRaw.Type.BYTE_STRING) return decodeGenericElementValue(bytes())
-
-        throw IllegalArgumentException("Could not decode value for $elementIdentifier")
+        return deserialize(decoder.decodeCborRaw())
     }
 
-    /** Decodes the `IssuerSignedItem` [item] of an [IssuerSignedList], see [IssuerSignedListSerializer]. */
-    internal fun deserializeFromList(item: CborRaw): IssuerSignedItem {
+    /**
+     * Decodes the `IssuerSignedItem` [item], e.g. one of an [IssuerSignedList], see [IssuerSignedListSerializer].
+     *
+     * Decodes the element value with the serializer registered in [CborCredentialSerializer] for [namespace] and the
+     * element identifier, or else by its CBOR type and tags, e.g. a text string tagged as a full-date (1004) as a
+     * [LocalDate], see [decodeByCborType]. Values of other types without a registered serializer, e.g. maps, are kept
+     * as their encoded bytes.
+     */
+    internal fun deserialize(item: CborRaw): IssuerSignedItem {
         val entries = item.entriesByTextKey("IssuerSignedItem")
         fun entry(name: String) = entries[name] ?: throw IllegalArgumentException("Missing $name")
-        val digestId = entry(PROP_DIGEST_ID).decodeAs(ULong.serializer()).toUInt()
-        val random = entry(PROP_RANDOM).decodeAs(ByteArraySerializer())
         val elementId = entry(PROP_ELEMENT_ID).text()
-        if (elementIdentifier.isNotBlank() && elementIdentifier != elementId) {
+        if (elementIdentifier.isNotBlank() && elementIdentifier != elementId)
             throw IllegalArgumentException("Element identifier mismatch")
+        val elementValue = entry(PROP_ELEMENT_VALUE).let {
+            it.decodeRegisteredElementValue(namespace, elementId) ?: it.decodeByCborType() ?: it.encoded
         }
-
-        val elementValueBytes = entry(PROP_ELEMENT_VALUE).encoded
-        val elementValue = CborCredentialSerializer.lookupSerializer(namespace, elementId)?.let {
-            catchingUnwrapped {
-                coseCompliantSerializer.decodeFromByteArray(it, elementValueBytes)
-            }.getOrElse {
-                decodeGenericElementValue(elementValueBytes)
-            }
-        } ?: decodeGenericElementValue(elementValueBytes)
-
-        return IssuerSignedItem(digestId, random, elementId, elementValue)
-    }
-
-    private fun decodeGenericElementValue(bytes: ByteArray): Any {
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(LocalDate.serializer(), bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(InstantStringSerializer, bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(String.serializer(), bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(Long.serializer(), bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(Float.serializer(), bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(Double.serializer(), bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(Boolean.serializer(), bytes) }
-        catchingUnwrapped { return coseCompliantSerializer.decodeFromByteArray(ByteArraySerializer(), bytes) }
-        return bytes
+        return IssuerSignedItem(
+            digestId = entry(PROP_DIGEST_ID).decodeAs(ULong.serializer()).toUInt(),
+            random = entry(PROP_RANDOM).decodeAs(ByteArraySerializer()),
+            elementIdentifier = elementId,
+            elementValue = elementValue,
+        )
     }
 
 }

@@ -201,6 +201,17 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: Remove `ReserializableByteStringSerializer`: Signum's `ByteStringWrapperSerializer`, the default
       serializer of `ByteStringWrapper`, writes `serialized` itself, so `DocRequest.itemsRequest`,
       `DeviceRequest.deviceRequestInfo` and `DocRequestInfo.docResponseEncryption` keep their bytes as before
+    - Element values of an `IssuerSignedItem` or a `ZkSignedItem` without a registered serializer are decoded by
+      their CBOR type and tags instead of by trial: a text string tagged as a full-date (1004) is a `LocalDate`, one
+      tagged as a date-time (0) an `Instant`, and an untagged one a `String`, also if it looks like a date; a
+      single-precision floating point number is a `Float`, and a byte string a `ByteArray`. So an unregistered
+      `Instant` survives a round trip. An `IssuerSignedItem` decoded on its own requires `digestID` and
+      `elementIdentifier`, as one in an `IssuerSignedList` does
+    - Fix: `LocalDateOrInstantSerializer` tags its CBOR text string as a full-date (1004) or a date-time (0), so the
+      EU PID's `issuance_date` and `expiry_date` in an mdoc are tagged, and decodes it by its tag. JSON and untagged
+      CBOR still tell them apart by the string's length
+    - BREAKING: Remove `InstantDescriptor` and `LocalDateDescriptor`, which wrote no tag: `LocalDateOrInstantSerializer`
+      writes the tags itself
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

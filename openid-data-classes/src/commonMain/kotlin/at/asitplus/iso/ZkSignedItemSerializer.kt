@@ -56,8 +56,8 @@ open class ZkSignedItemSerializer(private val namespace: String) :
      * (or "date-time"), see [RFC 8943](https://datatracker.ietf.org/doc/html/rfc8943) for [LocalDate] (or "full-date")
      */
     private fun Any.annotations(): List<Annotation> = when (this) {
-        is LocalDate -> listOf(ValueTags(1004uL))
-        is Instant -> listOf(ValueTags(0uL))
+        is LocalDate -> listOf(ValueTags(TAG_FULL_DATE))
+        is Instant -> listOf(ValueTags(TAG_DATE_TIME))
         else -> emptyList()
     }
 
@@ -79,11 +79,7 @@ open class ZkSignedItemSerializer(private val namespace: String) :
 
         decodeRegisteredElementValue(namespace, elementIdentifier)?.let { return it }
 
-        // These are the ones that map to different CBOR data types, the rest don't, so if it is not registered, we'll
-        // lose type information
-        decodePrimitiveElementValue()?.let { return it }
-
-        throw IllegalArgumentException("Could not decode value for $elementIdentifier")
+        return decodeByCborType() ?: throw IllegalArgumentException("Could not decode value for $elementIdentifier")
     }
 
     companion object {

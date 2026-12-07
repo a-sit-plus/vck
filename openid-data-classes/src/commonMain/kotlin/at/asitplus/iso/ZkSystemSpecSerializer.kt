@@ -111,12 +111,12 @@ internal class ZkSystemParamsMapSerializer(
 
 /**
  * Decodes the parameters of the ZK system [systemName] from this CBOR map: with the serializer registered in
- * [ZkSystemParamRegistry], or else as a text string, an integer, a floating point number or a boolean.
+ * [ZkSystemParamRegistry], or else by its CBOR type and tags, see [decodeByCborType].
  */
 private fun CborRaw.decodeZkSystemParams(systemName: String): Map<String, Any> =
     entriesByTextKey("ZkSystemParams").mapValues { (key, value) ->
         ZkSystemParamRegistry.lookupSerializer(systemName, key)?.let { serializer ->
             value.decodeAs(serializer) ?: error("Null value for param '$key' is not supported")
-        } ?: value.decodePrimitiveElementValue()
+        } ?: value.decodeByCborType()
         ?: error("Could not decode param '$key' for system '$systemName'")
     }

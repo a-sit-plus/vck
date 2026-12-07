@@ -82,7 +82,7 @@ open class IssuerSignedListSerializer(private val namespace: String) : KSerializ
                 }
                 val readBytes = decoder.decodeSerializableValue(ByteArraySerializer())
                 entries += ByteStringWrapper(
-                    IssuerSignedItemSerializer(namespace, "").deserializeFromList(CborRaw.deserialize(readBytes)),
+                    IssuerSignedItemSerializer(namespace, "").deserialize(CborRaw.deserialize(readBytes)),
                     readBytes
                 )
             }
