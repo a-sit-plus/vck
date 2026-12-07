@@ -708,6 +708,58 @@ val OidvciAttestationTest by matrixSuite {
                 .parsing.shouldBeInstanceOf<CheckOutcome.Failed>()
         }
 
+        test("a JWT proof whose aud lists the credential issuer among others passes (RFC 7519, 4.1.3)") {
+            val validator = ProofValidator()
+            val nonce = validator.nonce().clientNonce
+            val proof = SignJwt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                it.clientKeyMaterial,
+                JwsHeaderJwk(),
+                JwsHeaderOpenId4VciProof,
+            )(
+                OpenIdConstants.PROOF_JWT_TYPE,
+                JwtPayloadOpenId4VciProof(
+                    audience = listOf("https://other.example", PUBLIC_CONTEXT),
+                    issuedAt = System.now(),
+                    nonce = nonce,
+                ),
+                JwtPayloadOpenId4VciProof.serializer(),
+            ).getOrThrow()
+
+            val validation = validator.validateProofs(
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(proof.raw))),
+                strictPolicy,
+            )
+
+            validation.proofs.single().report.checks.shouldBeInstanceOf<JwtProofChecks>()
+                .audience shouldBe CheckOutcome.Passed
+        }
+
+        test("a JWT proof whose aud does not list the credential issuer fails the audience check") {
+            val validator = ProofValidator()
+            val nonce = validator.nonce().clientNonce
+            val proof = SignJwt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                it.clientKeyMaterial,
+                JwsHeaderJwk(),
+                JwsHeaderOpenId4VciProof,
+            )(
+                OpenIdConstants.PROOF_JWT_TYPE,
+                JwtPayloadOpenId4VciProof(
+                    audience = listOf("https://other.example"),
+                    issuedAt = System.now(),
+                    nonce = nonce,
+                ),
+                JwtPayloadOpenId4VciProof.serializer(),
+            ).getOrThrow()
+
+            val validation = validator.validateProofs(
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(proof.raw))),
+                strictPolicy,
+            )
+
+            validation.proofs.single().report.checks.shouldBeInstanceOf<JwtProofChecks>()
+                .audience.shouldBeInstanceOf<CheckOutcome.Failed>()
+        }
+
         test("reject key attestation with algorithm not in custom supportedAlgorithms") {
             // ProofValidator restricted to ES256 only; ES384 is in DEFAULT_WALLET_ATTESTATION_ALGORITHMS
             // but must not be accepted here.

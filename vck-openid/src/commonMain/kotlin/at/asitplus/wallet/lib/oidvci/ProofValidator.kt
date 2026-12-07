@@ -246,7 +246,7 @@ class ProofValidator @JvmOverloads constructor(
                 } else Passed
             } ?: Blocked(),
             nonce = nonceOutcome(payload.nonce),
-            audience = if (payload.audience?.singleOrNull() == publicContext) Passed
+            audience = if (payload.audience?.contains(publicContext) == true) Passed
             else Failed(InvalidProof("invalid audience: ${payload.audience}")),
         )
         val report = ValidationReport.jwtProof(checks, keyAttestation?.result?.report, evaluatedAt)

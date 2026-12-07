@@ -470,6 +470,16 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
             }
         }
 
+        test("accept client attestation PoP whose aud lists the issuer among others (RFC 7519, 4.1.3)") {
+            val pop = it.signPop(
+                it.freshPop().payload.copy(audience = listOf("https://other.example", AUTHORIZATION_SERVER))
+            )
+
+            val response = it.par(clientAttestationPop = pop)
+
+            response.shouldBeInstanceOf<PushedAuthenticationResponseParameters>()
+        }
+
         test("reject client attestation PoP without aud") {
             val pop = it.signPop(it.freshPop().payload.copy(audience = null))
 

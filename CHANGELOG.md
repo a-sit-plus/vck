@@ -133,7 +133,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: The `audience` of JWT claims is a `List<String>?`, as Signum's `JwtPayload` requires, e.g. of
       `JwtPayloadOpenId4VciProof` and `JwtPayloadClientAttestationPop`. It reads a string or an array (RFC 7519,
       4.1.3) and writes a single audience as a string, so tokens and stored entries keep their form. The key proofs of
-      `ProofValidator` and client attestation PoPs need the expected audience as their only one
+      `ProofValidator` and client attestation PoPs pass the audience check if their `aud` contains the expected
+      audience, also among others (RFC 7519, 4.1.3)
     - JWS names of ECDSA algorithms parse to an algorithm bound to their curve (`ES256` to P-256), COSE identifiers
       such as `-7` to one without a curve: `CredentialRequestProofSupported.supportedSigningAlgorithmsParsed` and
       `ProofKeyRequest.supportedSigningAlgorithms` hold both kinds, compare them with `equalsCryptographically`

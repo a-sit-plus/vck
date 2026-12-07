@@ -243,10 +243,10 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
             time = popTime(payload, policy, evaluatedAt),
             audience = when {
                 issuerIdentifier == null -> NotApplicable
-                payload.audience?.singleOrNull() == issuerIdentifier -> Passed
+                payload.audience?.contains(issuerIdentifier) == true -> Passed
                 else -> Failed(
                     InvalidClient(
-                        "client attestation PoP aud '${payload.audience}' does not match issuer '$issuerIdentifier'"
+                        "client attestation PoP aud '${payload.audience}' does not contain issuer '$issuerIdentifier'"
                     )
                 )
             },
