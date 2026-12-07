@@ -14,8 +14,9 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestationPop
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithCnf
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithCnfFun
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService.Companion.DEFAULT_WALLET_ATTESTATION_ALGORITHMS
@@ -167,8 +168,8 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
      * The checks of the proof of possession: a client attestation PoP JWT, or the DPoP proof in [DpopCombined].
      */
     private suspend fun possession(
-        pop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>?,
-        attestation: JwtPayloadLegacy,
+        pop: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestationPop>?,
+        attestation: JwtPayloadClientAttestation,
         validatedClientKey: JsonWebKey?,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
@@ -189,7 +190,10 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     }
 
     /** "The public key from the DPoP proof's jwk header [...] MUST match the cnf key" (6) */
-    private fun dpopKeyMatches(validatedClientKey: JsonWebKey?, attestation: JwtPayloadLegacy): CheckOutcome {
+    private fun dpopKeyMatches(
+        validatedClientKey: JsonWebKey?,
+        attestation: JwtPayloadClientAttestation,
+    ): CheckOutcome {
         val dpopPublicKey = validatedClientKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?: return Failed(InvalidClient("DPoP header missing"))
         val cnfPublicKey = attestation.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
@@ -205,8 +209,8 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
      * also accepted as `nonce`, as in earlier drafts.
      */
     private suspend fun popJwtPossession(
-        pop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
-        attestation: JwtPayloadLegacy,
+        pop: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestationPop>,
+        attestation: JwtPayloadClientAttestation,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
     ): ClientAttestationPossession {
@@ -255,7 +259,11 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     }
 
     /** "the creation time of the JWT [...] is within an acceptable window" (5.2), never relaxed by [policy]. */
-    private fun popTime(payload: JwtPayloadLegacy, policy: ValidationPolicy, evaluatedAt: Instant): CheckOutcome {
+    private fun popTime(
+        payload: JwtPayloadClientAttestationPop,
+        policy: ValidationPolicy,
+        evaluatedAt: Instant,
+    ): CheckOutcome {
         val issuedAt = payload.issuedAt ?: return Blocked()
         val expiration = payload.expiration
         return when {
@@ -280,7 +288,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
         ClientAttestationPossession(Passed, Failed(cause), Blocked(), Blocked(), Blocked())
 
     /** The challenge in `challenge`, or in `nonce` as in earlier drafts. */
-    private val JwtPayloadLegacy.attestationChallenge: String?
+    private val JwtPayloadClientAttestationPop.attestationChallenge: String?
         get() = challenge ?: nonce
 }
 

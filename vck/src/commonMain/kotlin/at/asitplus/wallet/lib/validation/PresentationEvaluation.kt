@@ -12,7 +12,7 @@ import at.asitplus.wallet.lib.data.VcDataModelConstants
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws
 import at.asitplus.wallet.lib.deviceAuthenticationBytes
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import at.asitplus.wallet.lib.verifyDeviceMac
 import kotlinx.serialization.json.JsonObject
@@ -108,7 +108,7 @@ internal suspend fun evaluateSdJwtPresentation(
     }
     val keyBinding = catchingUnwrapped {
         require(keyBindingJwt.isNotEmpty()) { "The request requires a key binding JWT" }
-        JwsCompact<JwsHeaderLegacy, KeyBindingJws>(keyBindingJwt).also {
+        JwsCompact<JwsHeaderRfc7515, KeyBindingJws>(keyBindingJwt).also {
             val type = it.header.type
             // RFC 9901, 4.3 and 7.3 step 5.d
             require(type.equals(JwsContentTypeConstants.KB_JWT, ignoreCase = true)) {
@@ -195,7 +195,7 @@ internal suspend fun evaluateVpJwtPresentation(
     complete: CredentialValidationCompletion,
 ): PresentationEvaluation {
     val vpJws = catchingUnwrapped {
-        JwsCompact<JwsHeaderLegacy, VerifiablePresentationJws>(input.compact).also {
+        JwsCompact<JwsHeaderRfc7515, VerifiablePresentationJws>(input.compact).also {
             require(it.payload.vp.type == VcDataModelConstants.VERIFIABLE_PRESENTATION) {
                 "Not a verifiable presentation"
             }

@@ -30,8 +30,9 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.RequestInfo
@@ -141,7 +142,7 @@ val OidvciSameScopeTest by matrixSuite {
             val serializedCredential = credential.credentials.shouldNotBeEmpty()
                 .first().credentialString.shouldNotBeNull()
 
-            JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+            JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
                 serializedCredential
             ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>()
         }
@@ -253,7 +254,7 @@ val OidvciSameScopeTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = it.mapper,
             )
-            val signDpop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
+            val signDpop = SignJwt<JwtPayloadDpop>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
 
             val requestOptions = setOf(
                 RequestOptions(AtomicAttribute2023, SD_JWT),
@@ -357,7 +358,7 @@ val OidvciSameScopeTest by matrixSuite {
 }
 
 private fun String.assertSdJwtReceived(): Int =
-    JwsCompact<JwsHeaderLegacy, VerifiableCredentialSdJwt>(
+    JwsCompact<JwsHeaderSdJwtVc, VerifiableCredentialSdJwt>(
         substringBefore("~")
     ).payload.disclosureDigests
         .shouldNotBeNull()

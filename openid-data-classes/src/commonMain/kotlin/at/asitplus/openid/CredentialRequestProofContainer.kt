@@ -4,9 +4,10 @@ import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsCompactRawStringSerializer
 import at.asitplus.signum.indispensable.josef.typed
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
-import at.asitplus.wallet.lib.jws.KeyAttestationJwt
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VciProof
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadKeyAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadOpenId4VciProof
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -32,15 +33,15 @@ data class CredentialRequestProofContainer(
     val attestation: Set<@Serializable(JwsCompactRawStringSerializer::class) JwsCompact.Raw>? = null,
 ) {
 
-    val jwtParsed: Collection<JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>>? by lazy {
+    val jwtParsed: Collection<JwsCompact<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>>? by lazy {
         jwt?.mapNotNull {
-            catchingUnwrapped<JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>> { it.typed() }.getOrNull()
+            catchingUnwrapped { it.typed<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>() }.getOrNull()
         }
     }
 
-    val attestationParsed: Collection<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>>? by lazy {
+    val attestationParsed: Collection<JwsCompact<JwsHeaderRfc7515, JwtPayloadKeyAttestation>>? by lazy {
         attestation?.mapNotNull {
-            catchingUnwrapped<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>> { it.typed() }.getOrNull()
+            catchingUnwrapped<JwsCompact<JwsHeaderRfc7515, JwtPayloadKeyAttestation>> { it.typed() }.getOrNull()
         }
     }
 }

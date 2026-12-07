@@ -38,6 +38,8 @@ import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtExt
@@ -73,9 +75,9 @@ class IssuerAgent constructor(
     override val cryptoAlgorithms: Set<SignatureAlgorithm> = setOf(keyMaterial.signatureAlgorithm),
     /** The identifier used in `issuer` properties of credentials (JWT VC and SD JWT). */
     private val identifier: UniformResourceIdentifier,
-    private val signIssuedSdJwt: SignJwtExtFun<JsonObject> =
-        SignJwtExt(keyMaterial, JwsHeaderCertOrJwk()),
-    private val signIssuedVc: SignJwtFun<VerifiableCredentialJws> =
+    private val signIssuedSdJwt: SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> =
+        SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
+    private val signIssuedVc: SignJwtFun<JwsHeaderRfc7515, VerifiableCredentialJws> =
         SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
     private val signMobileSecurityObject: SignCoseFun<MobileSecurityObject> =
         SignCose(keyMaterial, CoseHeaderNone(), CoseHeaderCertificate()),
@@ -96,8 +98,10 @@ class IssuerAgent constructor(
         clock: Clock = Clock.System,
         issuanceOffsetMilliseconds: Long = (-3).minutes.inWholeMilliseconds,
         cryptoAlgorithms: Set<SignatureAlgorithm> = setOf(keyMaterial.signatureAlgorithm),
-        signIssuedSdJwt: SignJwtExtFun<JsonObject> = SignJwtExt(keyMaterial, JwsHeaderCertOrJwk()),
-        signIssuedVc: SignJwtFun<VerifiableCredentialJws> = SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
+        signIssuedSdJwt: SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> =
+            SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
+        signIssuedVc: SignJwtFun<JwsHeaderRfc7515, VerifiableCredentialJws> =
+            SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
         signMobileSecurityObject: SignCoseFun<MobileSecurityObject> =
             SignCose(keyMaterial, CoseHeaderNone(), CoseHeaderCertificate()),
         randomSource: RandomSource = RandomSource.Secure,

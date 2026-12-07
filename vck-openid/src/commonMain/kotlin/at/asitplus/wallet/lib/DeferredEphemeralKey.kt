@@ -10,7 +10,7 @@ import at.asitplus.wallet.lib.jws.DecryptJwe
 import at.asitplus.wallet.lib.jws.DecryptJweFun
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import kotlinx.coroutines.sync.Mutex
@@ -29,19 +29,19 @@ internal class DeferredKeyMaterial(private val create: suspend () -> KeyMaterial
     suspend fun get(): KeyMaterial = mutex.withLock { keyMaterial ?: create().also { keyMaterial = it } }
 }
 
-/** [SignJwt] with key material created by [createKey] on first use. */
+/** [SignJwt] with a [JwsHeaderRfc7515] and key material created by [createKey] on first use. */
 internal class DeferredKeySignJwt<P : Any>(
-    private val headerModifier: JwsHeaderIdentifierFun = JwsHeaderCertOrJwk(),
+    private val headerIdentifier: JwsHeaderIdentifierFun = JwsHeaderCertOrJwk(),
     createKey: suspend () -> KeyMaterial,
-) : SignJwtFun<P> {
+) : SignJwtFun<JwsHeaderRfc7515, P> {
     private val key = DeferredKeyMaterial(createKey)
 
     override suspend fun invoke(
         type: String?,
         payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>> = catching {
-        SignJwt<P>(key.get(), headerModifier)(type, payload, serializer).getOrThrow()
+    ): KmmResult<JwsCompact<JwsHeaderRfc7515, P>> = catching {
+        SignJwt<P>(key.get(), headerIdentifier)(type, payload, serializer).getOrThrow()
     }
 }
 

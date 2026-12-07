@@ -17,9 +17,10 @@ import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.BuildClientAttestationJwt
@@ -57,7 +58,7 @@ val OAuth2ClientAttestationDpopCombinedTest by matrixSuite {
         runBlocking {
             val walletProviderCa = TestCertificateAuthority()
             val walletProviderCaCert = walletProviderCa.certificate
-            val attesterBackend = SignJwt<JwtPayloadLegacy>(walletProviderCa.issue(), JwsHeaderCertOrJwk())
+            val attesterBackend = SignJwt<JwtPayloadClientAttestation>(walletProviderCa.issue(), JwsHeaderCertOrJwk())
             val client = OAuth2Client()
             val scope = randomString()
 
@@ -147,8 +148,8 @@ val OAuth2ClientAttestationDpopCombinedTest by matrixSuite {
                     server: SimpleAuthorizationService = combinedOnly,
                     url: String = "https://example.com/",
                     method: HttpMethod = HttpMethod.Post,
-                    attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = clientAttestation,
-                    dpopSigner: SignJwtFun<JwtPayloadLegacy> = SignJwt(clientKey, JwsHeaderJwk()),
+                    attestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation> = clientAttestation,
+                    dpopSigner: SignJwtFun<JwsHeaderRfc7515, JwtPayloadDpop> = SignJwt(clientKey, JwsHeaderJwk()),
                 ): RequestInfo {
                     val dpop = BuildDPoPHeader(
                         signDpop = dpopSigner,

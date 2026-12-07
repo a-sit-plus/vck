@@ -6,7 +6,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList.Kind.STATUS_LIST
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import kotlin.time.Instant
 
 /**
@@ -20,7 +20,7 @@ interface StatusIssuer {
     suspend fun issueStatusListJwt(
         time: Instant? = null,
         kind: RevocationList.Kind = STATUS_LIST
-    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>
+    ): JwsCompact<JwsHeaderRfc7515, StatusListTokenPayload>
 
     /**
      * @return a status list jwt for the given [timePeriod].
@@ -28,7 +28,7 @@ interface StatusIssuer {
     suspend fun issueStatusListJwt(
         timePeriod: Int,
         kind: RevocationList.Kind = STATUS_LIST
-    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>
+    ): JwsCompact<JwsHeaderRfc7515, StatusListTokenPayload>
 
     /**
      * @return a status list cwt.

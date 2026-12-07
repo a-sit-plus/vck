@@ -46,7 +46,8 @@ import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.data.toJsonElement
 import at.asitplus.wallet.lib.extensions.supportedSdAlgorithms
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.jws.patchHeader
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -490,7 +491,7 @@ val CredentialValidatorTest by matrixSuite {
 
             issuance.validateSdJwt(issued.signedSdJwtVc.serialize()).credential
                 .shouldBeInstanceOf<ValidatedCredential.SdJwtVc>()
-                .decoded.sdJwtSigned.jws.jwsHeader.vcTypeMetadata shouldBe setOf(vctm)
+                .decoded.sdJwtSigned.jws.decodeProtectedHeader<JwsHeaderSdJwtVc>().vcTypeMetadata shouldBe setOf(vctm)
         }
 
         "the legacy type vc+sd-jwt fails parsing" {

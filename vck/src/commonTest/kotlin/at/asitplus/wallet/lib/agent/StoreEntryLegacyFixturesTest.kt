@@ -10,7 +10,8 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKey
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.jws.VerifyJwsSignature
 import com.goncalossilva.resources.Resource
 import io.kotest.matchers.maps.shouldNotBeEmpty
@@ -46,7 +47,7 @@ val StoreEntryLegacyFixturesTest by matrixSuite {
 
         val entry = joseCompliantSerializer.decodeFromString<SubjectCredentialStore.StoreEntry.Vc>(stored)
 
-        val jws = JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(entry.vcSerialized)
+        val jws = JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(entry.vcSerialized)
         jws.payload shouldBe entry.vc
         VerifyJwsSignature()(jws, entry.issuer.shouldNotBeNull().publicKey).isSuccess shouldBe true
         Json.parseToJsonElement(joseCompliantSerializer.encodeToString(entry)) shouldBe Json.parseToJsonElement(stored)
@@ -60,7 +61,7 @@ val StoreEntryLegacyFixturesTest by matrixSuite {
         val decoded = entry.decoded()
         entry.disclosures.shouldNotBeEmpty()
         decoded.validDisclosures.keys shouldBe entry.disclosures.keys
-        val jws = decoded.sdJwtSigned.jws.typed<JwsHeaderLegacy, JsonElement>()
+        val jws = decoded.sdJwtSigned.jws.typed<JwsHeaderSdJwtVc, JsonElement>()
         VerifyJwsSignature()(jws, entry.issuer.shouldNotBeNull().publicKey).isSuccess shouldBe true
         Json.parseToJsonElement(joseCompliantSerializer.encodeToString(entry)) shouldBe Json.parseToJsonElement(stored)
     }

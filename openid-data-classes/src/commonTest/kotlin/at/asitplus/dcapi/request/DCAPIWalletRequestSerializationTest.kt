@@ -12,8 +12,8 @@ import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.toFlattened
 import at.asitplus.signum.indispensable.josef.toGeneral
 import at.asitplus.signum.indispensable.josef.typed
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -44,7 +44,7 @@ val DCAPIWalletRequestSerializationTest by matrixSuite {
     }
 
     test("openid4vp signed request round-trips") {
-        val request: JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters> =
+        val request: JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters> =
             testSignedOpenId4VpRequest.data.request.typed()
         val walletRequest = RequestParametersFrom.OpenId4VpDcApiSigned(
             jwsTyped = request,
@@ -65,7 +65,7 @@ val DCAPIWalletRequestSerializationTest by matrixSuite {
 
     test("openid4vp multisigned request round-trips") {
         val requestElement: JwsFlattened.Raw = testSignedOpenId4VpRequest.data.request.toFlattened()
-        val request: JwsGeneral<JwsHeaderLegacy, AuthenticationRequestParameters> =
+        val request: JwsGeneral<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters> =
             (0..5).map { requestElement }.toGeneral().typed()
         val walletRequest = RequestParametersFrom.OpenId4VpDcApiMultiSigned(
             jwsTyped = request,
@@ -90,7 +90,7 @@ val DCAPIWalletRequestSerializationTest by matrixSuite {
 
     test("openid4vp multisigned request can be decoded from external dc api discriminator value") {
         val requestElement: JwsFlattened.Raw = testSignedOpenId4VpRequest.data.request.toFlattened()
-        val request: JwsGeneral<JwsHeaderLegacy, AuthenticationRequestParameters> =
+        val request: JwsGeneral<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters> =
             listOf(requestElement).toGeneral().typed()
         val walletRequest = RequestParametersFrom.OpenId4VpDcApiMultiSigned(
             jwsTyped = request,

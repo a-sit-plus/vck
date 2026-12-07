@@ -19,7 +19,7 @@ import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -72,7 +72,7 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
             val authnRequest = joseCompliantSerializer.encodeToString(
                 verifierOid4vp.createAuthnRequest(reqOptions, byReference).getOrThrow()
                     .loadRequestObject.shouldNotBeNull().invoke(RequestObjectParameters()).getOrThrow().run {
-                        JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(this).payload
+                        JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(this).payload
                     }
             )
             val params = holderOid4vp.prepareAuthorizationResponse(authnRequest).getOrThrow().request
@@ -87,7 +87,7 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
         "DcApiUnsigned test $representation" {
             val parameters = verifierOid4vp.createAuthnRequest(reqOptions, byReference).getOrThrow()
                 .loadRequestObject.shouldNotBeNull().invoke(RequestObjectParameters()).getOrThrow().run {
-                    JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(this).payload
+                    JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(this).payload
                 }
             val authnRequest = RequestParametersFrom.OpenId4VpDcApiUnsigned(
                 parameters = parameters,
@@ -155,9 +155,9 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
             val jarRequest: JarRequestParameters = Url(authnRequestUrl).decodeFromQuery()
             jarRequest.clientId shouldBe clientId
             val serializedRequest = jarRequest.request.shouldNotBeNull()
-            val compactTyped = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(serializedRequest)
+            val compactTyped = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(serializedRequest)
             val authnRequest = RequestParametersFrom.OpenId4VpDcApiMultiSigned(
-                jwsTyped = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(
+                jwsTyped = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
                     listOf(compactTyped.raw.toFlattened())
                 ),
                 credentialIds = listOf("1"),
@@ -189,8 +189,9 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
             Url(authnRequestUrl).decodeFromQuery<JarRequestParameters>().request.shouldNotBeNull()
 
         val params = RequestParametersFrom.Jws<AuthenticationRequestParameters>(
-            jws = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(serializedRequest).raw,
-            parameters = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(serializedRequest).payload,
+            jws = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(serializedRequest).raw,
+            parameters = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(serializedRequest)
+                .payload,
             decryptedFrom = JweHeader(
                 algorithm = JweAlgorithm.ECDH_ES,
                 encryption = JweEncryption.A128GCM,

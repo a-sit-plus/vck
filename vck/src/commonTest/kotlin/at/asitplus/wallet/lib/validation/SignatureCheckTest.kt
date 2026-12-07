@@ -17,9 +17,10 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.cbor.CoseHeaderIdentifierFun
 import at.asitplus.wallet.lib.cbor.SignCose
-import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.SignJwt
+import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
+import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.SignJwtExt
 import at.asitplus.wallet.lib.jws.jwsCompactSignedByHand
 import at.asitplus.wallet.lib.jws.toJsonObject
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -39,10 +40,10 @@ private val payload = JsonObject(mapOf("iss" to JsonPrimitive("https://issuer.ex
 /** Signs with [signer], letting [header] set the header the way the test needs it. */
 private suspend fun jws(
     signer: KeyMaterial,
-    header: suspend (JwsHeaderLegacy) -> JwsHeaderLegacy,
-): JwsCompact<JwsHeaderLegacy, JsonObject> =
-    SignJwt<JsonObject>(signer, JwsHeaderIdentifierFun { it, _ -> header(it) })
-        .invoke(null, payload, JsonObject.serializer()).getOrThrow()
+    header: suspend (JwsHeaderRfc7515) -> JwsHeaderRfc7515,
+): JwsCompact<JwsHeaderRfc7515, JsonObject> =
+    SignJwtExt<JwsHeaderRfc7515, JsonObject>(signer, JwsHeaderNone(), JwsHeaderRfc7515)
+        .invoke(null, payload, JsonObject.serializer(), JwsHeaderModifierFun { header(it) }).getOrThrow()
 
 /**
  * Signs [header] with [signer] by hand, for headers [JwsSigner] refuses to sign, e.g. with a `jwk` of another key, or
@@ -51,13 +52,13 @@ private suspend fun jws(
 private suspend fun jwsSignedByHand(
     signer: KeyMaterial,
     header: JsonObject,
-): JwsCompact<JwsHeaderLegacy, JsonObject> = jwsCompactSignedByHand(
+): JwsCompact<JwsHeaderRfc7515, JsonObject> = jwsCompactSignedByHand(
     header = header,
     payload = joseCompliantSerializer.encodeToString(JsonObject.serializer(), payload).encodeToByteArray(),
     signer = signer,
-).typed<JwsHeaderLegacy, JsonObject>()
+).typed<JwsHeaderRfc7515, JsonObject>()
 
-private fun KeyMaterial.header() = JwsHeaderLegacy(algorithm = signatureAlgorithm.toJwsAlgorithm())
+private fun KeyMaterial.header() = JwsHeaderRfc7515(algorithm = signatureAlgorithm.toJwsAlgorithm())
 
 private suspend fun KeyMaterial.chain() = listOf(getCertificate().shouldNotBeNull())
 
@@ -146,7 +147,7 @@ val SignatureCheckTest by matrixSuite {
             val parts = jws(signer) { it.copy(jsonWebKey = signer.jsonWebKey) }.toString().split(".")
             val forgedPayload = JsonObject(mapOf("iss" to JsonPrimitive("https://attacker.example.com"))).toString()
                 .encodeToByteArray().encodeToString(Base64UrlStrict)
-            val tampered = JwsCompact<JwsHeaderLegacy, JsonObject>("${parts[0]}.$forgedPayload.${parts[2]}")
+            val tampered = JwsCompact<JwsHeaderRfc7515, JsonObject>("${parts[0]}.$forgedPayload.${parts[2]}")
 
             check.verify(tampered).outcome.shouldBeInstanceOf<Failed>()
         }

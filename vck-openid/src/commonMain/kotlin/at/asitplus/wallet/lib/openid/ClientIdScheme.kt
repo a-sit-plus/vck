@@ -7,8 +7,8 @@ import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.pki.x500.DNSName
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadVerifierAttestation
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -45,7 +45,7 @@ sealed class ClientIdScheme(
      * the public key MUST be obtained from the `client_metadata` parameter.
      */
     class VerifierAttestation(
-        val attestationJwt: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
+        val attestationJwt: JwsCompact<JwsHeaderRfc7515, JwtPayloadVerifierAttestation>,
         redirectUri: String,
     ) : ClientIdScheme(
         scheme = OpenIdConstants.ClientIdScheme.VerifierAttestation,

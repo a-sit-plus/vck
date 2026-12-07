@@ -32,7 +32,7 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatusBit
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -255,7 +255,7 @@ val StatusValidatorTest by matrixSuite {
             val parts = signed.value.raw.toString().split(".")
             val other = jwt(revocation.issue(), payload(subject = "https://x.example.com")) as StatusListJwt
             val otherPayload = other.value.raw.toString().split(".")[1]
-            val forged = JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>("${parts[0]}.$otherPayload.${parts[2]}")
+            val forged = JwsCompact<JwsHeaderRfc7515, StatusListTokenPayload>("${parts[0]}.$otherPayload.${parts[2]}")
             val tampered = signed.copy(value = forged)
             val checks = StatusValidator(resolver(STATUS_LIST_URI to tampered))
                 .check(statusAt(0), revocation.pidStatusAnchors()).single().token.tokenChecks()

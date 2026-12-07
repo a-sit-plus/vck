@@ -24,9 +24,9 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadVerifierAttestation
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
 import at.asitplus.wallet.lib.oauth2.scripted
@@ -140,16 +140,15 @@ private suspend fun buildAttestationJwt(
     sprsKeyMaterial: KeyMaterial,
     clientId: String,
     verifierKeyMaterial: KeyMaterial,
-): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = SignJwt<JwtPayloadLegacy>(sprsKeyMaterial, JwsHeaderNone())(
-    null,
-    JwtPayloadLegacy(
-        issuer = "sprs", // allows Wallet to determine the issuer's key
-        subject = clientId,
-        issuedAt = Clock.System.now(),
-        expiration = Clock.System.now().plus(10.seconds),
-        notBefore = Clock.System.now(),
-        confirmationClaim = ConfirmationClaim(jsonWebKey = verifierKeyMaterial.jsonWebKey),
-    ),
-    JwtPayloadLegacy.serializer(),
-).getOrThrow()
+): JwsCompact<JwsHeaderRfc7515, JwtPayloadVerifierAttestation> =
+    SignJwt<JwtPayloadVerifierAttestation>(sprsKeyMaterial, JwsHeaderNone())(
+        null,
+        JwtPayloadVerifierAttestation(
+            subject = clientId,
+            expiration = Clock.System.now().plus(10.seconds),
+            notBefore = Clock.System.now(),
+            confirmationClaim = ConfirmationClaim(jsonWebKey = verifierKeyMaterial.jsonWebKey),
+        ),
+        JwtPayloadVerifierAttestation.serializer(),
+    ).getOrThrow()
 

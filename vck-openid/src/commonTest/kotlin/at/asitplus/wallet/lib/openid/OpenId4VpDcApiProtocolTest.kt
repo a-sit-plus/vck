@@ -45,8 +45,8 @@ import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
@@ -170,11 +170,11 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                 /** Extracts the signed authn request from the browser-facing [CredentialRequestOptions]. */
                 suspend fun createSignedAuthnRequest(
                     reqOptions: DcApiRequestOptions,
-                ): JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters> = dcApiVerifier
+                ): JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters> = dcApiVerifier
                     .createAuthnRequest(reqOptions, DcApiCreationOptions.OpenId4VpSigned).getOrThrow()
                     .singleRequest<DigitalCredentialGetRequest.OpenId4VpSigned>()
                     .data.request
-                    .typed<JwsHeaderLegacy, AuthenticationRequestParameters>()
+                    .typed<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>()
 
                 suspend fun preparationStateFor(
                     presentationRequest: CredentialPresentationRequest?,
@@ -788,7 +788,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                 val dcApiRequest = if (signed) RequestParametersFrom.OpenId4VpDcApiSigned(
                     jwsTyped = dcApiVerifier.createAuthnRequest(reqOptions, DcApiCreationOptions.OpenId4VpSigned)
                         .getOrThrow().singleRequest<DigitalCredentialGetRequest.OpenId4VpSigned>()
-                        .data.request.typed<JwsHeaderLegacy, AuthenticationRequestParameters>(),
+                        .data.request.typed<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(),
                     credentialIds = f.storedCredentialIds,
                     callingPackageName = callingPackageName,
                     callingOrigin = callingOrigin,
@@ -912,7 +912,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             val signedRequest = f.createSignedAuthnRequest(reqOptions)
 
             val dcApiRequest = RequestParametersFrom.OpenId4VpDcApiMultiSigned(
-                jwsTyped = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(
+                jwsTyped = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
                     listOf(signedRequest.raw.toFlattened())
                 ),
                 credentialIds = f.storedCredentialIds,
@@ -943,7 +943,9 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             val payload = f.createSignedAuthnRequest(reqOptions).payload
 
             val dcApiRequest = RequestParametersFrom.OpenId4VpDcApiSigned(
-                jwsTyped = SignJwt<AuthenticationRequestParameters>(EphemeralKeyWithoutCert(), JwsHeaderNone())(
+                jwsTyped = SignJwt<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
+                    EphemeralKeyWithoutCert(), JwsHeaderNone(), JwsHeaderOpenId4VpRequest
+                )(
                     JwsContentTypeConstants.JWT, payload, AuthenticationRequestParameters.serializer()
                 ).getOrThrow(),
                 credentialIds = f.storedCredentialIds,
@@ -971,7 +973,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             ).getOrThrow()
 
             val dcApiRequest = RequestParametersFrom.OpenId4VpDcApiMultiSigned(
-                jwsTyped = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(
+                jwsTyped = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
                     listOf(signedRequest.raw.toFlattened(), untyped.raw.toFlattened())
                 ),
                 credentialIds = f.storedCredentialIds,
@@ -994,7 +996,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             val signedRequest = f.createSignedAuthnRequest(reqOptions)
 
             val dcApiRequest = RequestParametersFrom.OpenId4VpDcApiMultiSigned(
-                jwsTyped = JwsTyped<JwsHeaderLegacy, AuthenticationRequestParameters>(
+                jwsTyped = JwsTyped<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
                     listOf(signedRequest.raw.toFlattened())
                 ),
                 credentialIds = f.storedCredentialIds,
@@ -1098,7 +1100,9 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
             val signedRequest = f.createSignedAuthnRequest(reqOptions)
 
             // Simulate a (third-party) signed request that omits expected_origins entirely.
-            val thirdPartySigner = SignJwt<AuthenticationRequestParameters>(EphemeralKeyWithoutCert(), JwsHeaderJwk())
+            val thirdPartySigner = SignJwt<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
+                EphemeralKeyWithoutCert(), JwsHeaderJwk(), JwsHeaderOpenId4VpRequest
+            )
             val withoutExpectedOrigins = thirdPartySigner(
                 JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST,
                 signedRequest.payload.copy(expectedOrigins = null),

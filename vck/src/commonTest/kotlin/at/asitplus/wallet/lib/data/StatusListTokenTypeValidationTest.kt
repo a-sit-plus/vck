@@ -8,7 +8,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.StatusListAgent
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.jwsCompactByHand
 import at.asitplus.wallet.lib.jws.toJsonObject
 import io.kotest.matchers.shouldBe
@@ -35,7 +35,7 @@ val StatusListTokenTypeValidationTest by matrixSuite {
                     header = issued.header.copy(type = MediaTypes.Application.STATUSLIST_JWT).toJsonObject(),
                     payload = issued.raw.plainPayload,
                     signature = issued.raw.plainSignature,
-                ).typed<JwsHeaderLegacy, StatusListTokenPayload>(),
+                ).typed<JwsHeaderRfc7515, StatusListTokenPayload>(),
                 resolvedAt = null,
             )
 

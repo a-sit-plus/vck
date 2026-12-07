@@ -32,7 +32,7 @@ import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.utils.MapStore
@@ -63,7 +63,7 @@ internal class OpenId4VpRequestFactory(
     /** Advertised in [metadata] so that holders can encrypt responses, for out-of-band metadata only. */
     private val decryptionKeyMaterial: KeyMaterial?,
     /** Signs authentication requests in [createSignedRequestObject]. */
-    private val signAuthnRequest: SignJwtFun<AuthenticationRequestParameters>,
+    private val signAuthnRequest: SignJwtFun<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>,
     /** Creates OpenID4VP request nonces. */
     private val nonceService: NonceService,
     /** Advertised in [metadata]. */
@@ -143,7 +143,7 @@ internal class OpenId4VpRequestFactory(
         requestOptions: OpenId4VpRequestOptions,
         signing: RequestObjectSigning,
         requestObjectParameters: RequestObjectParameters? = null,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>> = catching {
+    ): KmmResult<JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>> = catching {
         val requestObject = createPlainAuthnRequest(requestOptions, requestObjectParameters)
         val signedRequestObject = when (signing) {
             RequestObjectSigning.Redirect -> requestObject.copy(

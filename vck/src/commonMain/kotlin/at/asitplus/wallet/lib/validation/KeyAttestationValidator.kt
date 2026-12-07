@@ -8,8 +8,8 @@ import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.KeyAttestationJwt
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadKeyAttestation
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Instant
@@ -63,7 +63,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
      */
     @JvmOverloads
     suspend fun validate(
-        attestation: JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>,
+        attestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadKeyAttestation>,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
         embedded: Boolean,
@@ -102,7 +102,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
         return KeyAttestationValidationResult(report, attestedKeys)
     }
 
-    private fun JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>.requireWellFormed(
+    private fun JwsCompact<JwsHeaderRfc7515, JwtPayloadKeyAttestation>.requireWellFormed(
         embedded: Boolean,
         supportedAlgorithms: Collection<JwsAlgorithm.Signature>,
     ) {
@@ -119,7 +119,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
         requireNotNull(payload.keyStorageStatus) { "key attestation contains no key_storage_status" }
     }
 
-    private fun KeyAttestationJwt.keyStorageOutcome(requirements: KeyAttestationRequired?): CheckOutcome {
+    private fun JwtPayloadKeyAttestation.keyStorageOutcome(requirements: KeyAttestationRequired?): CheckOutcome {
         val acceptedStorage = requirements?.keyStorage
         val acceptedAuthentication = requirements?.userAuthentication
         if (acceptedStorage == null && acceptedAuthentication == null) return NotApplicable
@@ -136,7 +136,7 @@ class KeyAttestationValidator @JvmOverloads constructor(
         }
     }
 
-    private fun KeyAttestationJwt.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
+    private fun JwtPayloadKeyAttestation.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
         val expiration = expiration
         val statusExpiration = keyStorageStatus?.expiration
         fun failed(message: String) =

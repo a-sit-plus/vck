@@ -68,6 +68,7 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatusBit
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsKeyReference
 import at.asitplus.wallet.lib.jws.SignJwt
 import com.ionspin.kotlin.bignum.integer.BigInteger
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -350,7 +351,7 @@ suspend fun buildStatusListToken(
 
 /** [parameters] as a JAR, signed with the WRPAC leaf key, transporting the WRPAC chain in `x5c`. */
 suspend fun WrpFixture.signedByWrp(parameters: AuthenticationRequestParameters) =
-    SignJwt<AuthenticationRequestParameters>(wrpKey, { header, _ -> header.copy(certificateChain = wrpacChain) })(
+    SignJwt<AuthenticationRequestParameters>(wrpKey, { JwsKeyReference.X5c(wrpacChain) })(
         type = "oauth-authz-req+jwt",
         payload = parameters,
         serializer = AuthenticationRequestParameters.serializer(),

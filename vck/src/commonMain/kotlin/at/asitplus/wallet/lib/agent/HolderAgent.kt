@@ -16,7 +16,7 @@ import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
 import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.validation.CheckOutcome
@@ -414,7 +414,7 @@ class HolderAgent private constructor(
         scheme: CredentialScheme,
     ): Holder.StoreCredentialInput = when (this) {
         is CredentialValidationInput.VcJwt -> Holder.StoreCredentialInput.Vc(
-            signedVcJws = JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(compact),
+            signedVcJws = JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(compact),
             vcJws = compact,
             scheme = scheme as VcJwtCredentialScheme,
         )

@@ -34,7 +34,7 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import io.github.aakira.napier.Napier
@@ -62,7 +62,8 @@ class StatusListAgent @JvmOverloads constructor(
     private val revocationListLifetime: Duration = 48.hours,
     private val clock: Clock = Clock.System,
     private val timePeriodProvider: TimePeriodProvider = FixedTimePeriodProvider,
-    private val signStatusListJwt: SignJwtFun<StatusListTokenPayload> = SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
+    private val signStatusListJwt: SignJwtFun<JwsHeaderRfc7515, StatusListTokenPayload> =
+        SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
     private val signStatusListCwt: SignCoseFun<ByteArray> =
         SignCose(keyMaterial, CoseHeaderKeyIdForKeyMaterial(), CoseHeaderCertificate()),
 ) : StatusListIssuer {
@@ -76,7 +77,7 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListJwt(
         time: Instant?,
         kind: RevocationList.Kind
-    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload> =
+    ): JwsCompact<JwsHeaderRfc7515, StatusListTokenPayload> =
         issueStatusListJwt(time.toTimePeriod(), kind)
 
     /**
@@ -92,7 +93,7 @@ class StatusListAgent @JvmOverloads constructor(
     override suspend fun issueStatusListJwt(
         timePeriod: Int,
         kind: RevocationList.Kind
-    ): JwsCompact<JwsHeaderLegacy, StatusListTokenPayload> =
+    ): JwsCompact<JwsHeaderRfc7515, StatusListTokenPayload> =
         catching {
             require(kind == STATUS_LIST) { "JWT only supports revocation list kind StatusList" }
         }.transform {

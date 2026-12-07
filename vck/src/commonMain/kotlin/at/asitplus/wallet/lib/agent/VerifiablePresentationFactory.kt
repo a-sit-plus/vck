@@ -50,8 +50,8 @@ import at.asitplus.wallet.lib.data.VerifiablePresentationJws
 import at.asitplus.wallet.lib.extensions.sdHashInput
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
@@ -78,8 +78,8 @@ class VerifiablePresentationFactory private constructor(
 ) {
     /** The signers to use with a resolved holder key. */
     private class Signers(
-        val verifiablePresentation: (KeyMaterial) -> SignJwtFun<VerifiablePresentationJws>,
-        val keyBinding: (KeyMaterial) -> SignJwtFun<KeyBindingJws>,
+        val verifiablePresentation: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, VerifiablePresentationJws>,
+        val keyBinding: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, KeyBindingJws>,
         val deviceAuthDetached: (KeyMaterial) -> SignCoseDetachedFun<ByteArray>,
     )
 
@@ -87,9 +87,10 @@ class VerifiablePresentationFactory private constructor(
     @JvmOverloads
     constructor(
         holderKeyResolver: HolderKeyResolver,
-        signVerifiablePresentation: (KeyMaterial) -> SignJwtFun<VerifiablePresentationJws> =
+        signVerifiablePresentation: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, VerifiablePresentationJws> =
             { SignJwt(it, JwsHeaderCertOrJwk()) },
-        signKeyBinding: (KeyMaterial) -> SignJwtFun<KeyBindingJws> = { SignJwt(it, JwsHeaderNone()) },
+        signKeyBinding: (KeyMaterial) -> SignJwtFun<JwsHeaderRfc7515, KeyBindingJws> =
+            { SignJwt(it, JwsHeaderNone()) },
         mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine(),
         signDeviceAuthDetached: (KeyMaterial) -> SignCoseDetachedFun<ByteArray> = {
             SignCoseDetached(
@@ -119,9 +120,9 @@ class VerifiablePresentationFactory private constructor(
     @JvmOverloads
     constructor(
         keyMaterial: KeyMaterial,
-        signVerifiablePresentation: SignJwtFun<VerifiablePresentationJws> =
+        signVerifiablePresentation: SignJwtFun<JwsHeaderRfc7515, VerifiablePresentationJws> =
             SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
-        signKeyBinding: SignJwtFun<KeyBindingJws> =
+        signKeyBinding: SignJwtFun<JwsHeaderRfc7515, KeyBindingJws> =
             SignJwt(keyMaterial, JwsHeaderNone()),
         mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine(),
         signDeviceAuthDetached: SignCoseDetachedFun<ByteArray> = SignCoseDetached(
@@ -380,7 +381,7 @@ class VerifiablePresentationFactory private constructor(
         hashInput: String,
         digest: Digest,
         keyMaterial: KeyMaterial,
-    ): JwsCompact<JwsHeaderLegacy, KeyBindingJws> = signers.keyBinding(keyMaterial)(
+    ): JwsCompact<JwsHeaderRfc7515, KeyBindingJws> = signers.keyBinding(keyMaterial)(
         JwsContentTypeConstants.KB_JWT,
         KeyBindingJws(
             issuedAt = clock.now().truncateToSeconds(),

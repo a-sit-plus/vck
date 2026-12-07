@@ -6,7 +6,7 @@ import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 
 data class WrpRequestData(
     val clientId: String? = null,
@@ -18,7 +18,7 @@ sealed interface WrpRegistrationCertificate {
     val payload: WrpPayload
 
     data class WrpJwtRegistrationCertificate(
-        val jwsTyped: JwsCompact<JwsHeaderLegacy, WrpPayload>,
+        val jwsTyped: JwsCompact<JwsHeaderRfc7515, WrpPayload>,
         override val payload: WrpPayload = jwsTyped.payload
     ) : WrpRegistrationCertificate
 

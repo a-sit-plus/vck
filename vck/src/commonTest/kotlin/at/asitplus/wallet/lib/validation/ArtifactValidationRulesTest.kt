@@ -7,7 +7,7 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.VerifiableCredential
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
@@ -133,7 +133,7 @@ private val passingPresentation = PresentationChecks(Passed, Passed, Passed, Pas
 
 // signed by no one, as these rules do not check signatures: a well-formed ES256 signature of ones
 private val vcJwt = ValidatedCredential.VcJwt(
-    JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+    JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
         listOf(
             """{"alg":"ES256"}""",
             joseCompliantSerializer.encodeToString(

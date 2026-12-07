@@ -9,8 +9,8 @@ import at.asitplus.signum.indispensable.sign.RsaPublicKey
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Duration.Companion.hours
@@ -66,7 +66,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
      *    possession, e.g. against the challenges of the authorization server.
      */
     suspend fun validate(
-        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
+        attestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>,
         clientId: String?,
         possession: ClientAttestationPossession,
         policy: ValidationPolicy,
@@ -112,7 +112,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
         return ClientAttestationValidationResult(report, confirmationKey)
     }
 
-    private fun JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>.requireWellFormed(
+    private fun JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>.requireWellFormed(
         supportedAlgorithms: Collection<JwsAlgorithm.Signature>,
     ) {
         require(header.type == JwsContentTypeConstants.CLIENT_ATTESTATION_JWT) {
@@ -138,7 +138,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
         requireNotNull(payload.clientStatus) { "client attestation has no client_status" }
     }
 
-    private fun JwtPayloadLegacy.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
+    private fun JwtPayloadClientAttestation.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
         val issuedAt = issuedAt
         val expiration = expiration ?: return Blocked()
         val statusExpiration = clientStatus?.expiration

@@ -18,8 +18,8 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.MediaTypes
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VciProof
+import at.asitplus.wallet.lib.jws.JwtPayloadOpenId4VciProof
 import at.asitplus.wallet.lib.oauth2.AuthorizationServerFixture
 import at.asitplus.wallet.lib.oauth2.DPoPNonce
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
@@ -270,7 +270,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
             ).getOrThrow().shouldBeSingleton().first().shouldBeInstanceOf<OpenId4VciClient.CredentialRequest.Plain>()
 
             request.request.proofs.shouldNotBeNull().jwt.shouldNotBeNull().single()
-                .typed<JwsHeaderLegacy, JwtPayloadLegacy>().payload.issuer shouldBe clientId
+                .typed<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>().payload.issuer shouldBe clientId
         }
     }
 

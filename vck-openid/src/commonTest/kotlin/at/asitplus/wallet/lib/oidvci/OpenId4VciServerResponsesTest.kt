@@ -8,7 +8,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.MediaTypes
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.oauth2.AuthorizationServerFixture
 import at.asitplus.wallet.lib.oauth2.DPoPNonce
 import at.asitplus.wallet.lib.oauth2.bodyContentType
@@ -45,7 +45,7 @@ val OpenId4VciServerResponsesTest by matrixSuite {
                         headers[HttpHeaders.Vary] shouldBe HttpHeaders.Accept
                         if (expected == signed) {
                             bodyContentType shouldBe MediaTypes.Application.JWT
-                            JwsCompact<JwsHeaderLegacy, IssuerMetadata>(bodyText).payload.credentialIssuer shouldBe
+                            JwsCompact<JwsHeaderRfc7515, IssuerMetadata>(bodyText).payload.credentialIssuer shouldBe
                                     server.metadata.credentialIssuer
                         } else {
                             bodyContentType shouldBe MediaTypes.Application.JSON

@@ -74,7 +74,7 @@ val JwsServiceTest by matrixSuite {
             val signed =
                 it.signJwt(JwsContentTypeConstants.JWT, payload, ByteArraySerializer()).getOrThrow().toString()
 
-            val parsed = JwsCompact<JwsHeaderLegacy, ByteArray>(signed)
+            val parsed = JwsCompact<JwsHeaderRfc7515, ByteArray>(signed)
             parsed.toString() shouldBe signed
             parsed.payload shouldBe payload
             it.verifierJwsService(parsed).getOrThrow()
@@ -180,12 +180,12 @@ val JwsServiceTest by matrixSuite {
         // Signum rejects an empty crit when decoding already, so such a JWS never reaches a verifier
         test("signed object with an empty critical header is rejected") {
             val header = JsonObject(
-                it.keyMaterial.legacyHeader().toJsonObject() + (JwsHeaderLegacy.SerialNames.CRITICAL to JsonArray(listOf()))
+                it.keyMaterial.jwkHeader().toJsonObject() + ("crit" to JsonArray(listOf()))
             )
             val signed = jwsCompactSignedByHand(header, jsonPayload(it.randomPayload), it.keyMaterial).toString()
 
             val result = catchingUnwrapped {
-                VerifyJwsObject()(JwsCompact<JwsHeaderLegacy, String>(signed)).getOrThrow()
+                VerifyJwsObject()(JwsCompact<JwsHeaderRfc7515, String>(signed)).getOrThrow()
             }
 
             result.exceptionOrNull().shouldNotBeNull().message.shouldNotBeNull() shouldContain "crit"
@@ -233,7 +233,7 @@ val JwsServiceTest by matrixSuite {
                     put("digAlg", "S384")
                     put("digVal", validB64Url)
                 })
-            }.typed<JwsHeaderLegacy, ByteArray>()
+            }.typed<JwsHeaderRfc7515, ByteArray>()
 
             jadesVerifier(patchedJws).isSuccess shouldBe true
         }
@@ -246,7 +246,7 @@ val JwsServiceTest by matrixSuite {
                     put("digAlg", "S384")
                     put("digVal", "dummyValue")
                 })
-            }.typed<JwsHeaderLegacy, ByteArray>()
+            }.typed<JwsHeaderRfc7515, ByteArray>()
 
             shouldThrowAny { jadesVerifier(patchedJws).getOrThrow() }
         }
@@ -264,7 +264,7 @@ val JwsServiceTest by matrixSuite {
                     put("digAlg", "S256")
                     put("digVal", "dummyValue")
                 })
-            }.typed<JwsHeaderLegacy, ByteArray>()
+            }.typed<JwsHeaderRfc7515, ByteArray>()
 
             shouldThrowAny { jadesVerifier(patchedJws).getOrThrow() }
         }
@@ -282,7 +282,7 @@ val JwsServiceTest by matrixSuite {
                     put("digAlg", "S384")
                     put("digVal", "invalidMismatchedThumbprint")
                 })
-            }.typed<JwsHeaderLegacy, ByteArray>()
+            }.typed<JwsHeaderRfc7515, ByteArray>()
 
             shouldThrowAny { jadesVerifier(patchedJws).getOrThrow() }
         }
@@ -316,7 +316,7 @@ val JwsServiceTest by matrixSuite {
 /** A header member VC-K does not process, used to mark it critical in [signedWithCriticalMember]. */
 private const val CRITICAL_MEMBER = "urn:example:critical"
 
-private fun KeyMaterial.legacyHeader() = JwsHeaderLegacy(
+private fun KeyMaterial.jwkHeader() = JwsHeaderRfc7515(
     algorithm = signatureAlgorithm.toJwsAlgorithm(),
     jsonWebKey = jsonWebKey,
 )
@@ -326,22 +326,22 @@ private fun jsonPayload(payload: String) =
     joseCompliantSerializer.encodeToString(String.serializer(), payload).encodeToByteArray()
 
 /** Signed by hand, as [JwsSigner] refuses to sign a `crit` it does not process. */
-private suspend fun KeyMaterial.signedWithCriticalMember(payload: String): JwsCompact<JwsHeaderLegacy, String> {
-    val header = legacyHeader().copy(crit = listOf(CRITICAL_MEMBER)).toJsonObject()
+private suspend fun KeyMaterial.signedWithCriticalMember(payload: String): JwsCompact<JwsHeaderRfc7515, String> {
+    val header = jwkHeader().copy(crit = listOf(CRITICAL_MEMBER)).toJsonObject()
     return jwsCompactSignedByHand(
         header = JsonObject(header + (CRITICAL_MEMBER to JsonPrimitive("value"))),
         payload = jsonPayload(payload),
         signer = this,
-    ).typed<JwsHeaderLegacy, String>()
+    ).typed<JwsHeaderRfc7515, String>()
 }
 
 /**
  * A JAdES baseline B signature with `x5t#o` (ETSI TS 119 182-1, 5.2.2.2) marked critical, signed by hand, as
  * [JwsSigner] refuses to sign a `crit` it does not process.
  */
-private suspend fun KeyMaterial.signedJadesWithCriticalX5tO(payload: String): JwsCompact<JwsHeaderLegacy, String> {
+private suspend fun KeyMaterial.signedJadesWithCriticalX5tO(payload: String): JwsCompact<JwsHeaderRfc7515, String> {
     val certificate = getCertificate().shouldNotBeNull()
-    val header = JwsHeaderLegacy(
+    val header = JwsHeaderRfc7515(
         algorithm = signatureAlgorithm.toJwsAlgorithm(),
         certificateChain = listOf(certificate),
         crit = listOf("x5t#o"),
@@ -354,12 +354,12 @@ private suspend fun KeyMaterial.signedJadesWithCriticalX5tO(payload: String): Jw
         header = JsonObject(header + ("x5t#o" to x5tO)),
         payload = jsonPayload(payload),
         signer = this,
-    ).typed<JwsHeaderLegacy, String>()
+    ).typed<JwsHeaderRfc7515, String>()
 }
 
 /** The JSON object of this header, e.g. to add members it does not model for [jwsCompactSignedByHand]. */
-fun JwsHeaderLegacy.toJsonObject(): JsonObject =
-    joseCompliantSerializer.encodeToJsonElement(JwsHeaderLegacy.serializer(), this).jsonObject
+fun JwsHeaderRfc7515.toJsonObject(): JsonObject =
+    joseCompliantSerializer.encodeToJsonElement(JwsHeaderRfc7515.serializer(), this).jsonObject
 
 /**
  * Assembles a compact JWS by hand from the protected [header], the [payload] and the [signature] bytes, as they are,
@@ -405,7 +405,6 @@ fun JwsCompact.Raw.patchHeader(patcher: JsonObjectBuilder.() -> Unit): JwsCompac
  */
 class JwsHeaderJwksUrl(val jsonWebKeySetUrl: String) : JwsHeaderIdentifierFun {
     override suspend operator fun invoke(
-        it: JwsHeaderLegacy,
         keyMaterial: KeyMaterial,
-    ) = it.copy(keyId = keyMaterial.identifier, jsonWebKeySetUrl = jsonWebKeySetUrl)
+    ) = JwsKeyReference.KeyId(keyId = keyMaterial.identifier, jsonWebKeySetUrl = jsonWebKeySetUrl)
 }

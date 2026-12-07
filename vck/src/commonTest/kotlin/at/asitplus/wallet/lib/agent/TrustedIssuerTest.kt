@@ -9,6 +9,7 @@ import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureTrustedCertificate
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
+import at.asitplus.wallet.lib.jws.JwsKeyReference
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectTrustedCertificate
 import io.kotest.assertions.throwables.shouldThrowAny
@@ -65,8 +66,8 @@ val TrustedIssuerTest by matrixSuite {
     "JWS signed by a directly listed certificate transported with its unlisted issuer is verified" {
         val ca = TestCertificateAuthority()
         val signer = ca.issue()
-        val signed = signJws(signer, JwsHeaderIdentifierFun { header, keyMaterial ->
-            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, ca.certificate))
+        val signed = signJws(signer, JwsHeaderIdentifierFun { keyMaterial ->
+            JwsKeyReference.X5c(listOf(keyMaterial.getCertificate()!!, ca.certificate))
         })
 
         VerifyJwsObjectTrustedCertificate(
@@ -100,8 +101,8 @@ val TrustedIssuerTest by matrixSuite {
         val issuerKey = ca.issue()
         val anchor = ca.certificate
         // the trust anchor is known out-of-band anyway, so shipping it with the JWS is ignored
-        val signed = signJws(issuerKey, JwsHeaderIdentifierFun { header, keyMaterial ->
-            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, anchor))
+        val signed = signJws(issuerKey, JwsHeaderIdentifierFun { keyMaterial ->
+            JwsKeyReference.X5c(listOf(keyMaterial.getCertificate()!!, anchor))
         })
 
         VerifyJwsObjectTrustedCertificate(trustedIssuers = { setOf(anchor) })(signed).getOrThrow()
@@ -112,8 +113,8 @@ val TrustedIssuerTest by matrixSuite {
         val issuerKey = ca.issue()
         val anchor = ca.certificate
         val unrelated = TestCertificateAuthority().certificate
-        val signed = signJws(issuerKey, JwsHeaderIdentifierFun { header, keyMaterial ->
-            header.copy(certificateChain = listOf(keyMaterial.getCertificate()!!, anchor, unrelated))
+        val signed = signJws(issuerKey, JwsHeaderIdentifierFun { keyMaterial ->
+            JwsKeyReference.X5c(listOf(keyMaterial.getCertificate()!!, anchor, unrelated))
         })
 
         shouldThrowAny {
@@ -169,8 +170,8 @@ val TrustedIssuerTest by matrixSuite {
 
 private suspend fun signJws(
     keyMaterial: KeyMaterial,
-    headerModifier: JwsHeaderIdentifierFun = JwsHeaderCertOrJwk(),
-) = SignJwt<String>(keyMaterial, headerModifier)(
+    headerIdentifier: JwsHeaderIdentifierFun = JwsHeaderCertOrJwk(),
+) = SignJwt<String>(keyMaterial, headerIdentifier)(
     null, "payload", String.serializer()
 ).getOrThrow()
 

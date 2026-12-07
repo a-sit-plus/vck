@@ -15,8 +15,8 @@ import at.asitplus.wallet.lib.HttpStep
 import at.asitplus.wallet.lib.PreparedHttpRequest
 import at.asitplus.wallet.lib.ProtocolRequest
 import at.asitplus.wallet.lib.ReceivedHttpResponse
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 import io.ktor.http.*
 
 /** How an [AuthenticatedExchange] authenticates its request. */
@@ -62,7 +62,7 @@ internal class AuthenticatedExchange<T>(
     private var state: State = State.Start
 
     /** Loaded for each attempt before fetching a challenge, so that a request that cannot authenticate is never sent. */
-    private var instanceAttestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null
+    private var instanceAttestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>? = null
 
     override suspend fun next(response: ReceivedHttpResponse?): KmmResult<HttpStep<T>> = catching {
         val current = state

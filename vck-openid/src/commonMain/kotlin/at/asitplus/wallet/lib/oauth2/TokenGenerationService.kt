@@ -13,6 +13,7 @@ import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidDpopProof
@@ -56,7 +57,8 @@ class JwtTokenGenerationService @JvmOverloads constructor(
     /** Key material used to sign the DPoP tokens in [signToken]. */
     private val keyMaterial: KeyMaterial,
     /** Used to sign DPoP (RFC 9449) access tokens, if supported by the client. */
-    internal val signToken: SignJwtFun<OpenId4VciAccessToken> = SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
+    internal val signToken: SignJwtFun<JwsHeaderRfc7515, OpenId4VciAccessToken> =
+        SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
     /** Clock used to verify timestamps in access tokens and refresh tokens. */
     private val clock: Clock = System,
     /** Whether to issue refresh tokens, which may be used by clients to get a new access token. */

@@ -42,7 +42,8 @@ import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
@@ -358,7 +359,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
 
     private fun RequestParametersFrom<AuthenticationRequestParameters>.extractLeafCertKey(): JsonWebKey? =
         ((this as? RequestParametersFrom.Jws<AuthenticationRequestParameters>)?.jws as? JwsCompact.Raw)
-            ?.let { catchingUnwrapped { it.jwsHeader }.getOrNull() }
+            ?.let { catchingUnwrapped { it.decodeProtectedHeader<JwsHeaderOpenId4VpRequest>() }.getOrNull() }
             ?.certificateChain?.firstOrNull()?.publicKey?.jsonWebKey
 
     /**

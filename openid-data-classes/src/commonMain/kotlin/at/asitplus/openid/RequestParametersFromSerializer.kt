@@ -14,7 +14,7 @@ import at.asitplus.signum.indispensable.josef.JwsFlattened
 import at.asitplus.signum.indispensable.josef.JwsGeneral
 import at.asitplus.signum.indispensable.josef.JwsRaw
 import at.asitplus.signum.indispensable.josef.typed
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import io.ktor.http.*
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -101,7 +101,10 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
     fun toRequestParametersFrom(): RequestParametersFrom<T> = when {
         protocol == ExchangeProtocolIdentifier.OpenId4VpV1Multisigned ->
             RequestParametersFrom.OpenId4VpDcApiMultiSigned(
-                jwsTyped = requireJwsGeneral().typed(AuthenticationRequestParameters.serializer(), JwsHeaderLegacy.serializer()),
+                jwsTyped = requireJwsGeneral().typed(
+                    AuthenticationRequestParameters.serializer(),
+                    JwsHeaderOpenId4VpRequest.serializer(),
+                ),
                 credentialIds = requireCredentialIds(),
                 callingPackageName = requireCallingPackageName(),
                 callingOrigin = requireCallingOrigin(),
@@ -109,7 +112,10 @@ private data class RequestParametersFromSurrogate<T : RequestParameters>(
 
         protocol == ExchangeProtocolIdentifier.OpenId4VpV1Signed ->
             RequestParametersFrom.OpenId4VpDcApiSigned(
-                jwsTyped = requireJwsCompact().typed(AuthenticationRequestParameters.serializer(), JwsHeaderLegacy.serializer()),
+                jwsTyped = requireJwsCompact().typed(
+                    AuthenticationRequestParameters.serializer(),
+                    JwsHeaderOpenId4VpRequest.serializer(),
+                ),
                 credentialIds = requireCredentialIds(),
                 callingPackageName = requireCallingPackageName(),
                 callingOrigin = requireCallingOrigin(),

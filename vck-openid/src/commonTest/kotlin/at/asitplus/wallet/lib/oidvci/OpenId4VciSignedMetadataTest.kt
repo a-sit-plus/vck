@@ -35,6 +35,7 @@ import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.MediaTypes
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsKeyReference
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
@@ -226,7 +227,7 @@ private class SigningIssuer private constructor(
         issuer = IssuerAgent(keyMaterial = issuerKey, identifier = ISSUER.toUri()),
         credentialSchemes = AttributeIndex.schemeSet,
         publicContext = ISSUER,
-        signMetadata = SignJwt(accessKey, { header, _ -> header.copy(certificateChain = listOf(accessCertificate)) }),
+        signMetadata = SignJwt(accessKey, { JwsKeyReference.X5c(listOf(accessCertificate)) }),
         issuerInfo = listOf(
             IssuerInfo(
                 format = REGISTRATION_CERT_FORMAT,

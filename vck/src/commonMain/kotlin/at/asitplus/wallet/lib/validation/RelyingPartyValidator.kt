@@ -25,8 +25,9 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.UnsupportedWrpReques
 import at.asitplus.wallet.lib.agent.validation.relyingParty.WrpRegistrationCertificate
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlinx.serialization.decodeFromByteArray
 import kotlin.jvm.JvmOverloads
@@ -66,7 +67,7 @@ class RelyingPartyValidator @JvmOverloads constructor(
     ): RelyingPartyValidationResult = when (request) {
         is RequestParametersFrom.Jws<*> -> extractSigned(
             jws = (request.jws as? JwsCompact.Raw)?.let { raw ->
-                catchingUnwrapped { raw.typed<JwsHeaderLegacy, JsonElement>() }.getOrNull()
+                catchingUnwrapped { raw.typed<JwsHeaderOpenId4VpRequest, JsonElement>() }.getOrNull()
             },
             parameters = request.parameters as? AuthenticationRequestParameters,
         )
@@ -181,12 +182,13 @@ class RelyingPartyValidator @JvmOverloads constructor(
         signed: RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>?,
         at: TimeScope,
     ): TrustValidation {
-        val attestationJwt = (signed?.jws as? JwsCompact.Raw)?.let { catchingUnwrapped { it.jwsHeader }.getOrNull() }
-            ?.attestationJwt
+        val verifierAttestation = (signed?.jws as? JwsCompact.Raw)
+            ?.let { catchingUnwrapped { it.decodeProtectedHeader<JwsHeaderOpenId4VpRequest>() }.getOrNull() }
+            ?.verifierAttestation
             ?: return TrustValidation(Blocked(IllegalArgumentException("The request has no verifier attestation")))
         val attesters = trust.verifierAttesters
             ?: return TrustValidation(Blocked(IllegalStateException("No verifier attesters configured")))
-        val attestation = catchingUnwrapped { attestationJwt.typed<JwsHeaderLegacy, JsonElement>() }
+        val attestation = catchingUnwrapped { verifierAttestation.typed<JwsHeaderRfc7515, JsonElement>() }
             .getOrElse { return TrustValidation(Failed(it), source = VERIFIER_ATTESTERS) }
         val chain = attestation.header.certificateChain
         val outcome = if (chain != null) {
@@ -235,8 +237,8 @@ class RelyingPartyValidator @JvmOverloads constructor(
     private fun RequestParametersFrom.RequestParametersSigned<AuthenticationRequestParameters>.firstHeader():
             JwsHeader? = catchingUnwrapped {
         when (val jws = jws) {
-            is JwsCompact.Raw -> jws.typed<JwsHeaderLegacy, JsonElement>().header
-            is JwsGeneral.Raw -> jws.typed<JwsHeaderLegacy, JsonElement>().headers.firstOrNull()
+            is JwsCompact.Raw -> jws.typed<JwsHeaderOpenId4VpRequest, JsonElement>().header
+            is JwsGeneral.Raw -> jws.typed<JwsHeaderOpenId4VpRequest, JsonElement>().headers.firstOrNull()
             else -> null
         }
     }.getOrNull()

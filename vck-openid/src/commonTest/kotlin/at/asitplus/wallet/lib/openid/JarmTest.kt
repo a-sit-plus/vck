@@ -21,6 +21,7 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStorePlainJwt
@@ -65,7 +66,8 @@ val JarmTest by matrixSuite {
                     decryptionKeyMaterial = null,
                     signAuthnRequest = SignJwt(
                         verifierKeyMaterial,
-                        JwsHeaderClientIdScheme(ClientIdScheme.RedirectUri(clientId))
+                        JwsHeaderClientIdScheme(ClientIdScheme.RedirectUri(clientId)),
+                        JwsHeaderOpenId4VpRequest,
                     ),
                     nonceService = DefaultNonceService(),
                     supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256),

@@ -27,7 +27,8 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.extensions.sdHashInput
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsKeyReference
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
@@ -102,8 +103,8 @@ val AgentSdJwtTest by matrixSuite {
                 val credential = it.holderCredentialStore.getCredentials().getOrThrow()
                     .filterIsInstance<SubjectCredentialStore.StoreEntry.SdJwt>().first()
                 val sdJwt = createSdJwtPresentation(
-                    signKeyBindingJws = SignJwt(it.holderKeyMaterial, { header, _ ->
-                        header.copy(keyId = "definitely not matching")
+                    signKeyBindingJws = SignJwt(it.holderKeyMaterial, {
+                        JwsKeyReference.KeyId("definitely not matching")
                     }),
                     audienceId = request.audience,
                     challenge = request.nonce,
@@ -276,7 +277,7 @@ suspend fun createFreshSdJwtKeyBinding(challenge: String, verifierId: String): S
 }
 
 private suspend fun createSdJwtPresentation(
-    signKeyBindingJws: SignJwtFun<KeyBindingJws>,
+    signKeyBindingJws: SignJwtFun<JwsHeaderRfc7515, KeyBindingJws>,
     audienceId: String,
     challenge: String,
     validSdJwtCredential: SubjectCredentialStore.StoreEntry.SdJwt,
@@ -295,11 +296,11 @@ private suspend fun createSdJwtPresentation(
 }
 
 private suspend fun createKeyBindingJws(
-    signKeyBindingJws: SignJwtFun<KeyBindingJws>,
+    signKeyBindingJws: SignJwtFun<JwsHeaderRfc7515, KeyBindingJws>,
     audienceId: String,
     challenge: String,
     issuerJwtPlusDisclosures: String,
-): JwsCompact<JwsHeaderLegacy, KeyBindingJws> = signKeyBindingJws(
+): JwsCompact<JwsHeaderRfc7515, KeyBindingJws> = signKeyBindingJws(
     JwsContentTypeConstants.KB_JWT,
     KeyBindingJws(
         issuedAt = Clock.System.now(),

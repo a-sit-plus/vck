@@ -40,7 +40,8 @@ import at.asitplus.wallet.lib.data.ExtractedSdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc3986.toUri
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.oauth2.ClientAuthRequest
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
@@ -206,7 +207,7 @@ val OidvciCodeFlowTest by matrixSuite {
             val serializedCredential = credential.credentials.shouldNotBeEmpty()
                 .first().credentialString.shouldNotBeNull()
 
-            JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+            JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
                 serializedCredential
             ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                 shouldNotThrowAny {
@@ -318,7 +319,7 @@ val OidvciCodeFlowTest by matrixSuite {
                 .credentials.shouldNotBeEmpty().shouldHaveSize(2)
             // subject identifies the key of the client, here the keys of different proofs, so they should be unique
             credentials.map {
-                JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+                JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
                     it.credentialString.shouldNotBeNull()
                 ).payload.subject
             }.toSet().shouldHaveSize(2)
@@ -785,7 +786,7 @@ val OidvciCodeFlowTest by matrixSuite {
     }
 }
 
-private fun String.assertSdJwtReceived(): Int = JwsCompact<JwsHeaderLegacy, VerifiableCredentialSdJwt>(
+private fun String.assertSdJwtReceived(): Int = JwsCompact<JwsHeaderSdJwtVc, VerifiableCredentialSdJwt>(
     substringBefore("~")
 ).payload.disclosureDigests
     .shouldNotBeNull()

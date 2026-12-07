@@ -15,8 +15,8 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.NonceService
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKey
@@ -166,7 +166,7 @@ class JwtTokenVerificationService(
 
     private suspend fun verifyDpopProof(
         httpRequest: RequestInfo,
-    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = httpRequest.dpop?.also {
+    ): JwsCompact<JwsHeaderRfc7515, JwtPayloadDpop> = httpRequest.dpop?.also {
         verifyJwsObject(it).getOrElse { throw InvalidDpopProof("DPoP JWT not verified.", it) }
         if (it.header.type != JwsContentTypeConstants.DPOP_JWT) {
             throw InvalidDpopProof("DPoP JWT invalid type: ${it.header.type}")
@@ -201,7 +201,7 @@ class JwtTokenVerificationService(
     /** @param validatedClientKey the key from the extracted DPoP proof */
     internal suspend fun validateDpopProof(
         accessToken: String?,
-        tokenJwt: JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>,
+        tokenJwt: JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>,
         httpRequest: RequestInfo?,
         dpopNonceService: NonceService,
         validatedClientKey: JsonWebKey?,
@@ -241,8 +241,8 @@ class JwtTokenVerificationService(
         accessToken: String,
         expectedType: String,
         nonceService: NonceService = this.nonceService,
-    ): JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken> {
-        val jwt = catching { JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(accessToken) }
+    ): JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken> {
+        val jwt = catching { JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>(accessToken) }
             .getOrElse { throw InvalidToken("could not parse DPoP Token", it) }
         verifyJwsSignatureWithKey(jwt, issuerKey).getOrElse {
             throw InvalidToken("DPoP Token not verified")

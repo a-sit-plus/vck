@@ -13,7 +13,7 @@ import at.asitplus.wallet.lib.DeferredKeyDecryptJwe
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.jws.DecryptJwe
 import at.asitplus.wallet.lib.jws.DecryptJweFun
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.openid.decodeFromFormUrlEncoded
@@ -77,12 +77,13 @@ class ResponseParser @JvmOverloads constructor(
      */
     @Throws(IllegalArgumentException::class, CancellationException::class)
     internal suspend fun ResponseParametersFrom.extractFromJar() = parameters.response?.let { encodedResponse ->
-        catching { JwsCompact<JwsHeaderLegacy, AuthenticationResponseParameters>(encodedResponse) }.getOrNull()?.let { jws ->
-            verifyJwsObject(jws).getOrElse {
-                throw IllegalArgumentException("JWS not verified: $encodedResponse", it)
-            }
-            ResponseParametersFrom.JwsSigned(jws, this, jws.payload, this.clientIdRequired)
-        } ?: encodedResponse.fromJwe()?.let { jwe ->
+        catching { JwsCompact<JwsHeaderRfc7515, AuthenticationResponseParameters>(encodedResponse) }.getOrNull()
+            ?.let { jws ->
+                verifyJwsObject(jws).getOrElse {
+                    throw IllegalArgumentException("JWS not verified: $encodedResponse", it)
+                }
+                ResponseParametersFrom.JwsSigned(jws, this, jws.payload, this.clientIdRequired)
+            } ?: encodedResponse.fromJwe()?.let { jwe ->
             ResponseParametersFrom.JweDecrypted(jwe, this, jwe.payload, this.clientIdRequired)
         } ?: throw IllegalArgumentException("Got encoded response, but could not deserialize it from $this")
     } ?: this

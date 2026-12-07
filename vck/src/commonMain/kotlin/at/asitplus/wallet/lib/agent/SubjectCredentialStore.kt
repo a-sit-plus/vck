@@ -28,9 +28,10 @@ import at.asitplus.wallet.lib.data.VcDataModelConstants.VERIFIABLE_CREDENTIAL
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.jws.SdJwtSigned
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import io.ktor.utils.io.core.toByteArray
@@ -97,7 +98,7 @@ interface SubjectCredentialStore {
                 fun fromString(
                     input: String
                 ): KmmResult<Vc> = catching {
-                    JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(input).let { vcJws ->
+                    JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(input).let { vcJws ->
                         Vc(
                             vcSerialized = input,
                             vc = vcJws.payload,
@@ -157,7 +158,7 @@ interface SubjectCredentialStore {
                             sdJwt = payload,
                             disclosures = SdJwtDecoded(sdJwt).validDisclosures,
                             renewalInfo = null,
-                            issuer = sdJwt.jws.jwsHeader.certificateChain?.leaf,
+                            issuer = sdJwt.jws.decodeProtectedHeader<JwsHeaderSdJwtVc>().certificateChain?.leaf,
                             schemeIdentifier = payload.verifiableCredentialType,
                         )
                     }
@@ -263,7 +264,8 @@ interface SubjectCredentialStore {
                         sdJwt = (validated as ValidatedCredential.SdJwtVc).credential,
                         disclosures = validated.decoded.validDisclosures,
                         renewalInfo = prepared.renewalInfo,
-                        issuer = credential.signedSdJwtVc.jws.jwsHeader.certificateChain?.leaf,
+                        issuer = credential.signedSdJwtVc.jws.decodeProtectedHeader<JwsHeaderSdJwtVc>()
+                            .certificateChain?.leaf,
                         schemeIdentifier = credential.scheme.sdJwtType,
                     )
 

@@ -7,7 +7,7 @@ import at.asitplus.etsi.TrustListPayload
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.requireTrustedSigningCertificate
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectJades
 import at.asitplus.wallet.lib.jws.VerifyJwsSignature
@@ -66,7 +66,7 @@ class VerifyLoTE @JvmOverloads constructor(
         inForce: ListOfTrustedEntities?,
     ): KmmResult<ListOfTrustedEntities> = catching {
         val now = clock.now()
-        val jws = JwsCompact<JwsHeaderLegacy, TrustListPayload>(signedLote)
+        val jws = JwsCompact<JwsHeaderRfc7515, TrustListPayload>(signedLote)
         val signingCertificate = jws.header.certificateChain
             .requireTrustedSigningCertificate(trustedSigners, now)
         VerifyJwsObjectJades(VerifyJwsObjectFun {

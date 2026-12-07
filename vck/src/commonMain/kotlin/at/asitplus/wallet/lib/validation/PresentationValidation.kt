@@ -7,7 +7,7 @@ import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.KeyBindingJws
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import kotlin.jvm.JvmOverloads
 
@@ -107,7 +107,7 @@ sealed interface ValidatedPresentation {
          * The signed key binding JWT, present if the request required holder binding and the holder proved possession
          * of the bound key. A key binding JWT the request did not require is not checked, and therefore not present.
          */
-        val keyBinding: JwsCompact<JwsHeaderLegacy, KeyBindingJws>?,
+        val keyBinding: JwsCompact<JwsHeaderRfc7515, KeyBindingJws>?,
     ) : ValidatedPresentation {
         override val credentials get() = listOf(credential)
 

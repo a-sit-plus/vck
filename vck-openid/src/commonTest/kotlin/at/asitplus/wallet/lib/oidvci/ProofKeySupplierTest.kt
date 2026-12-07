@@ -19,9 +19,10 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
-import at.asitplus.wallet.lib.jws.KeyAttestationJwt
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VciProof
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadKeyAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadOpenId4VciProof
 import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -73,16 +74,16 @@ val ProofKeySupplierTest by matrixSuite {
     }
 
     /** A key attestation of [keys], in this order. */
-    suspend fun keyAttestation(keys: List<KeyMaterial>) = SignJwt<KeyAttestationJwt>(
+    suspend fun keyAttestation(keys: List<KeyMaterial>) = SignJwt<JwtPayloadKeyAttestation>(
         EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk()
     )(
         type = OpenIdConstants.KEY_ATTESTATION_JWT_TYPE,
-        payload = KeyAttestationJwt(
+        payload = JwtPayloadKeyAttestation(
             issuedAt = Clock.System.now(),
             expiration = Clock.System.now() + 1.days,
             attestedKeys = keys.mapTo(linkedSetOf()) { it.jsonWebKey },
         ),
-        serializer = KeyAttestationJwt.serializer(),
+        serializer = JwtPayloadKeyAttestation.serializer(),
     ).getOrThrow()
 
     test("without key attestation, a JWT proof of the supplied key") {
@@ -93,7 +94,9 @@ val ProofKeySupplierTest by matrixSuite {
 
         val key = supplier.supplied.single()
         created.key shouldBe key.publicKey
-        JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>(created.proofs.jwt.shouldNotBeNull().single().toString())
+        JwsCompact<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+            created.proofs.jwt.shouldNotBeNull().single().toString()
+        )
             .header.jsonWebKey shouldBe key.jsonWebKey
     }
 
@@ -206,7 +209,9 @@ val ProofKeySupplierTest by matrixSuite {
         ).createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
 
         created.key shouldBe es384Key.publicKey
-        JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>(created.proofs.attestation.shouldNotBeNull().single().toString())
+        JwsCompact<JwsHeaderRfc7515, JwtPayloadKeyAttestation>(
+            created.proofs.attestation.shouldNotBeNull().single().toString()
+        )
             .header.algorithm.identifier shouldBe "ES256"
     }
 
@@ -223,7 +228,9 @@ val ProofKeySupplierTest by matrixSuite {
         val key = supplier.supplied.single()
         input.shouldNotBeNull().keys shouldContainExactly listOf(key.publicKey)
         created.key shouldBe key.publicKey
-        JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>(created.proofs.jwt.shouldNotBeNull().single().toString())
+        JwsCompact<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+            created.proofs.jwt.shouldNotBeNull().single().toString()
+        )
             .header.jsonWebKey shouldBe key.jsonWebKey
     }
 

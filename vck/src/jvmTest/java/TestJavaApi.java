@@ -47,6 +47,8 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.iso18013.IdentifierInfo;
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo;
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus;
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk;
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515;
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc;
 import at.asitplus.wallet.lib.jws.SignJwt;
 import at.asitplus.wallet.lib.jws.SignJwtExt;
 import kotlin.time.Duration;
@@ -204,8 +206,10 @@ public class TestJavaApi {
                 Clock.System.INSTANCE,
                 -180_000L,
                 Set.of(keyMaterial.getSignatureAlgorithm()),
-                new SignJwtExt<JsonObject>(keyMaterial, new JwsHeaderCertOrJwk()),
-                new SignJwt<VerifiableCredentialJws>(keyMaterial, new JwsHeaderCertOrJwk()),
+                new SignJwtExt<JwsHeaderSdJwtVc, JsonObject>(
+                        keyMaterial, new JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc.Companion),
+                new SignJwt<JwsHeaderRfc7515, VerifiableCredentialJws>(
+                        keyMaterial, new JwsHeaderCertOrJwk(), JwsHeaderRfc7515.Companion),
                 new SignCose<MobileSecurityObject>(
                         keyMaterial, new CoseHeaderNone(), new CoseHeaderCertificate()),
                 RandomSource.Secure.INSTANCE,

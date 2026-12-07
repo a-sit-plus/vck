@@ -19,9 +19,9 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.BuildDPoPHeader
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
@@ -54,11 +54,11 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 tokenService = tokenService,
             )
             val clientKey = runBlocking { EphemeralKeyWithoutCert() }
-            val signDpop = SignJwt<JwtPayloadLegacy>(clientKey, JwsHeaderCertOrJwk())
+            val signDpop = SignJwt<JwtPayloadDpop>(clientKey, JwsHeaderCertOrJwk())
             val state = uuid4().toString()
 
             suspend fun dpopProof(
-                transform: (JwtPayloadLegacy) -> JwtPayloadLegacy = { it },
+                transform: (JwtPayloadDpop) -> JwtPayloadDpop = { it },
             ) = BuildDPoPHeader(
                 signDpop = signDpop,
                 url = tokenUrl,
@@ -68,13 +68,13 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 signDpop(
                     JwsContentTypeConstants.DPOP_JWT,
                     transform(it.payload),
-                    JwtPayloadLegacy.serializer(),
+                    JwtPayloadDpop.serializer(),
                 ).getOrThrow()
             }
 
             @Suppress("DEPRECATION")
             suspend fun validateDpop(
-                dpop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
+                dpop: JwsCompact<JwsHeaderRfc7515, JwtPayloadDpop>,
                 url: String = tokenUrl,
                 method: HttpMethod = HttpMethod.Post,
             ) = tokenService.verification.extractValidatedClientKey(
@@ -145,7 +145,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
         test("getUserInfo rejects an access token with an invalid signature") {
             // The jti is readable from any observed access token, so user info must not be reachable by
             // replaying it in a token this authorization server did not sign
-            val payload = JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
+            val payload = JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
             val forged = it.signAccessToken(payload, key = EphemeralKeyWithoutCert())
 
             shouldThrow<OAuth2Exception.InvalidToken> {
@@ -154,7 +154,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
         }
 
         test("getUserInfo rejects an expired access token") {
-            val payload = JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
+            val payload = JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
             val expired = it.signAccessToken(payload.copy(expiration = Clock.System.now() - 1.hours))
 
             shouldThrow<OAuth2Exception.InvalidToken> {
@@ -333,7 +333,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 .shouldBeInstanceOf<TokenIntrospectionResponse>()
                 .apply { active shouldBe true }
 
-            val wrongSignDpop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
+            val wrongSignDpop = SignJwt<JwtPayloadDpop>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
             @Suppress("DEPRECATION")
             shouldThrow<OAuth2Exception.InvalidDpopProof> {
                 it.server.token(
@@ -574,7 +574,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 .shouldBeInstanceOf<TokenIntrospectionResponse>()
                 .apply { active shouldBe true }
 
-            val wrongSignDpop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
+            val wrongSignDpop = SignJwt<JwtPayloadDpop>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
             val dpopForResource = BuildDPoPHeader(
                 signDpop = wrongSignDpop,
                 url = it.resourceUrl,

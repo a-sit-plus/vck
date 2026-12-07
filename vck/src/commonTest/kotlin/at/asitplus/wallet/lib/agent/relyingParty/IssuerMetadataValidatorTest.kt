@@ -20,6 +20,7 @@ import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
+import at.asitplus.wallet.lib.jws.JwsKeyReference
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.IssuerMetadataChecks
@@ -406,7 +407,7 @@ private suspend fun WrpFixture.signedMetadata(
     key: KeyMaterial = wrpKey,
     type: String = ISSUER_METADATA_JWT_TYPE,
     chain: List<Certificate> = wrpacChain,
-): String = SignJwt<IssuerMetadata>(key, { header, _ -> header.copy(certificateChain = chain) })(
+): String = SignJwt<IssuerMetadata>(key, { JwsKeyReference.X5c(chain) })(
     type = type,
     payload = metadata ?: metadata(),
     serializer = IssuerMetadata.serializer(),

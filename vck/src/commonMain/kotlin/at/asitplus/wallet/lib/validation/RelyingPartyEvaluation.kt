@@ -31,7 +31,7 @@ import at.asitplus.wallet.lib.cbor.protectedType
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
@@ -329,7 +329,7 @@ private suspend fun requireRegistered(requests: List<WrpCredentialRequest>, payl
 /**
  * Parses the only registration certificate in [this], keeping the cause in the exception if it can not be parsed.
  */
-internal fun Collection<VerifierInfo>.parseSingleRegistrationCertificate(): JwsCompact<JwsHeaderLegacy, WrpPayload> {
+internal fun Collection<VerifierInfo>.parseSingleRegistrationCertificate(): JwsCompact<JwsHeaderRfc7515, WrpPayload> {
     val registrationCertificates = filter { it.format.equals(REGISTRATION_CERT_FORMAT, ignoreCase = true) }
     if (registrationCertificates.isEmpty()) {
         throw MissingRegistrationCertificateException("No WRPRC in verifier_info")
@@ -348,15 +348,15 @@ internal fun Collection<VerifierInfo>.parseSingleRegistrationCertificate(): JwsC
  * compact serialization (ETSI TS 119 472-2 V1.1.1 OIDFVP-HAIP_COMMON_RO_REQ-09, RO-16 in later versions), or as the
  * compact serialization itself, as OpenID4VP 1.0 (5.1) allows and verifiers like the EUDI reference implementation send.
  */
-internal fun parseRegistrationCertificateJwt(data: String): JwsCompact<JwsHeaderLegacy, WrpPayload> =
+internal fun parseRegistrationCertificateJwt(data: String): JwsCompact<JwsHeaderRfc7515, WrpPayload> =
     if (data.contains('.')) {
-        JwsCompact<JwsHeaderLegacy, WrpPayload>(data)
+        JwsCompact<JwsHeaderRfc7515, WrpPayload>(data)
     } else {
         val decoded = catchingUnwrapped { data.decodeToByteArray(Base64UrlStrict).decodeToString() }.getOrElse {
             throw IllegalArgumentException("The WRPRC is neither a compact JWS nor its base64url encoding", it)
         }
         require(decoded.contains('.')) { "The base64url-encoded WRPRC is no compact JWS" }
-        JwsCompact<JwsHeaderLegacy, WrpPayload>(decoded)
+        JwsCompact<JwsHeaderRfc7515, WrpPayload>(decoded)
     }
 
 /** ETSI TS 119 472-2 V1.1.1 OIDFVP-HAIP_COMMON_RO_REQ-09: the registration certificate is given as a string. */

@@ -21,7 +21,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.KeyWithFixedCert
 import at.asitplus.wallet.lib.agent.TrustedCertificates
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.jwsCompactSignedByHand
 import at.asitplus.wallet.lib.jws.toJsonObject
 import at.asitplus.wallet.lib.validation.TimelinessException
@@ -184,7 +184,7 @@ private suspend fun sign(
     crit: List<String>? = null,
     additionalMembers: Map<String, JsonElement> = emptyMap(),
 ): String {
-    val header = JwsHeaderLegacy(
+    val header = JwsHeaderRfc7515(
         algorithm = operator.signatureAlgorithm.toJwsAlgorithm(),
         certificateChain = listOf(operator.getCertificate()!!),
         crit = crit,

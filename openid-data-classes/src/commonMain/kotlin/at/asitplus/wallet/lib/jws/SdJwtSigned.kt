@@ -15,11 +15,12 @@ import at.asitplus.wallet.lib.data.KeyBindingJws
 data class SdJwtSigned(
     /**
      * Holds signed JWS in compact representation. To access the payload use
-     * [at.asitplus.signum.indispensable.josef.JwsRaw.getPayload], for the header see [jwsHeader].
+     * [at.asitplus.signum.indispensable.josef.JwsRaw.getPayload], for the header see [decodeProtectedHeader] with
+     * [JwsHeaderSdJwtVc].
      */
     val jws: JwsCompact.Raw,
     val rawDisclosures: List<String>,
-    val keyBindingJws: JwsCompact<JwsHeaderLegacy, KeyBindingJws>? = null,
+    val keyBindingJws: JwsCompact<JwsHeaderRfc7515, KeyBindingJws>? = null,
     val hashInput: String,
 ) {
     override fun equals(other: Any?): Boolean {
@@ -73,7 +74,7 @@ data class SdJwtSigned(
         fun presented(
             jws: JwsCompact.Raw,
             disclosures: Set<String>,
-            keyBinding: JwsCompact<JwsHeaderLegacy, KeyBindingJws>,
+            keyBinding: JwsCompact<JwsHeaderRfc7515, KeyBindingJws>,
         ) = SdJwtSigned(
             jws = jws,
             rawDisclosures = disclosures.toList(),
@@ -86,14 +87,15 @@ data class SdJwtSigned(
             val stringList = input.replace("[^A-Za-z0-9-_.~]".toRegex(), "").split("~")
             require(stringList.isNotEmpty()) { "Could not parse SD-JWT: $input" }
             val jws = JwsCompact.Raw(stringList.first())
-            jws.jwsHeader // fail early on a malformed header, as Signum 3 did when parsing
+            // fail early on a malformed header, as Signum 3 did when parsing
+            jws.decodeProtectedHeader<JwsHeaderSdJwtVc>()
             val stringListWithoutJws = stringList.drop(1)
             val rawDisclosures = stringListWithoutJws
                 .filterNot { it.contains(".") }
                 .filterNot { it.isEmpty() }
             val keyBindingString = stringList.drop(1 + rawDisclosures.size).firstOrNull()
             val keyBindingJws = keyBindingString?.takeIf { it.isNotEmpty() }?.let {
-                JwsCompact<JwsHeaderLegacy, KeyBindingJws>(it)
+                JwsCompact<JwsHeaderRfc7515, KeyBindingJws>(it)
             }
             val hashInput = input.substringBeforeLast("~") + "~"
             SdJwtSigned(jws, rawDisclosures, keyBindingJws, hashInput)
@@ -106,7 +108,7 @@ data class SdJwtSigned(
         fun serializePresentation(
             jwsFromIssuer: JwsCompact.Raw,
             filteredDisclosures: Set<String>,
-            keyBinding: JwsCompact<JwsHeaderLegacy, KeyBindingJws>,
+            keyBinding: JwsCompact<JwsHeaderRfc7515, KeyBindingJws>,
         ) = (listOf(jwsFromIssuer.toString()) + filteredDisclosures + keyBinding.toString()).joinToString("~")
 
     }

@@ -12,7 +12,7 @@ import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.agent.validation.relyingParty.WrpRegistrationCertificate.WrpJwtRegistrationCertificate
 import at.asitplus.wallet.lib.agent.validation.relyingParty.accessCertificate.WrpacIdentifier
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -84,7 +84,7 @@ class IssuerMetadataValidator @JvmOverloads constructor(
         policy: ValidationPolicy,
     ): IssuerMetadataValidation {
         val evaluatedAt = clock.now()
-        val parsed = catchingUnwrapped { JwsCompact<JwsHeaderLegacy, IssuerMetadata>(signedMetadata) }.getOrElse {
+        val parsed = catchingUnwrapped { JwsCompact<JwsHeaderRfc7515, IssuerMetadata>(signedMetadata) }.getOrElse {
             val checks = IssuerMetadataChecks(
                 parsing = Failed(it),
                 signature = Blocked(),
@@ -206,7 +206,7 @@ class IssuerMetadataValidator @JvmOverloads constructor(
         return WrpJwtRegistrationCertificate(parseRegistrationCertificateJwt(data.content))
     }
 
-    private fun JwsCompact<JwsHeaderLegacy, IssuerMetadata>.requireWellFormed() {
+    private fun JwsCompact<JwsHeaderRfc7515, IssuerMetadata>.requireWellFormed() {
         require(header.type == ISSUER_METADATA_JWT_TYPE) { "invalid typ: ${header.type}" }
         requireNotNull(payload.subject) { "The signed metadata contains no sub" }
         requireNotNull(payload.issuedAt) { "The signed metadata contains no iat" }

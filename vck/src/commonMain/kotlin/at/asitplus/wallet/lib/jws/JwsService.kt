@@ -61,115 +61,120 @@ import kotlin.io.encoding.Base64
 import kotlin.jvm.JvmOverloads
 
 
-/** Modify the [JwsHeaderLegacy] before it being signed. */
-fun interface JwsHeaderModifierFun {
-    suspend operator fun invoke(it: JwsHeaderLegacy): JwsHeaderLegacy
+/** Modify the header [H] before it is signed. */
+fun interface JwsHeaderModifierFun<H : JwsHeader> {
+    suspend operator fun invoke(it: H): H
 }
 
-/** How to identify the key material in a [JwsHeaderLegacy] */
+/** How the header of a JWS references the [KeyMaterial] that signs it. */
 fun interface JwsHeaderIdentifierFun {
-    suspend operator fun invoke(it: JwsHeaderLegacy, keyMaterial: KeyMaterial): JwsHeaderLegacy
+    suspend operator fun invoke(keyMaterial: KeyMaterial): JwsKeyReference
 }
 
-/** Identify [KeyMaterial] with it's [KeyMaterial.jsonWebKey] in [JwsHeader.jsonWebKey]. */
+/** References [KeyMaterial] with its [KeyMaterial.jsonWebKey] in [JwsHeader.jsonWebKey]. */
 class JwsHeaderJwk : JwsHeaderIdentifierFun {
-    override suspend operator fun invoke(it: JwsHeaderLegacy, keyMaterial: KeyMaterial) =
-        it.copy(jsonWebKey = keyMaterial.jsonWebKey)
+    override suspend operator fun invoke(keyMaterial: KeyMaterial) = JwsKeyReference.Jwk(keyMaterial.jsonWebKey)
 }
 
 /**
- * Identify [KeyMaterial] with it's [KeyMaterial.getCertificate] in [JwsHeader.certificateChain] if it exists,
- * or [KeyMaterial.jsonWebKey] in [JwsHeader.jsonWebKey]. */
+ * References [KeyMaterial] with its [KeyMaterial.getCertificate] in [JwsHeader.certificateChain] if it exists,
+ * or [KeyMaterial.jsonWebKey] in [JwsHeader.jsonWebKey]. A [PublishedKeyMaterial] is referenced with its
+ * [PublishedKeyMaterial.identifier] in [JwsHeader.keyId] and its [PublishedKeyMaterial.keySetUrl] in
+ * [JwsHeader.jsonWebKeySetUrl].
+ */
 class JwsHeaderCertOrJwk : JwsHeaderIdentifierFun {
-    override suspend operator fun invoke(it: JwsHeaderLegacy, keyMaterial: KeyMaterial) =
-        when (keyMaterial) {
-            is PublishedKeyMaterial -> it.copy(
-                keyId = keyMaterial.identifier,
-                jsonWebKeySetUrl = keyMaterial.keySetUrl
-            )
-
-            else -> keyMaterial.getCertificate()?.let { x5c ->
-                it.copy(certificateChain = listOf(x5c))
-            } ?: it.copy(jsonWebKey = keyMaterial.jsonWebKey)
-        }
+    override suspend operator fun invoke(keyMaterial: KeyMaterial) = when (keyMaterial) {
+        is PublishedKeyMaterial -> JwsKeyReference.KeyId(keyMaterial.identifier, keyMaterial.keySetUrl)
+        else -> keyMaterial.getCertificate()?.let { JwsKeyReference.X5c(listOf(it)) }
+            ?: JwsKeyReference.Jwk(keyMaterial.jsonWebKey)
+    }
 }
 
-/** Don't identify [KeyMaterial] at all in a [JwsHeader], used for SD-JWT KB-JWS. */
+/** Doesn't reference [KeyMaterial] at all in a [JwsHeader], used for SD-JWT KB-JWS. */
 class JwsHeaderNone : JwsHeaderIdentifierFun {
-    override suspend operator fun invoke(
-        it: JwsHeaderLegacy,
-        keyMaterial: KeyMaterial,
-    ) = it
+    override suspend operator fun invoke(keyMaterial: KeyMaterial) = JwsKeyReference.None
 }
 
-/** Create a [JwsCompact], setting [JwsHeader.type] to the specified value */
-fun interface SignJwtFun<P : Any> {
+/** Create a [JwsCompact] with the header [H], setting [JwsHeader.type] to the specified value */
+fun interface SignJwtFun<H : JwsHeader, P : Any> {
     suspend operator fun invoke(
         type: String?,
         payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>>
+    ): KmmResult<JwsCompact<H, P>>
 }
 
-/** Create a [JwsCompact], setting [JwsHeader.type] to the specified value, applying the header modifier. */
-fun interface SignJwtExtFun<P : Any> {
+/**
+ * Create a [JwsCompact] with the header [H], setting [JwsHeader.type] to the specified value, applying the header
+ * modifier.
+ */
+fun interface SignJwtExtFun<H : JwsHeader, P : Any> {
     suspend operator fun invoke(
         type: String?,
         payload: P,
         serializer: KSerializer<P>,
-        additionalHeaderModifier: JwsHeaderModifierFun,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>>
+        additionalHeaderModifier: JwsHeaderModifierFun<H>,
+    ): KmmResult<JwsCompact<H, P>>
 }
 
-/** Create a [JwsCompact], setting [JwsHeader.type] to the specified value and applying [JwsHeaderIdentifierFun]. */
-class SignJwt<P : Any>(
+/**
+ * Create a [JwsCompact] with the header [headerFactory] creates, setting [JwsHeader.type] to the specified value and
+ * referencing the key as [headerIdentifier] does.
+ */
+class SignJwt<H : JwsHeader, P : Any>(
     val keyMaterial: KeyMaterial,
-    val headerModifier: JwsHeaderIdentifierFun,
-) : SignJwtFun<P> {
+    val headerIdentifier: JwsHeaderIdentifierFun,
+    val headerFactory: JwsHeaderFactory<H>,
+) : SignJwtFun<H, P> {
     override suspend operator fun invoke(
         type: String?,
         payload: P,
         serializer: KSerializer<P>,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>> = catching {
-        val header = JwsHeaderLegacy(
-            algorithm = keyMaterial.signatureAlgorithm.toJwsAlgorithm(),
-            type = type,
-        ).let {
-            headerModifier(it, keyMaterial)
-        }
-        keyMaterial.signCompact(header, payload, serializer)
+    ): KmmResult<JwsCompact<H, P>> = catching {
+        val header = keyMaterial.header(headerFactory, type, headerIdentifier)
+        keyMaterial.signCompact(header, payload, serializer, headerFactory)
     }
 }
 
-/** Create a [JwsCompact], setting [JwsHeader.type] to the specified value and applying [JwsHeaderIdentifierFun]. */
-class SignJwtExt<P : Any>(
+/** [SignJwt] with a [JwsHeaderRfc7515], the header of every JWS that needs no extension member. */
+fun <P : Any> SignJwt(
+    keyMaterial: KeyMaterial,
+    headerIdentifier: JwsHeaderIdentifierFun,
+): SignJwt<JwsHeaderRfc7515, P> = SignJwt(keyMaterial, headerIdentifier, JwsHeaderRfc7515)
+
+/**
+ * Create a [JwsCompact] with the header [headerFactory] creates, setting [JwsHeader.type] to the specified value,
+ * referencing the key as [headerIdentifier] does, and applying the additional header modifier.
+ */
+class SignJwtExt<H : JwsHeader, P : Any>(
     val keyMaterial: KeyMaterial,
-    val headerModifier: JwsHeaderIdentifierFun,
-) : SignJwtExtFun<P> {
+    val headerIdentifier: JwsHeaderIdentifierFun,
+    val headerFactory: JwsHeaderFactory<H>,
+) : SignJwtExtFun<H, P> {
     override suspend operator fun invoke(
         type: String?,
         payload: P,
         serializer: KSerializer<P>,
-        additionalHeaderModifier: JwsHeaderModifierFun,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, P>> = catching {
-        val header = JwsHeaderLegacy(
-            algorithm = keyMaterial.signatureAlgorithm.toJwsAlgorithm(),
-            type = type,
-        ).let {
-            headerModifier(it, keyMaterial)
-        }.let {
-            additionalHeaderModifier(it)
-        }
-        keyMaterial.signCompact(header, payload, serializer)
+        additionalHeaderModifier: JwsHeaderModifierFun<H>,
+    ): KmmResult<JwsCompact<H, P>> = catching {
+        val header = additionalHeaderModifier(keyMaterial.header(headerFactory, type, headerIdentifier))
+        keyMaterial.signCompact(header, payload, serializer, headerFactory)
     }
 }
 
-private suspend fun <P> KeyMaterial.signCompact(
-    header: JwsHeaderLegacy,
+private suspend fun <H : JwsHeader> KeyMaterial.header(
+    headerFactory: JwsHeaderFactory<H>,
+    type: String?,
+    headerIdentifier: JwsHeaderIdentifierFun,
+): H = headerFactory.create(signatureAlgorithm.toJwsAlgorithm(), type, headerIdentifier(this))
+
+private suspend fun <H : JwsHeader, P> KeyMaterial.signCompact(
+    header: H,
     payload: P,
     serializer: KSerializer<P>,
-): JwsCompact<JwsHeaderLegacy, P> = JwsSigner(listOf(this))
-    .signCompact(header, payload, serializer, JwsHeaderLegacy.serializer())
+    headerFactory: JwsHeaderFactory<H>,
+): JwsCompact<H, P> = JwsSigner(listOf(this))
+    .signCompact(header, payload, serializer, headerFactory.headerSerializer)
 
 /** Create a [JweEncrypted], setting values for [JweHeader]. */
 fun interface EncryptJweFun {

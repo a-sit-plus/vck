@@ -149,7 +149,7 @@ val JwsServiceJvmTest by matrixSuite {
 
                     // Parsing to our structure verifying payload
                     val signedLibObject = libObject.serialize()
-                    val parsedJwsSigned = JwsCompact<JwsHeaderLegacy, JsonElement>(signedLibObject)
+                    val parsedJwsSigned = JwsCompact<JwsHeaderRfc7515, JsonElement>(signedLibObject)
                     parsedJwsSigned.payload.jsonPrimitive.content shouldBe randomPayload.content
                     val parsedSig = parsedJwsSigned.signature.joseBytes.encodeToString(Base64UrlStrict)
 
