@@ -36,7 +36,9 @@ import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
+import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.wallet.lib.acceptsOverJson
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -148,11 +150,12 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     private val requirePushedAuthorizationRequests: Boolean = true,
     /**
      * Sets [OAuth2AuthorizationServerMetadata.requestObjectSigningAlgorithmsSupported].
-     * Currently, we only support [JwsAlgorithm.Signature.ES256].
+     * Defaults to [DEFAULT_SIGNATURE_ALGORITHM].
      * If set the client MAY wrap [RequestParameters] as [JarRequestParameters]
      * - this is the default behaviour of `OAuth2KtorClient`
      */
-    private val requestObjectSigningAlgorithms: Set<JwsAlgorithm.Signature>? = setOf(JwsAlgorithm.Signature.ES256),
+    private val requestObjectSigningAlgorithms: Set<JwsAlgorithm.Signature>? =
+        setOf(DEFAULT_SIGNATURE_ALGORITHM.toJwsAlgorithm()),
     /**
      * Used to sign JWT introspection responses (RFC 9701), which resource servers verify with the key of this
      * authorization server, i.e. the default ephemeral key is only good for tests.

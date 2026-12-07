@@ -216,6 +216,13 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       CBOR still tell them apart by the string's length
     - BREAKING: Remove `InstantDescriptor` and `LocalDateDescriptor`, which wrote no tag: `LocalDateOrInstantSerializer`
       writes the tags itself
+- Signum 4, crypto agility:
+    - Add `DEFAULT_SIGNATURE_ALGORITHM`, ES256 as HAIP 1.0, Section 7 requires, which VC-K uses where no other
+      algorithm is configured: for ephemeral keys, the `supportedAlgorithms` of holders and verifiers, the request
+      object algorithms of `SimpleAuthorizationService`, and the DPoP and access token algorithms of `TokenService.jwt`
+      and `JwtTokenVerificationService`. It replaces the hard-coded ES256, P-256 and SHA-256 defaults
+    - `OAuth2ProtocolClient` uses JAR if the authorization server lists the algorithm of the key of
+      `OAuth2Client.signPushedAuthorizationRequest` in `request_object_signing_alg_values_supported`, instead of ES256
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

@@ -12,6 +12,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.sign.UnlockFailed
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.es256Key
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.matchers.collections.shouldContainExactly
@@ -113,7 +114,7 @@ val ProofCreatorSelectionTest by matrixSuite {
 
         proofOf(
             bothProofTypes,
-            JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com"),
+            JwtProofCreator(EphemeralKeyWithoutCert(es256Key), "https://wallet.example.com"),
             FakeProofCreator(KmmResult.success(proof)),
         ) shouldBeSameInstanceAs proof
     }
@@ -124,7 +125,7 @@ val ProofCreatorSelectionTest by matrixSuite {
         ))
         val nextProof = CredentialRequestProofContainer()
 
-        val incompatible = JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com")
+        val incompatible = JwtProofCreator(EphemeralKeyWithoutCert(es256Key), "https://wallet.example.com")
             .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
 
@@ -133,7 +134,7 @@ val ProofCreatorSelectionTest by matrixSuite {
     }
 
     test("an unparseable emitted proof leaves selection to the next creator") {
-        val valid = JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com")
+        val valid = JwtProofCreator(EphemeralKeyWithoutCert(es256Key), "https://wallet.example.com")
             .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
         val compactParts = valid.proofs.jwt!!.single().toString().split('.')
@@ -146,7 +147,7 @@ val ProofCreatorSelectionTest by matrixSuite {
     }
 
     test("a custom proof creator cannot bypass missing algorithm metadata") {
-        val valid = JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.example.com")
+        val valid = JwtProofCreator(EphemeralKeyWithoutCert(es256Key), "https://wallet.example.com")
             .createProof(metadata.credentialIssuer, jwtProofType, "nonce")
             .getOrThrow().shouldNotBeNull()
         val format = jwtProofType.copy(supportedProofTypes = mapOf(

@@ -8,11 +8,11 @@ import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.RequestedCredential
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
@@ -70,7 +70,7 @@ val JarmTest by matrixSuite {
                         JwsHeaderOpenId4VpRequest,
                     ),
                     nonceService = DefaultNonceService(),
-                    supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256),
+                    supportedAlgorithms = setOf(DEFAULT_SIGNATURE_ALGORITHM),
                     stateToAuthnRequestStore = DefaultMapStore(),
                     supportedJweEncryptionAlgorithms = JweEncryption.entries.toSet(),
                 )

@@ -20,6 +20,7 @@ import at.asitplus.signum.indispensable.kdf.HKDF
 import at.asitplus.signum.indispensable.kdf.deriveKey
 import at.asitplus.signum.indispensable.misc.bit
 import at.asitplus.signum.indispensable.sign.ECDSASigner
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.agree.Ephemeral
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -432,7 +433,7 @@ val PresentationValidationTest by matrixSuite {
         "with a device MAC agreed with the reader's ephemeral key over the session transcript is accepted" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val eReaderKey = issuance.readerKey()
             val result = issuance.validatePresentation(
                 PresentationValidationInput.MdocDocument(issuance.macDocument(transcript, eReaderKey.publicValue)),
                 PresentationContext.forMdoc(transcript, eReaderKey),
@@ -448,8 +449,8 @@ val PresentationValidationTest by matrixSuite {
         "a device MAC agreed with another reader key, over another session transcript, or by another key, fails" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
-            val otherReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val eReaderKey = issuance.readerKey()
+            val otherReaderKey = issuance.readerKey()
 
             listOf(
                 issuance.macDocument(transcript, otherReaderKey.publicValue),
@@ -466,7 +467,7 @@ val PresentationValidationTest by matrixSuite {
         "without the reader's ephemeral key the device MAC is blocked" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val eReaderKey = issuance.readerKey()
 
             issuance.validatePresentation(
                 PresentationValidationInput.MdocDocument(issuance.macDocument(transcript, eReaderKey.publicValue)),
@@ -508,3 +509,10 @@ val PresentationValidationTest by matrixSuite {
         verifier.consumeChallenge(request.nonce).context(audience = AUDIENCE).challenge shouldBe request.nonce
     }
 }
+
+/**
+ * An ephemeral reader key on the curve of the holder's device key, as the device MAC needs one key agreement of both
+ * (ISO/IEC 18013-5:2021, 9.1.3.5).
+ */
+private suspend fun Issuance.readerKey() =
+    KeyAgreementPrivateValue.ECDH.Ephemeral((holderKey.publicKey as EcdsaPublicKey).curve)

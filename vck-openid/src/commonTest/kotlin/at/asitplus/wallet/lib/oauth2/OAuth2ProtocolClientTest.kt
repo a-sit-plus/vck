@@ -25,6 +25,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.MediaTypes.Application.TOKEN_INTROSPECTION_JWT
+import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
@@ -68,8 +69,8 @@ val OAuth2ProtocolClientTest by matrixSuite {
         introspectionEndpoint = "$asUrl/introspect",
         challengeEndpoint = "$asUrl/challenge",
         tokenEndPointAuthMethodsSupported = tokenEndPointAuthMethods,
-        dpopSigningAlgValuesSupportedStrings = setOf(JwsAlgorithm.Signature.ES256.identifier),
-        requestObjectSigningAlgorithmsSupportedStrings = setOf(JwsAlgorithm.Signature.ES256.identifier),
+        dpopSigningAlgValuesSupportedStrings = setOf(defaultJwsAlgorithm.identifier),
+        requestObjectSigningAlgorithmsSupportedStrings = setOf(defaultJwsAlgorithm.identifier),
         requireSignedRequestObject = requireSignedRequestObject,
     )
 
@@ -666,7 +667,7 @@ val OAuth2ProtocolClientTest by matrixSuite {
             AuthorizationServerFixture(
                 requirePAR = true,
                 popMethods = combinedMode,
-                dpopAlgorithms = setOf(JwsAlgorithm.Signature.ES512), // client keys are ES256
+                dpopAlgorithms = setOf(JwsAlgorithm.Signature.ES512), // client keys use the default algorithm
                 useSingleKey = true,
             )
         ) {

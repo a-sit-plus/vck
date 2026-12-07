@@ -26,6 +26,7 @@ import at.asitplus.openid.dcql.DCQLIsoMdocCredentialQuery
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.decodeFromFormUrlEncoded
 import at.asitplus.openid.truncateToSeconds
+import at.asitplus.signum.indispensable.cosef.toCoseAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
@@ -39,6 +40,7 @@ import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -643,16 +645,17 @@ val OpenId4VpKtorHolderTest by matrixSuite {
             )
 
             // TODO test with signed request
+            val algorithm = DEFAULT_SIGNATURE_ALGORITHM.toCoseAlgorithm().coseValue
             val request = """
                     {
                        "client_metadata" : {
                           "vp_formats_supported" : {
                              "mso_mdoc" : {
                                 "deviceauth_alg_values" : [
-                                   -7
+                                   $algorithm
                                 ],
                                 "issuerauth_alg_values" : [
-                                   -7
+                                   $algorithm
                                 ]
                              }
                           }

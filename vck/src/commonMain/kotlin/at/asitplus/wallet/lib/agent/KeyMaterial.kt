@@ -3,10 +3,7 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.catching
 import at.asitplus.signum.dsl.DSLConfigureFn
 import at.asitplus.signum.dsl.EphemeralSignerConfiguration
-import at.asitplus.signum.dsl.ec
-import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
-import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JwkType
@@ -76,14 +73,6 @@ abstract class KeyWithSelfSignedCert(
             }.onFailure { Napier.e("Could not self-sign Cert", it) }.getOrNull()
         }
         return _certificate
-    }
-}
-
-/** The configuration of the ephemeral signing keys created in [EphemeralKeyWithoutCert] and [EphemeralKeyWithSelfSignedCert]. */
-private val defaultEphemeralSignerConfiguration: DSLConfigureFn<EphemeralSignerConfiguration> = {
-    ec {
-        curve = ECCurve.SECP_256_R_1
-        digest = Digest.SHA256
     }
 }
 

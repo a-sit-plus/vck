@@ -12,7 +12,9 @@ import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
@@ -88,7 +90,8 @@ class JwtTokenVerificationService(
     /** Maximum age of DPoP proofs. */
     private val maxAgePoP: Duration = 10.minutes,
     /** Supported verification algorithms */
-    private val supportedSignatureAlgorithms: Collection<JwsAlgorithm.Signature> = setOf(JwsAlgorithm.Signature.ES256),
+    private val supportedSignatureAlgorithms: Collection<JwsAlgorithm.Signature> =
+        setOf(DEFAULT_SIGNATURE_ALGORITHM.toJwsAlgorithm()),
 ) : TokenVerificationService {
 
     override suspend fun validateRefreshToken(

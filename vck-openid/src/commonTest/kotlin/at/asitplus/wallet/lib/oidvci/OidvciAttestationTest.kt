@@ -57,6 +57,7 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatusBitSize
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
@@ -761,10 +762,9 @@ val OidvciAttestationTest by matrixSuite {
         }
 
         test("reject key attestation with algorithm not in custom supportedAlgorithms") {
-            // ProofValidator restricted to ES256 only; ES384 is in DEFAULT_WALLET_ATTESTATION_ALGORITHMS
-            // but must not be accepted here.
+            // ProofValidator restricted to the algorithm of the client's key; the key attestation's RS256 is not in it
             val restrictedValidator = ProofValidator(
-                supportedAlgorithms = setOf(JwsAlgorithm.Signature.ES256),
+                supportedAlgorithms = setOf(defaultJwsAlgorithm),
                 publicContext = "https://wallet.a-sit.at/credential-issuer",
                 keyAttestationValidator = trusting(it.walletProvider),
             )

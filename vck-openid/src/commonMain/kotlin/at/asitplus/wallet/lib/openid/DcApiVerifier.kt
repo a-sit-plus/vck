@@ -38,12 +38,12 @@ import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.sign.ECDSASigner
-import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.signum.indispensable.sign.Signer
 import at.asitplus.signum.supreme.asymmetric.HPKE
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -106,7 +106,7 @@ class DcApiVerifier @JvmOverloads constructor(
     /** Validates signed responses from holders. */
     private val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
     /** Advertised in [metadata]. */
-    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256),
+    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(DEFAULT_SIGNATURE_ALGORITHM),
     /** Creates and validates OpenID4VP request nonces. */
     private val nonceService: NonceService = DefaultNonceService(),
     /** Used to store issued authn requests to verify the authn response to it */

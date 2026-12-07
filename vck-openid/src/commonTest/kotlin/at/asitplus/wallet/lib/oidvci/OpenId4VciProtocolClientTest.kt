@@ -7,7 +7,6 @@ import at.asitplus.openid.OpenIdConstants.Errors.USE_DPOP_NONCE
 import at.asitplus.openid.OpenIdConstants.TOKEN_TYPE_DPOP
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -18,6 +17,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.MediaTypes
+import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VciProof
 import at.asitplus.wallet.lib.jws.JwtPayloadOpenId4VciProof
 import at.asitplus.wallet.lib.oauth2.AuthorizationServerFixture
@@ -359,7 +359,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
             val oauthMetadata = OAuth2AuthorizationServerMetadata(
                 issuer = origin,
                 tokenEndpoint = "$origin/token",
-                dpopSigningAlgValuesSupportedStrings = setOf(JwsAlgorithm.Signature.ES256.identifier),
+                dpopSigningAlgValuesSupportedStrings = setOf(defaultJwsAlgorithm.identifier),
             )
             val scriptedHttp = FakeHttpStack(
                 scripted(

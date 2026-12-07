@@ -27,8 +27,8 @@ import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.jsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
@@ -76,7 +76,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
     /** Encrypts the authn response to the verifier, if this has been requested. */
     private val encryptJarm: EncryptJweFun = EncryptJwe(),
     /** Advertised in [metadata] and compared against holder's requirements. */
-    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256),
+    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(DEFAULT_SIGNATURE_ALGORITHM),
     /** Advertised as `issuer` in [metadata]. */
     private val clientId: String = "https://wallet.a-sit.at/",
     /** Advertised as `authorization_endpoint` in [metadata]. */

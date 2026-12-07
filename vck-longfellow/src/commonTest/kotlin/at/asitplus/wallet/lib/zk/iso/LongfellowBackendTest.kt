@@ -24,7 +24,12 @@ import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemSpec
 import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemType
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.truncateToSeconds
+import at.asitplus.signum.dsl.DSLConfigureFn
+import at.asitplus.signum.dsl.EphemeralSignerConfiguration
+import at.asitplus.signum.dsl.ec
+import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
@@ -107,7 +112,7 @@ val LongfellowBackendTest by matrixSuite {
         )
 
         runBlocking {
-            val holderKey = EphemeralKeyWithoutCert()
+            val holderKey = EphemeralKeyWithoutCert(p256)
             val backendRegistry = IsoMdocZkBackendRegistry()
             val zkEngine = IsoMdocZkEngine(backendRegistry)
             val holder = HolderAgent(
@@ -175,7 +180,7 @@ val LongfellowBackendTest by matrixSuite {
 
             holder.storeCredential(
                 IssuerAgent(
-                    keyMaterial = EphemeralKeyWithSelfSignedCert(),
+                    keyMaterial = EphemeralKeyWithSelfSignedCert(p256),
                     identifier = "https://issuer.example.com/${uuid4()}".toUri(),
                     randomSource = RandomSource.Default,
                 ).issueCredential(
@@ -549,4 +554,12 @@ private fun assertZkDeviceResponse(
     }
     runBlocking { isoMdocZkProofs!!.all { it.verify().isSuccess } shouldBe true }
 
+}
+
+/** Longfellow's mdoc circuits verify ECDSA on P-256 with SHA-256 only, for the issuer's and the device's signature. */
+private val p256: DSLConfigureFn<EphemeralSignerConfiguration> = {
+    ec {
+        curve = ECCurve.SECP_256_R_1
+        digest = Digest.SHA256
+    }
 }

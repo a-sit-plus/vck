@@ -7,10 +7,10 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweEncryption
-import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.signum.indispensable.sign.UserInitiatedCancellation
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -57,7 +57,7 @@ class OpenId4VpKtorHolder(
     /** Encrypts the authn response to the verifier, if this has been requested. */
     encryptJarm: EncryptJweFun = EncryptJwe(),
     /** Advertised in [OpenId4VpHolder.metadata] and compared against holder's requirements. */
-    supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256),
+    supportedAlgorithms: Set<SignatureAlgorithm> = setOf(DEFAULT_SIGNATURE_ALGORITHM),
     /** Advertised as `issuer` in [OpenId4VpHolder.metadata]. */
     clientId: String = "https://wallet.a-sit.at/",
     /** Advertised as `authorization_endpoint` in [OpenId4VpHolder.metadata]. */
@@ -106,7 +106,7 @@ class OpenId4VpKtorHolder(
         /** Encrypts the authn response to the verifier, if this has been requested. */
         encryptJarm: EncryptJweFun = EncryptJwe(),
         /** Advertised in [OpenId4VpHolder.metadata] and compared against holder's requirements. */
-        supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256),
+        supportedAlgorithms: Set<SignatureAlgorithm> = setOf(DEFAULT_SIGNATURE_ALGORITHM),
         /** Advertised as `issuer` in [OpenId4VpHolder.metadata]. */
         clientId: String = "https://wallet.a-sit.at/",
         /** Advertised as `authorization_endpoint` in [OpenId4VpHolder.metadata]. */

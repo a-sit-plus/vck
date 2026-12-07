@@ -34,6 +34,7 @@ import at.asitplus.wallet.lib.HttpExchange
 import at.asitplus.wallet.lib.PreparedHttpRequest
 import at.asitplus.wallet.lib.ProtocolRequest
 import at.asitplus.wallet.lib.ReceivedHttpResponse
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
@@ -398,9 +399,11 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         val usePar = parEndpointUrl != null || requiresPar
 
         val requiresJar = oauthMetadata.requireSignedRequestObject == true
-        val supportsJar = oauthMetadata.requestObjectSigningAlgorithmsSupported.supportsEs256()
+        val supportsJar = oauthMetadata.requestObjectSigningAlgorithmsSupported?.contains(jarAlgorithm) == true
         if (requiresJar)
-            require(supportsJar) { "JAR required, but requestObjectSigningAlgorithmsSupported does not support ES256" }
+            require(supportsJar) {
+                "JAR required, but requestObjectSigningAlgorithmsSupported does not support $jarAlgorithm"
+            }
         // use JAR when required, or when it's not PAR (because then it doesn't increase security)
         val useJar = requiresJar || (supportsJar && !usePar)
 
@@ -465,8 +468,14 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         OpenUrlForAuthnRequest(it, state)
     }
 
-    private fun Set<JwsAlgorithm>?.supportsEs256(): Boolean =
-        this?.contains(JwsAlgorithm.Signature.ES256) == true
+    /**
+     * The algorithm that [OAuth2Client.signPushedAuthorizationRequest] signs request objects with: that of its key, or
+     * [DEFAULT_SIGNATURE_ALGORITHM] for a signer of another type.
+     */
+    private val jarAlgorithm: JwsAlgorithm by lazy {
+        ((oAuth2Client.signPushedAuthorizationRequest as? SignJwt<*, *>)?.keyMaterial?.signatureAlgorithm
+            ?: DEFAULT_SIGNATURE_ALGORITHM).toJwsAlgorithm()
+    }
 
     /**
      * Calls the token introspection endpoint ([OAuth2AuthorizationServerMetadata.introspectionEndpoint])
