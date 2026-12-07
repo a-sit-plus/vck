@@ -26,7 +26,7 @@ import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.jsonHttpResponse
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oauth2.RequestInfo
@@ -84,7 +84,7 @@ class OpenId4VciServer @JvmOverloads constructor(
         keyAttestationValidator = KeyAttestationValidator(statusValidator = StatusValidator(statusListTokenResolver)),
     ),
     /** Used to provide signed metadata in [signedMetadata]. */
-    private val signMetadata: SignJwtFun<IssuerMetadata> =
+    private val signMetadata: SignJwtFun<JwsHeaderRfc7515, IssuerMetadata> =
         SignJwt(EphemeralKeyWithoutCert.createBlocking(), JwsHeaderCertOrJwk()),
     /** Handles credential request decryption and credential response encryption. */
     private val encryptionService: IssuerEncryptionService = IssuerEncryptionService(),
@@ -157,7 +157,7 @@ class OpenId4VciServer @JvmOverloads constructor(
      * the claims `sub` and `iat` to [metadata], and `issuer_info` at the top level of the payload (ETSI TS 119 472-3
      * V1.1.1, ISS-MDATA-REG_CERT-4.2.3-02).
      */
-    suspend fun signedMetadata(): KmmResult<JwsCompact<JwsHeaderLegacy, IssuerMetadata>> = signMetadata(
+    suspend fun signedMetadata(): KmmResult<JwsCompact<JwsHeaderRfc7515, IssuerMetadata>> = signMetadata(
         OpenIdConstants.ISSUER_METADATA_JWT_TYPE,
         metadata.copy(subject = metadata.credentialIssuer, issuedAt = clock.now(), issuerInfo = issuerInfo),
         IssuerMetadata.serializer(),

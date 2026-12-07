@@ -24,6 +24,7 @@ import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import kotlinx.serialization.json.JsonElement
 import kotlin.jvm.JvmOverloads
 import kotlin.jvm.JvmStatic
@@ -50,7 +51,7 @@ sealed class CredentialToBeIssued {
         override val subjectPublicKey: PublicKey,
         override val userInfo: OidcUserInfoExtended,
         /** Implement to add type metadata field */
-        val modifyHeader: JwsHeaderModifierFun = JwsHeaderModifierFun { it },
+        val modifyHeader: JwsHeaderModifierFun<JwsHeaderSdJwtVc> = JwsHeaderModifierFun { it },
         val sdAlgorithm: Digest = Digest.SHA256
     ) : CredentialToBeIssued()
 

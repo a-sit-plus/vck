@@ -11,7 +11,7 @@ import at.asitplus.wallet.lib.data.SdJwtConstants
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
@@ -70,7 +70,7 @@ internal suspend fun evaluateSdJwtVc(
 
 private data class ParsedSdJwt(
     val sdJwtSigned: SdJwtSigned,
-    val jws: JwsCompact<JwsHeaderLegacy, JsonObject>,
+    val jws: JwsCompact<JwsHeaderSdJwtVc, JsonObject>,
     val credential: VerifiableCredentialSdJwt,
     val digest: Digest,
 ) {
@@ -87,7 +87,7 @@ private fun parseIssued(compact: String): ParsedSdJwt {
     require(parts.last().isEmpty()) { "An issued SD-JWT ends with ~, it carries no key binding JWT" }
     val disclosures = parts.subList(1, parts.size - 1)
     require(disclosures.none { it.isEmpty() }) { "An SD-JWT contains no empty disclosure" }
-    val jws = JwsCompact<JwsHeaderLegacy, JsonObject>(parts.first())
+    val jws = JwsCompact<JwsHeaderSdJwtVc, JsonObject>(parts.first())
     val type = jws.header.type
     // The legacy vc+sd-jwt is rejected (draft-ietf-oauth-sd-jwt-vc-19, 2.2.1: "typ value MUST use dc+sd-jwt")
     require(type.equals(JwsContentTypeConstants.SD_JWT, ignoreCase = true)) { "Invalid type of SD-JWT VC: $type" }

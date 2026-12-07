@@ -7,7 +7,7 @@ import at.asitplus.signum.indispensable.josef.JwsTypedSerializerTemplate
 import at.asitplus.signum.indispensable.josef.JwtPayload
 import at.asitplus.signum.indispensable.josef.io.JwtAudienceSerializer
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
@@ -160,7 +160,7 @@ data class TokenIntrospectionResponse(
  */
 @JvmInline
 value class TokenIntrospectionJwtResponse(
-    val value: JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>
+    val value: JwsCompact<JwsHeaderRfc7515, TokenIntrospectionJwtPayload>
 ) : TokenIntrospectionResult {
 
     override fun toString(): String = value.toString()
@@ -173,14 +173,14 @@ value class TokenIntrospectionJwtResponse(
     )
 
     private object InternalTypedSerializer :
-        KSerializer<JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>> by JwsTypedSerializerTemplate(
-            JwsHeaderLegacy.serializer(),
+        KSerializer<JwsCompact<JwsHeaderRfc7515, TokenIntrospectionJwtPayload>> by JwsTypedSerializerTemplate(
+            JwsHeaderRfc7515.serializer(),
             TokenIntrospectionJwtPayload.serializer(),
         ).jwsCompactSerializer()
 
     companion object {
         operator fun invoke(jwtString: String): TokenIntrospectionJwtResponse =
-            TokenIntrospectionJwtResponse(JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>(jwtString))
+            TokenIntrospectionJwtResponse(JwsCompact<JwsHeaderRfc7515, TokenIntrospectionJwtPayload>(jwtString))
     }
 }
 

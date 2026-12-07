@@ -12,7 +12,9 @@ package at.asitplus.wallet.lib.openid
  * see the "LICENSE" file for more details
  */
 
+import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
@@ -24,12 +26,15 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsKeyReference
+import at.asitplus.wallet.lib.jws.JwtPayloadVerifierAttestation
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
 import at.asitplus.wallet.lib.oauth2.scripted
+import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStorePlainJwt
 import at.asitplus.wallet.lib.validation.RelyingPartyTrustAnchors
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
@@ -40,12 +45,17 @@ import at.asitplus.wallet.lib.validation.VerifierAttesters
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.seconds
+import io.ktor.http.URLBuilder
+import io.ktor.http.Url
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 val VerifierAttestationTest by matrixSuite {
 
@@ -99,6 +109,55 @@ val VerifierAttestationTest by matrixSuite {
                 }
         }
 
+        "reject a verifier attestation without iss, which does not decode, as invalid_request" {
+            val sprsKeyMaterial = EphemeralKeyWithoutCert()
+            val attestationWithoutIss = SignJwt<JsonObject>(sprsKeyMaterial, JwsHeaderNone())(
+                null,
+                JsonObject(
+                    joseCompliantSerializer.encodeToJsonElement(
+                        JwtPayloadVerifierAttestation.serializer(),
+                        attestationPayload(it.clientId, it.verifierKeyMaterial),
+                    ).jsonObject - "iss"
+                ),
+                JsonObject.serializer(),
+            ).getOrThrow().raw
+            val verifierOid4vp = OpenId4VpVerifier(
+                keyMaterial = it.verifierKeyMaterial,
+                clientIdScheme = ClientIdScheme.VerifierAttestation(
+                    buildAttestationJwt(sprsKeyMaterial, it.clientId, it.verifierKeyMaterial),
+                    it.redirectUrl,
+                ),
+                presentationPolicy = testPresentationPolicy,
+            )
+            val requestUrl = verifierOid4vp.createAuthnRequest(
+                requestOptionsAtomicAttribute(), CreationOptions.SignedRequestByValue(it.walletUrl)
+            ).getOrThrow().url
+            val requestObject = JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
+                Url(requestUrl).parameters["request"].shouldNotBeNull()
+            )
+            val requestWithoutIss = SignJwt<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
+                it.verifierKeyMaterial,
+                { key -> JwsKeyReference.VerifierAttestation(attestationWithoutIss, key.jsonWebKey) },
+                JwsHeaderOpenId4VpRequest,
+            )(
+                requestObject.header.type,
+                requestObject.payload,
+                AuthenticationRequestParameters.serializer(),
+            ).getOrThrow()
+            val tamperedUrl = URLBuilder(requestUrl).apply {
+                parameters["request"] = requestWithoutIss.toString()
+            }.buildString()
+            val holderOid4vp = OpenId4VpHolder(
+                holder = it.holderAgent,
+                relyingPartyValidator = trustingAttester(sprsKeyMaterial),
+                randomSource = RandomSource.Default,
+            )
+
+            val result = holderOid4vp.createAuthorizationResponse(tamperedUrl)
+
+            result.exceptionOrNull().shouldBeInstanceOf<OAuth2Exception.InvalidRequest>()
+        }
+
         "test with request object and Attestation JWT of an untrusted attester" {
             val attestationJwt = buildAttestationJwt(EphemeralKeyWithoutCert(), it.clientId, it.verifierKeyMaterial)
             val verifierOid4vp = OpenId4VpVerifier(
@@ -140,16 +199,19 @@ private suspend fun buildAttestationJwt(
     sprsKeyMaterial: KeyMaterial,
     clientId: String,
     verifierKeyMaterial: KeyMaterial,
-): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = SignJwt<JwtPayloadLegacy>(sprsKeyMaterial, JwsHeaderNone())(
-    null,
-    JwtPayloadLegacy(
-        issuer = "sprs", // allows Wallet to determine the issuer's key
-        subject = clientId,
-        issuedAt = Clock.System.now(),
-        expiration = Clock.System.now().plus(10.seconds),
-        notBefore = Clock.System.now(),
-        confirmationClaim = ConfirmationClaim(jsonWebKey = verifierKeyMaterial.jsonWebKey),
-    ),
-    JwtPayloadLegacy.serializer(),
-).getOrThrow()
+): JwsCompact<JwsHeaderRfc7515, JwtPayloadVerifierAttestation> =
+    SignJwt<JwtPayloadVerifierAttestation>(sprsKeyMaterial, JwsHeaderNone())(
+        null,
+        attestationPayload(clientId, verifierKeyMaterial),
+        JwtPayloadVerifierAttestation.serializer(),
+    ).getOrThrow()
+
+private fun attestationPayload(clientId: String, verifierKeyMaterial: KeyMaterial) = JwtPayloadVerifierAttestation(
+    issuer = "https://attester.example.com",
+    subject = clientId,
+    issuedAt = Clock.System.now(),
+    expiration = Clock.System.now().plus(10.seconds),
+    notBefore = Clock.System.now(),
+    confirmationClaim = ConfirmationClaim(jsonWebKey = verifierKeyMaterial.jsonWebKey),
+)
 

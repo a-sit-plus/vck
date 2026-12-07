@@ -2,8 +2,9 @@
 
 Release 11.0.0 (unreleased):
 
-Migrates to Signum 4: digests, MACs, signatures and ephemeral keys are suspending, and JOSE and COSE use Signum's
-typed views with VC-K's ports of the removed models (`JwsHeaderLegacy`, `JwtPayloadLegacy`, `CoseHeaderLegacy`).
+Migrates to Signum 4: digests, MACs, signatures and ephemeral keys are suspending, and JOSE and COSE use Signum's typed
+views, with JOSE headers and JWT claims that VC-K models by use case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`) and
+its port of the removed COSE header (`CoseHeaderLegacy`).
 
 - Signum 4, general API changes:
     - BREAKING: Update to Signum 4.0.0-alpha, Supreme 1.0.0-alpha and KmmResult 2.0.0. Every module now depends on
@@ -64,58 +65,103 @@ typed views with VC-K's ports of the removed models (`JwsHeaderLegacy`, `JwtPayl
       constructor of `CertificateHash` is private. `StoreEntry.SdJwt.decoded` is a suspending function `decoded()`,
       which keeps its result
 - Signum 4, JOSE and COSE:
-    - BREAKING: Signum 4 removed the JOSE and COSE models VC-K's API is built on. VC-K ports them to
-      `openid-data-classes`, with their wire names and serializers: `JwsHeaderLegacy` (was `JwsHeader`, adds `crit`),
-      `JwtPayloadLegacy` (was `JsonWebToken`), and, under their old names, `ConfirmationClaim`, `ClientStatus`,
-      `KeyAttestationJwt`, `KeyStorageStatus`, `EudiWalletInfo`, `GeneralInfo` and `KeyStorageInfo`, all in
-      `at.asitplus.wallet.lib.jws`, and `at.asitplus.iso.CoseHeaderLegacy` (was `CoseHeader`, with `keyId` for `kid`,
-      `crit` for `criticalHeaders`, and `contentType` and `type` as Signum's `CoseContentType`, a media type or a CoAP
-      content format). The old derived helpers are VC-K extensions: `JwsHeader.publicKey`,
-      `JwsHeaderLegacy.keyAttestationParsed` and `verifierAttestationParsed`, and `JwsCompact.Raw.jwsHeader`
-    - BREAKING: VC-K's API uses Signum's typed view `JwsCompact<JwsHeaderLegacy, P>` instead of `JwsCompactTyped<P>`:
-      read `header`, `payload` and the wire form `raw` of the view, instead of `jws.jwsHeader`, `payload` and `jws`.
-      This affects e.g. `Issuer.IssuedCredential.VcJwt.signedVcJws`, `Holder.StoreCredentialInput.Vc.signedVcJws`,
-      `CreatePresentationResult.VpJws.jwsSigned`, `ValidatedCredential.VcJwt.signed`,
-      `ValidatedPresentation.SdJwt.keyBinding`, `ResponseParametersFrom.JwsSigned.jwsSigned`, `StatusListJwt.value`,
-      `StatusIssuer.issueStatusListJwt`, `OpenId4VciServer.signedMetadata`, `ClientIdScheme.VerifierAttestation`,
-      `WrpRequestData.WrpJwtRegistrationCertificate.jwsTyped`, the `loadKeyAttestation` of `JwtProofCreator` and
-      `AttestationProofCreator`, and `KeyAttestationValidator.validate`
-    - BREAKING: JWT payloads that were `JsonWebToken` are `JwtPayloadLegacy`: `AuthenticationRequestParameters` and
-      `OAuth2RqesParameters.Optional` (`accountToken`), `RequestInfo` (`dpop`, `clientAttestation`,
-      `clientAttestationPop`), `ClientAttestation.loadInstanceAttestation`, `BuildClientAttestationJwt`,
-      `BuildClientAttestationPoPJwt`, and `ClientAttestationValidator.validate`
+    - BREAKING: Signum 4 removed the JOSE and COSE models VC-K's API is built on. VC-K models JOSE headers and JWT
+      claims by use case, in `at.asitplus.wallet.lib.jws` of `openid-data-classes`, where Signum 3's `JwsHeader` and
+      `JsonWebToken` had the members of all use cases. They implement Signum 4's `JwsHeader` and `JwtPayload`, and
+      keep the wire names:
+        - `JwsHeaderRfc7515` has the registered members of RFC 7515, `crit` included, for every JWS whose header has
+          no extension member, e.g. VC-JWTs, VP-JWTs, key binding JWTs, status list tokens, DPoP proofs, client
+          attestations, access tokens and signed metadata
+        - `JwsHeaderOpenId4VciProof` adds `keyAttestation` (`key_attestation`) for key proofs of type `jwt`,
+          `JwsHeaderOpenId4VpRequest` adds `verifierAttestation` (`jwt`, was `attestationJwt`) for request objects,
+          and `JwsHeaderSdJwtVc` adds `vcTypeMetadata` (`vctm`) for the issuer-signed JWT of an SD-JWT VC
+        - `JwtPayloadOpenId4VciProof`, `JwtPayloadDpop`, `JwtPayloadClientAttestation`,
+          `JwtPayloadClientAttestationPop`, `JwtPayloadVerifierAttestation`, `JwtPayloadKeyAttestation` (was
+          `KeyAttestationJwt`) and `JwtPayloadCscAccountToken` have the claims of their use case, and return `null`
+          for the other registered claims of `JwtPayload`. `ConfirmationClaim`, `ClientStatus` and `KeyStorageStatus`
+          keep their names
+        - Claims their specification marks REQUIRED are not nullable, e.g. `sub`, `exp` and `cnf` of client
+          attestations, `aud`, `jti` and `iat` of their PoPs, `aud` and `iat` of key proofs, `jti`, `htm`, `htu` and
+          `iat` of DPoP proofs, and `iss`, `sub`, `exp` and `cnf` of verifier attestations. A JWT that lacks one does
+          not decode, and is rejected with the error of its protocol: `invalid_dpop_proof`, `invalid_client`,
+          `invalid_proof`, or `invalid_request` for a verifier attestation
+        - `JwtPayloadDpop.httpMethod` is a ktor `HttpMethod`, written with the new
+          `at.asitplus.openid.HttpMethodSerializer`, and `httpTargetUrl` a ktor `Url` without query and fragment, see
+          `JwtPayloadDpop.httpTargetUri`. `BuildDPoPHeader` writes `htu` without query and fragment, and DPoP proofs
+          are accepted for a request whose URL has them (RFC 9449, 4.2, 4.3)
+        - Verifier attestations have `iss` (`JwtPayloadVerifierAttestation.issuer`) and `iat` (`issuedAt`), as
+          OpenID4VP 1.0, Section 12, defines them. CSC account tokens have the claims of CSC API 2.0.0.2, Section
+          8.4.1: `sub`, `iat`, `jti`, `iss` and `azp` (`JwtPayloadCscAccountToken.authorizedParty`), but no longer
+          `aud`, `nbf` and `exp`
+        - A `DPoP`, `OAuth-Client-Attestation` or `OAuth-Client-Attestation-PoP` header that is present but does not
+          decode, or is present more than once, is rejected, where `SimpleAuthorizationService` ignored such a `DPoP`
+          header until it issued a token, and `AttestationBasedClientAuthenticationService` such a PoP if it accepts
+          `DpopCombined`. `RequestInfo.dpop`, `clientAttestation` and `clientAttestationPop` remain `null` for them
+        - The derived helpers are VC-K extensions: `JwsHeader.publicKey`,
+          `JwsHeaderOpenId4VciProof.keyAttestationParsed`, `JwsHeaderOpenId4VpRequest.verifierAttestationParsed`, and
+          `JwsCompact.Raw.decodeProtectedHeader<H>()` instead of `jwsHeader`
+    - BREAKING: Remove the members no use case of VC-K has: `nbf`, `iat`, `exp` and `client_id` of headers, the
+      deprecated `eudi_wallet_info` of client and key attestations, with `EudiWalletInfo`, `GeneralInfo` and
+      `KeyStorageInfo`, and the deprecated top-level `status` of client attestations, which EUDI TS3 replaced with
+      `client_status` and draft-ietf-oauth-attestation-based-client-auth-10 does not define. Key attestations keep
+      `status` (`JwtPayloadKeyAttestation.status`, OpenID4VCI 1.0, Appendix D.1), no longer deprecated, and no longer
+      have `iss`, `sub`, `aud` and `nbf`. Verifier attestations have `redirect_uris`
+      (`JwtPayloadVerifierAttestation.redirectUris`, OpenID4VP 1.0, Section 5.9.3)
+    - BREAKING: VC-K's API uses Signum's typed view `JwsCompact<H, P>`, with the header `H` of its use case, instead of
+      `JwsCompactTyped<P>`: read `header`, `payload` and the wire form `raw` of the view, instead of `jws.jwsHeader`,
+      `payload` and `jws`. This affects e.g. `Issuer.IssuedCredential.VcJwt.signedVcJws`,
+      `Holder.StoreCredentialInput.Vc.signedVcJws`, `CreatePresentationResult.VpJws.jwsSigned`,
+      `ValidatedCredential.VcJwt.signed`, `ValidatedPresentation.SdJwt.keyBinding`,
+      `ResponseParametersFrom.JwsSigned.jwsSigned`, `StatusListJwt.value`, `StatusIssuer.issueStatusListJwt`,
+      `OpenId4VciServer.signedMetadata`, `WrpRequestData.WrpJwtRegistrationCertificate.jwsTyped`,
+      `KeyAttestationValidator.validate`, `ClientIdScheme.VerifierAttestation` (`JwtPayloadVerifierAttestation`), and
+      the `loadKeyAttestation` of `JwtProofCreator` and `AttestationProofCreator` (`JwtPayloadKeyAttestation`), all
+      with a `JwsHeaderRfc7515`
+    - BREAKING: JWT payloads that were `JsonWebToken` have the type of their use case: `accountToken` of
+      `AuthenticationRequestParameters` and `OAuth2RqesParameters.Optional` (`JwtPayloadCscAccountToken`),
+      `RequestInfo.dpop` and `BuildDPoPHeader` (`JwtPayloadDpop`), `RequestInfo.clientAttestation`,
+      `ClientAttestation.loadInstanceAttestation`, `BuildClientAttestationJwt` and `ClientAttestationValidator.validate`
+      (`JwtPayloadClientAttestation`), and `RequestInfo.clientAttestationPop` and `BuildClientAttestationPoPJwt`
+      (`JwtPayloadClientAttestationPop`)
     - BREAKING: Containers of JWS hold the wire forms `JwsCompact.Raw`, `JwsGeneral.Raw` or `JwsRaw` instead of
       `JwsCompact`, `JwsGeneral` or `JWS`: `SdJwtSigned.jws` (and the `jws` of `SdJwtSigned.issued` and `presented`),
       `CredentialRequestProofContainer.jwt` and `attestation`, `ServerResponse.documentsJws`, the `request` of
       `DigitalCredentialGetRequest.OpenId4Vp.SignedDataElement` and `MultiSignedDataElement`, and
-      `RequestParametersFrom.Jws.jws`. `SdJwtSigned.keyBindingJws`, `CredentialRequestProofContainer.jwtParsed` and
-      `attestationParsed`, and `TokenIntrospectionJwtResponse.value` are typed views `JwsCompact<JwsHeaderLegacy, P>`
+      `RequestParametersFrom.Jws.jws`. `SdJwtSigned.keyBindingJws` (`JwsHeaderRfc7515`),
+      `CredentialRequestProofContainer.jwtParsed` (`JwsHeaderOpenId4VciProof`) and `attestationParsed`, and
+      `TokenIntrospectionJwtResponse.value` are typed views `JwsCompact<H, P>`
     - BREAKING: `RequestParametersFrom.RequestParametersSigned` exposes `jws: JwsRaw`, the request object as received,
       instead of `jwsTyped`. `OpenId4VpDcApiSigned` and `OpenId4VpDcApiMultiSigned` keep `jwsTyped`, as
-      `JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>` and
-      `JwsGeneral<JwsHeaderLegacy, AuthenticationRequestParameters>`; `RequestParametersFrom.Jws` has none
+      `JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>` and
+      `JwsGeneral<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>`; `RequestParametersFrom.Jws` has none
     - BREAKING: Remove the deprecated `at.asitplus.openid.JwsTypedSerializerTemplate`, use Signum's
       `JwsTypedSerializerTemplate(headerSerializer, payloadSerializer)` with `jwsCompactSerializer()` or
       `jwsGeneralSerializer()`
-    - BREAKING: `SignJwtFun`, `SignJwtExtFun`, `SignJwt` and `SignJwtExt` take a `KSerializer<P>` instead of a
-      `SerializationStrategy<P>` and return a `JwsCompact<JwsHeaderLegacy, P>`; `JwsHeaderModifierFun` and
-      `JwsHeaderIdentifierFun` (e.g. `JwsHeaderClientIdScheme`) modify a `JwsHeaderLegacy`. They sign with Signum's
+    - BREAKING: `SignJwtFun<H, P>`, `SignJwtExtFun<H, P>`, `SignJwt` and `SignJwtExt` take a `KSerializer<P>` instead of
+      a `SerializationStrategy<P>` and return a `JwsCompact<H, P>`. `SignJwt` and `SignJwtExt` take the
+      `JwsHeaderFactory<H>` that creates the header, which is the companion of each header class, e.g.
+      `SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc)`; the function `SignJwt(keyMaterial,
+      headerIdentifier)` creates a `JwsHeaderRfc7515` (Java passes `JwsHeaderRfc7515.Companion`). A
+      `JwsHeaderIdentifierFun` (e.g. `JwsHeaderClientIdScheme`) returns a `JwsKeyReference` (`Jwk`, `KeyId`, `X5c`,
+      `VerifierAttestation` or `None`) instead of modifying a header, and `JwsHeaderModifierFun<H>` modifies the header
+      of its use case, e.g. `CredentialToBeIssued.VcSd.modifyHeader` a `JwsHeaderSdJwtVc`. They sign with Signum's
       `JwsSigner`, which refuses a header whose `jwk` is not the signing key's, or that has a `crit` member
-    - BREAKING: `certificateChain` (`x5c`) of `JwsHeaderLegacy` is a `List<ByteArray>?`, the DER encodings as received,
+    - BREAKING: `certificateChain` (`x5c`) of the JWS headers is a `List<ByteArray>?`, the DER encodings as received,
       as Signum's `JwsHeader` requires. Add `JwsHeader.parseCertificateChain()` to parse them. A JWS with a certificate
       that can not be parsed decodes now, and fails when its signature or chain is checked
     - BREAKING: JWS verification takes any typed view, `JwsCompact<JwsHeader, *>`, instead of a `JwsCompact`:
       `PublicJsonWebKeyLookup`, `VerifyJwsSignatureFun`, `VerifyJwsSignatureWithKeyFun`, `VerifyJwsSignatureWithCnfFun`,
       `VerifyJwsObjectFun`, their implementations, and `SignatureCheck.verify(jws)`. Parse a received JWS with
-      `JwsCompact<JwsHeaderLegacy, P>(string)` or `JwsCompact.Raw(string).typed<JwsHeaderLegacy, P>()`
+      `JwsCompact<JwsHeaderRfc7515, P>(string)` or `JwsCompact.Raw(string).typed<JwsHeaderRfc7515, P>()`
     - BREAKING: A received JWS whose `crit` names a member VC-K does not process is rejected (RFC 7515, 4.1.11), where
       `crit` was ignored: `VerifyJwsSignature` processes the members in its new `processedCriticalHeaders` (none by
       default), `VerifyJwsObjectJades` and `VerifyLoTE` process `x5t#o`, and `SignatureCheck.verify(jws)` rejects any
       `crit`
-    - BREAKING: `JwtPayloadLegacy.audience` is a `List<String>?`, as Signum's `JwtPayload` requires. It reads a string
-      or an array (RFC 7519, 4.1.3) and writes a single audience as a string, so tokens and stored entries keep their
-      form. The key proofs of `ProofValidator` and client attestation PoPs pass the audience check if their `aud`
-      contains the expected audience, also among others (RFC 7519, 4.1.3)
+    - BREAKING: The `audience` of JWT claims is a list, as Signum's `JwtPayload` requires, e.g. the `List<String>` of
+      `JwtPayloadOpenId4VciProof` and `JwtPayloadClientAttestationPop`. It reads a string or an array (RFC 7519,
+      4.1.3) and writes a single audience as a string, so tokens and stored entries keep their form. The key proofs of
+      `ProofValidator` and client attestation PoPs pass the audience check if their `aud` contains the expected
+      audience, also among others (RFC 7519, 4.1.3)
     - BREAKING: Remove `at.asitplus.openid.JwtAudienceSerializer`, use Signum's
       `at.asitplus.signum.indispensable.josef.io.JwtAudienceSerializer`, which reads and writes the same JSON.
       `TokenIntrospectionResponse.audience` is a `List<String>?` and `TokenIntrospectionJwtPayload.audience` a
@@ -127,6 +173,9 @@ typed views with VC-K's ports of the removed models (`JwsHeaderLegacy`, `JwtPayl
       `sha256`, so `PublicKey.matchesIdentifier` no longer matches a thumbprint with the old prefix
     - BREAKING: `EncryptJweSymmetric` and `DecryptJweSymmetric` take a `SymmetricKey<*>`, as Signum's `SymmetricKey`
       has one type parameter now
+    - BREAKING: VC-K ports Signum 3's `CoseHeader` to `openid-data-classes` as `at.asitplus.iso.CoseHeaderLegacy`,
+      with its labels and serializers, with `keyId` for `kid`, `crit` for `criticalHeaders`, and `contentType` and
+      `type` as Signum's `CoseContentType`, a media type or a CoAP content format
     - BREAKING: VC-K's API uses Signum's typed views `CoseSign1<CoseHeaderLegacy, P>` and
       `CoseMac0<CoseHeaderLegacy, P>` instead of `CoseSigned<P>` and `CoseMac<P>`: `IssuerSigned.issuerAuth`,
       `DeviceAuth.deviceSignature` and `deviceMac`, `DocRequest.readerAuth`, `DeviceRequest.readerAuthAll`,

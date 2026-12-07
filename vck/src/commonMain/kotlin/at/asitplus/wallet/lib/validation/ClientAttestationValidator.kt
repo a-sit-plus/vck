@@ -7,8 +7,8 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Duration.Companion.hours
@@ -43,7 +43,8 @@ class ClientAttestationValidator @JvmOverloads constructor(
      * Validates [attestation] together with the checks of its proof of possession, [possession], under [policy] at
      * [evaluatedAt]:
      *  - `parsing`: `typ` is `oauth-client-attestation+jwt`, `alg` an asymmetric signature algorithm of
-     *    [supportedAlgorithms], `sub` and `exp` are present, and `cnf` contains a public key
+     *    [supportedAlgorithms], and `cnf` contains a public key, the REQUIRED `sub`, `exp` and `cnf` being present
+     *    when [attestation] decodes
      *    (draft-ietf-oauth-attestation-based-client-auth-10, 5.1, 5.2); `x5c` is present (OpenID4VC HAIP 1.0, 4.4.1);
      *    `wallet_name`, `wallet_version`, `wallet_solution_certification_information`, and `client_status` are
      *    present (EUDI TS3, 2.3.1); and the proof of possession is well-formed, see [ClientAttestationPossession];
@@ -64,7 +65,7 @@ class ClientAttestationValidator @JvmOverloads constructor(
      *    possession, e.g. against the challenges of the authorization server.
      */
     suspend fun validate(
-        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
+        attestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>,
         clientId: String?,
         possession: ClientAttestationPossession,
         policy: ValidationPolicy,
@@ -85,7 +86,6 @@ class ClientAttestationValidator @JvmOverloads constructor(
             status = StatusValidation(NotApplicable, emptyList(), NotApplicable),
             clientId = when {
                 clientId == null -> NotApplicable
-                payload.subject == null -> Blocked()
                 payload.subject == clientId -> Passed
                 else -> Failed(IllegalArgumentException("subject not equal to client_id"))
             },
@@ -105,12 +105,12 @@ class ClientAttestationValidator @JvmOverloads constructor(
         )
         val report = ValidationReport.clientAttestation(withoutStatus.copy(status = status), policy, evaluatedAt)
         val confirmationKey = if (report.decision == ValidationDecision.ACCEPTED) {
-            payload.confirmationClaim?.jsonWebKey?.toPublicKey()
+            payload.confirmationClaim.jsonWebKey?.toPublicKey()
         } else null
         return ClientAttestationValidationResult(report, confirmationKey)
     }
 
-    private fun JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>.requireWellFormed(
+    private fun JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>.requireWellFormed(
         supportedAlgorithms: Collection<JwsAlgorithm.Signature>,
     ) {
         require(header.type == JwsContentTypeConstants.CLIENT_ATTESTATION_JWT) {
@@ -121,10 +121,8 @@ class ClientAttestationValidator @JvmOverloads constructor(
         require(algorithm is JwsAlgorithm.Signature && algorithm in supportedAlgorithms) {
             "unsupported client attestation alg: $algorithm"
         }
-        requireNotNull(payload.subject) { "client attestation has no sub" }
-        requireNotNull(payload.expiration) { "client attestation has no exp" }
         // Any key a JWK decodes to is asymmetric, whatever its type: a symmetric one (kty oct) does not decode
-        val confirmationKey = payload.confirmationClaim?.jsonWebKey
+        val confirmationKey = payload.confirmationClaim.jsonWebKey
             ?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
         requireNotNull(confirmationKey) { "client attestation has no cnf" }
         require(!payload.walletName.isNullOrBlank()) { "client attestation has no wallet_name" }
@@ -135,9 +133,8 @@ class ClientAttestationValidator @JvmOverloads constructor(
         requireNotNull(payload.clientStatus) { "client attestation has no client_status" }
     }
 
-    private fun JwtPayloadLegacy.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
+    private fun JwtPayloadClientAttestation.timeliness(timeScope: TimeScope): CheckOutcome = with(timeScope) {
         val issuedAt = issuedAt
-        val expiration = expiration ?: return Blocked()
         val statusExpiration = clientStatus?.expiration
         fun failed(message: String) =
             Failed(TimelinessException(message, now, notBefore = issuedAt, notAfter = expiration))

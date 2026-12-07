@@ -3,8 +3,8 @@ package at.asitplus.wallet.lib.oauth2
 import at.asitplus.KmmResult
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.agent.KeyMaterial
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 
 /**
  * How a client authenticates with
@@ -18,7 +18,9 @@ class ClientAttestation(
     val keyMaterial: KeyMaterial,
     /**
      * Returns a new instance attestation, e.g. a Wallet Instance Attestation (WIA), for the authorization server.
-     * The returned JWT MUST reference [keyMaterial] in [JwtPayloadLegacy.confirmationClaim].
+     * The returned JWT MUST reference [keyMaterial] in [JwtPayloadClientAttestation.confirmationClaim].
      */
-    val loadInstanceAttestation: suspend (OAuth2ProtocolClient.LoadInstanceAttestationInput) -> KmmResult<JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>>,
+    val loadInstanceAttestation: suspend (
+        OAuth2ProtocolClient.LoadInstanceAttestationInput,
+    ) -> KmmResult<JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>>,
 )

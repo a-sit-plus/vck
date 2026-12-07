@@ -5,7 +5,9 @@ import Foundation
 import VckIosSwift
 
 private let issuerMetadataCodec = JoseCodec<IssuerMetadata>(serializer: IssuerMetadata.companion.serializer())
-private let keyAttestationCodec = JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())
+private let keyAttestationCodec = JwsCompactCodec<JwtPayloadKeyAttestation>(
+    serializer: JwtPayloadKeyAttestation.companion.serializer()
+)
 private let testClientId = "https://wallet.example/app"
 /// Installs Signum's providers once, as an app has to do at startup.
 private let signumInstalled: Void = LibraryInitializer.shared.installSignum()

@@ -35,7 +35,7 @@ val JwsHeaderSerializationTest by matrixSuite {
         val algorithm = JwsAlgorithm.Signature.ES256
         val kid = uuid4().toString()
         val type = JwsContentTypeConstants.JWT
-        val header = JwsHeaderLegacy(
+        val header = JwsHeaderRfc7515(
             algorithm = algorithm,
             keyId = kid,
             type = type,
@@ -63,7 +63,7 @@ val JwsHeaderSerializationTest by matrixSuite {
             | "x5c":["${first.asn1.toDer().encodeToString(Base64Strict)}","${second.asn1.toDer().encodeToString(Base64Strict)}"]}
             | """.trimMargin()
 
-        val parsed = joseCompliantSerializer.decodeFromString<JwsHeaderLegacy>(serialized)
+        val parsed = joseCompliantSerializer.decodeFromString<JwsHeaderRfc7515>(serialized)
 
         parsed.algorithm shouldBe algorithm
         parsed.keyId shouldBe kid

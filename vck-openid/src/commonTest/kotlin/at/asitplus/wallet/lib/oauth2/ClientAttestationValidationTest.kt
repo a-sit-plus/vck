@@ -24,9 +24,10 @@ import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestationPop
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.BuildClientAttestationJwt
 import at.asitplus.wallet.lib.oidvci.BuildClientAttestationPoPJwt
@@ -48,6 +49,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -165,25 +167,33 @@ val ClientAttestationValidationTest by matrixSuite {
         }
     }
 
-    "a PoP without aud is rejected, also without the identifier of the server" {
+    "a PoP without aud does not decode, and is rejected as invalid_client, also without the identifier of the server" {
         val walletProvider = WalletProvider()
         val service = walletProvider.service(issuerIdentifier = null)
-        val pop = walletProvider.signPop(
-            JwtPayloadLegacy(
-                jwtId = "jti",
-                issuedAt = Clock.System.now().truncateToSeconds(),
-                challenge = service.getAttestationChallenge(),
-            )
-        )
+        val challenge = service.getAttestationChallenge()
+        val pop = SignJwt<JsonObject>(walletProvider.clientKey, JwsHeaderNone())(
+            type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
+            payload = buildJsonObject {
+                put("jti", "jti")
+                put("iat", Clock.System.now().epochSeconds)
+                put("challenge", challenge)
+            },
+            serializer = JsonObject.serializer(),
+        ).getOrThrow()
+        val attestation = walletProvider.attestation()
         val request = RequestInfo(
             url = "https://example.com/",
             method = HttpMethod.Post,
-            clientAttestation = walletProvider.attestation(),
-            clientAttestationPop = pop,
+            headers = headers {
+                set(HttpHeaders.OAuthClientAttestation, attestation.toString())
+                set(HttpHeaders.OAuthClientAttestationPop, pop.toString())
+            },
         )
 
-        service.validate(request, CLIENT_ID, null, strictPolicy).report.attestationChecks()
-            .parsing.shouldBeInstanceOf<CheckOutcome.Failed>()
+        val report = service.validate(request, CLIENT_ID, null, strictPolicy).report
+
+        report.attestationChecks().parsing.shouldBeInstanceOf<CheckOutcome.Failed>()
+            .throwable.shouldBeInstanceOf<OAuth2Exception.InvalidClient>()
     }
 
     "with DPoP, the time and challenge of the proof are checks of the DPoP proof" {
@@ -230,7 +240,7 @@ private class WalletProvider private constructor(
     private val keyMaterial: KeyMaterial,
     val clientKey: KeyMaterial,
 ) {
-    private val signJwt = SignJwt<JwtPayloadLegacy>(keyMaterial, JwsHeaderCertOrJwk())
+    private val signJwt = SignJwt<JwtPayloadClientAttestation>(keyMaterial, JwsHeaderCertOrJwk())
 
     fun service(
         statusListTokenResolver: StatusListTokenResolver? = null,
@@ -248,7 +258,9 @@ private class WalletProvider private constructor(
         nonceService = nonceService,
     )
 
-    suspend fun attestation(signJwt: SignJwt<JwtPayloadLegacy> = this.signJwt) = BuildClientAttestationJwt(
+    suspend fun attestation(
+        signJwt: SignJwt<JwsHeaderRfc7515, JwtPayloadClientAttestation> = this.signJwt,
+    ) = BuildClientAttestationJwt(
         signJwt = signJwt,
         clientId = CLIENT_ID,
         clientKey = clientKey.jsonWebKey,
@@ -261,27 +273,28 @@ private class WalletProvider private constructor(
     /** The payload of [attestation], to build variants of it. */
     suspend fun payload() = attestation().payload
 
-    suspend fun signAttestation(payload: JwtPayloadLegacy) = signJwt(
+    suspend fun signAttestation(payload: JwtPayloadClientAttestation) = signJwt(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_JWT,
         payload = payload,
-        serializer = JwtPayloadLegacy.serializer(),
+        serializer = JwtPayloadClientAttestation.serializer(),
     ).getOrThrow()
 
-    suspend fun signPop(payload: JwtPayloadLegacy) = SignJwt<JwtPayloadLegacy>(clientKey, JwsHeaderNone())(
-        type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
-        payload = payload,
-        serializer = JwtPayloadLegacy.serializer(),
-    ).getOrThrow()
+    suspend fun signPop(payload: JwtPayloadClientAttestationPop) =
+        SignJwt<JwtPayloadClientAttestationPop>(clientKey, JwsHeaderNone())(
+            type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
+            payload = payload,
+            serializer = JwtPayloadClientAttestationPop.serializer(),
+        ).getOrThrow()
 
     /** A request with [attestation] and a PoP for a fresh challenge of [service]. */
     suspend fun request(
         service: AttestationBasedClientAuthenticationService,
-        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null,
+        attestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>? = null,
     ) = request(service.getAttestationChallenge(), attestation)
 
     suspend fun request(
         challenge: String,
-        attestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? = null,
+        attestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>? = null,
     ) = RequestInfo(
         url = "https://example.com/",
         method = HttpMethod.Post,

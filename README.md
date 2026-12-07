@@ -654,8 +654,8 @@ let data = try codec.encode(value: context)
 Parse a compact JWS with `JwsCompactCodec`, e.g. a key attestation from the wallet provider (without verifying it):
 
 ```swift
-let keyAttestation = try JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())
-    .decodeFromString(string: response)
+let codec = JwsCompactCodec<JwtPayloadKeyAttestation>(serializer: JwtPayloadKeyAttestation.companion.serializer())
+let keyAttestation = try codec.decodeFromString(string: response)
 ```
 
 The demo app in [a-sit-plus/vck-ios](https://github.com/a-sit-plus/vck-ios) shows issuance and presentation with this

@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.oauth2
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdAuthorizationDetails
 import at.asitplus.openid.OpenIdConstants.TOKEN_PREFIX_BEARER
@@ -17,8 +18,8 @@ import at.asitplus.wallet.lib.NonceService
 import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKey
@@ -26,6 +27,8 @@ import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKeyFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.*
 import at.asitplus.wallet.lib.oidvci.TokenInfo
 import io.github.aakira.napier.Napier
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.time.Clock
 import kotlin.time.Clock.System
@@ -172,7 +175,8 @@ class JwtTokenVerificationService(
 
     private suspend fun verifyDpopProof(
         httpRequest: RequestInfo,
-    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = httpRequest.dpop?.also {
+    ): JwsCompact<JwsHeaderRfc7515, JwtPayloadDpop> = httpRequest.decodeDpop()
+        .getOrElse { throw InvalidDpopProof("DPoP JWT could not be decoded", it) }?.also {
         verifyJwsObject(it).getOrElse { throw InvalidDpopProof("DPoP JWT not verified.", it) }
         if (it.header.type != JwsContentTypeConstants.DPOP_JWT) {
             throw InvalidDpopProof("DPoP JWT invalid type: ${it.header.type}")
@@ -185,17 +189,15 @@ class JwtTokenVerificationService(
         ) {
             throw InvalidDpopProof("DPoP JWT unsupported alg: ${it.header.algorithm}")
         }
-        if (it.payload.httpTargetUrl != httpRequest.url) {
+        // RFC 9449 4.3: "ignoring any query and fragment parts"
+        val targetUri = catchingUnwrapped { JwtPayloadDpop.httpTargetUri(Url(httpRequest.url)) }.getOrNull()
+        if (JwtPayloadDpop.httpTargetUri(it.payload.httpTargetUrl) != targetUri) {
             throw InvalidDpopProof("DPoP JWT htu incorrect: ${it.payload.httpTargetUrl}")
         }
-        if (it.payload.httpMethod != httpRequest.method.value.uppercase()) {
-            throw InvalidDpopProof("DPoP JWT htm incorrect: ${it.payload.httpMethod}")
-        }
-        if (it.payload.jwtId == null) {
-            throw InvalidDpopProof("DPoP JWT contains no jwtId")
+        if (it.payload.httpMethod != HttpMethod.parse(httpRequest.method.value.uppercase())) {
+            throw InvalidDpopProof("DPoP JWT htm incorrect: ${it.payload.httpMethod.value}")
         }
         val issuedAt = it.payload.issuedAt
-            ?: throw InvalidDpopProof("DPoP JWT contains no issuedAt")
         if (issuedAt > (clock.now() + timeLeeway)) {
             throw InvalidDpopProof("DPoP JWT issuedAt in future: $issuedAt")
         }
@@ -207,7 +209,7 @@ class JwtTokenVerificationService(
     /** @param validatedClientKey the key from the extracted DPoP proof */
     internal suspend fun validateDpopProof(
         accessToken: String?,
-        tokenJwt: JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>,
+        tokenJwt: JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>,
         httpRequest: RequestInfo?,
         dpopNonceService: NonceService,
         validatedClientKey: JsonWebKey?,
@@ -247,8 +249,8 @@ class JwtTokenVerificationService(
         accessToken: String,
         expectedType: String,
         nonceService: NonceService = this.nonceService,
-    ): JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken> {
-        val jwt = catching { JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(accessToken) }
+    ): JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken> {
+        val jwt = catching { JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>(accessToken) }
             .getOrElse { throw InvalidToken("could not parse DPoP Token", it) }
         verifyJwsSignatureWithKey(jwt, issuerKey).getOrElse {
             throw InvalidToken("DPoP Token not verified")

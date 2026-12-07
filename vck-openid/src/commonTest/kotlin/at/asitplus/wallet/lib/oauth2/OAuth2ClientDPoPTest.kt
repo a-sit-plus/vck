@@ -11,6 +11,7 @@ import at.asitplus.openid.TokenIntrospectionResponse
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -20,9 +21,9 @@ import at.asitplus.wallet.lib.es256Key
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oidvci.BuildDPoPHeader
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
@@ -38,6 +39,8 @@ import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 val OAuth2ClientDPoPTest by matrixSuite {
     fixture {
@@ -55,11 +58,11 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 tokenService = tokenService,
             )
             val clientKey = runBlocking { EphemeralKeyWithoutCert() }
-            val signDpop = SignJwt<JwtPayloadLegacy>(clientKey, JwsHeaderCertOrJwk())
+            val signDpop = SignJwt<JwtPayloadDpop>(clientKey, JwsHeaderCertOrJwk())
             val state = uuid4().toString()
 
             suspend fun dpopProof(
-                transform: (JwtPayloadLegacy) -> JwtPayloadLegacy = { it },
+                transform: (JwtPayloadDpop) -> JwtPayloadDpop = { it },
             ) = BuildDPoPHeader(
                 signDpop = signDpop,
                 url = tokenUrl,
@@ -69,13 +72,30 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 signDpop(
                     JwsContentTypeConstants.DPOP_JWT,
                     transform(it.payload),
-                    JwtPayloadLegacy.serializer(),
+                    JwtPayloadDpop.serializer(),
                 ).getOrThrow()
             }
 
+            /** A DPoP proof without [claim], which [JwtPayloadDpop] requires, so it does not decode. */
+            suspend fun dpopProofWithout(claim: String) = dpopProof().let {
+                SignJwt<JsonObject>(clientKey, JwsHeaderCertOrJwk())(
+                    JwsContentTypeConstants.DPOP_JWT,
+                    JsonObject(
+                        joseCompliantSerializer.encodeToJsonElement(JwtPayloadDpop.serializer(), it.payload)
+                            .jsonObject - claim
+                    ),
+                    JsonObject.serializer(),
+                ).getOrThrow().raw
+            }
+
+            /** Validates [dpop] as sent in the header `DPoP`, e.g. a JWT that does not decode. */
+            suspend fun validateDpopHeader(dpop: String) = tokenService.verification.extractValidatedClientKey(
+                RequestInfo(url = tokenUrl, method = HttpMethod.Post, headers = headers { set(HttpHeaders.DPoP, dpop) })
+            ).getOrThrow()
+
             @Suppress("DEPRECATION")
             suspend fun validateDpop(
-                dpop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
+                dpop: JwsCompact<JwsHeaderRfc7515, JwtPayloadDpop>,
                 url: String = tokenUrl,
                 method: HttpMethod = HttpMethod.Post,
             ) = tokenService.verification.extractValidatedClientKey(
@@ -146,7 +166,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
         test("getUserInfo rejects an access token with an invalid signature") {
             // The jti is readable from any observed access token, so user info must not be reachable by
             // replaying it in a token this authorization server did not sign
-            val payload = JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
+            val payload = JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
             val forged = it.signAccessToken(payload, key = EphemeralKeyWithoutCert())
 
             shouldThrow<OAuth2Exception.InvalidToken> {
@@ -155,7 +175,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
         }
 
         test("getUserInfo rejects an expired access token") {
-            val payload = JwsCompact<JwsHeaderLegacy, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
+            val payload = JwsCompact<JwsHeaderRfc7515, OpenId4VciAccessToken>(it.getAccessToken().accessToken).payload
             val expired = it.signAccessToken(payload.copy(expiration = Clock.System.now() - 1.hours))
 
             shouldThrow<OAuth2Exception.InvalidToken> {
@@ -334,7 +354,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 .shouldBeInstanceOf<TokenIntrospectionResponse>()
                 .apply { active shouldBe true }
 
-            val wrongSignDpop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
+            val wrongSignDpop = SignJwt<JwtPayloadDpop>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
             @Suppress("DEPRECATION")
             shouldThrow<OAuth2Exception.InvalidDpopProof> {
                 it.server.token(
@@ -383,20 +403,34 @@ val OAuth2ClientDPoPTest by matrixSuite {
 
         test("reject DPoP proof with wrong HTTP method") {
             shouldThrow<OAuth2Exception.InvalidDpopProof> {
-                it.validateDpop(it.dpopProof { proof -> proof.copy(httpMethod = "GET") })
+                it.validateDpop(it.dpopProof { proof -> proof.copy(httpMethod = HttpMethod.Get) })
             }
         }
 
-        test("reject DPoP proof without jti") {
+        test("reject DPoP proof without jti, which does not decode, as invalid_dpop_proof") {
+            val dpop = it.dpopProofWithout("jti")
+
             shouldThrow<OAuth2Exception.InvalidDpopProof> {
-                it.validateDpop(it.dpopProof { proof -> proof.copy(jwtId = null) })
+                it.validateDpopHeader(dpop.toString())
             }
         }
 
-        test("reject DPoP proof without iat") {
-            shouldThrow<OAuth2Exception.InvalidDpopProof> {
-                it.validateDpop(it.dpopProof { proof -> proof.copy(issuedAt = null) })
-            }
+        test("write htu without query and fragment (RFC 9449, 4.2)") {
+            val dpop = BuildDPoPHeader(
+                signDpop = it.signDpop,
+                url = "${it.tokenUrl}?query=value#fragment",
+                randomSource = RandomSource.Default,
+            )
+
+            dpop.payload.httpTargetUrl.toString() shouldBe it.tokenUrl
+        }
+
+        test("accept DPoP proof for a request with query and fragment, which are ignored (RFC 9449, 4.3)") {
+            val dpop = it.dpopProof()
+
+            val key = it.validateDpop(dpop, url = "${it.tokenUrl}?query=value#fragment")
+
+            key.shouldNotBeNull()
         }
 
         test("reject DPoP proof with iat in the future") {
@@ -575,7 +609,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
                 .shouldBeInstanceOf<TokenIntrospectionResponse>()
                 .apply { active shouldBe true }
 
-            val wrongSignDpop = SignJwt<JwtPayloadLegacy>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
+            val wrongSignDpop = SignJwt<JwtPayloadDpop>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())
             val dpopForResource = BuildDPoPHeader(
                 signDpop = wrongSignDpop,
                 url = it.resourceUrl,

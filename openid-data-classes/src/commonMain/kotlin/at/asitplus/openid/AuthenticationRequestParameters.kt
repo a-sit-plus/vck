@@ -10,7 +10,7 @@ import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.rfc6749OAuth2AuthorizationFramework.ResponseType
 import at.asitplus.signum.indispensable.io.ByteArrayBase64UrlSerializer
 import at.asitplus.signum.indispensable.io.InstantLongSerializer
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadCscAccountToken
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
@@ -289,7 +289,7 @@ data class AuthenticationRequestParameters(
      * user’s application account
      */
     @SerialName("account_token")
-    val accountToken: JwtPayloadLegacy? = null,
+    val accountToken: JwtPayloadCscAccountToken? = null,
 
     /**
      * CSC: OPTIONAL

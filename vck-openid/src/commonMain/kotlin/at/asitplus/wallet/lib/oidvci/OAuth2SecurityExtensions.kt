@@ -9,10 +9,14 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestationPop
+import at.asitplus.wallet.lib.jws.JwtPayloadDpop
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import io.github.aakira.napier.Napier
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -26,32 +30,32 @@ object BuildDPoPHeader {
      * see [RFC 9449](https://datatracker.ietf.org/doc/html/rfc9449).
      *
      * @param signDpop function to sign the JWT
-     * @param url target URL of the request
-     * @param httpMethod HTTP method of the request (in upper casse according to RFC 9449)
+     * @param url target URL of the request, written to `htu` without query and fragment
+     * @param httpMethod HTTP method of the request (in upper case according to RFC 9449)
      * @param accessToken access token to hash and include in the JWT
      * @param nonce nonce to include in the JWT
      * @param randomSource source of randomness for generating the JWT ID
      * @param issuedAt timestamp to use as the creation timestamp
      */
     suspend operator fun invoke(
-        signDpop: SignJwtFun<JwtPayloadLegacy>,
+        signDpop: SignJwtFun<JwsHeaderRfc7515, JwtPayloadDpop>,
         url: String,
         httpMethod: String = "POST",
         accessToken: String? = null,
         nonce: String? = null,
         randomSource: RandomSource = RandomSource.Secure,
         issuedAt: Instant = Clock.System.now().truncateToSeconds(),
-    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = signDpop(
+    ): JwsCompact<JwsHeaderRfc7515, JwtPayloadDpop> = signDpop(
         type = JwsContentTypeConstants.DPOP_JWT,
-        payload = JwtPayloadLegacy(
+        payload = JwtPayloadDpop(
             jwtId = randomSource.nextBytes(12).encodeToString(Base64UrlStrict),
-            httpMethod = httpMethod,
-            httpTargetUrl = url,
+            httpMethod = HttpMethod.parse(httpMethod),
+            httpTargetUrl = JwtPayloadDpop.httpTargetUri(Url(url)),
             accessTokenHash = accessToken?.encodeToByteArray()?.sha256()?.encodeToString(Base64UrlStrict),
             issuedAt = issuedAt,
             nonce = nonce,
         ),
-        serializer = JwtPayloadLegacy.serializer(),
+        serializer = JwtPayloadDpop.serializer(),
     ).getOrThrow()
 }
 
@@ -72,7 +76,7 @@ object BuildClientAttestationJwt {
      * @param issuedAt timestamp to use as the creation timestamp
      */
     suspend operator fun invoke(
-        signJwt: SignJwtFun<JwtPayloadLegacy>,
+        signJwt: SignJwtFun<JwsHeaderRfc7515, JwtPayloadClientAttestation>,
         clientId: String,
         clientKey: JsonWebKey,
         walletName: String = clientId,
@@ -82,9 +86,9 @@ object BuildClientAttestationJwt {
         walletLink: String? = null,
         lifetime: Duration = 60.minutes,
         issuedAt: Instant = Clock.System.now().truncateToSeconds(),
-    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = signJwt(
+    ): JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation> = signJwt(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_JWT,
-        payload = JwtPayloadLegacy(
+        payload = JwtPayloadClientAttestation(
             subject = clientId,
             issuedAt = issuedAt,
             expiration = issuedAt + lifetime.coerceAtMost(24.hours - 1.minutes),
@@ -95,7 +99,7 @@ object BuildClientAttestationJwt {
             clientStatus = clientStatus,
             confirmationClaim = ConfirmationClaim(jsonWebKey = clientKey)
         ),
-        serializer = JwtPayloadLegacy.serializer(),
+        serializer = JwtPayloadClientAttestation.serializer(),
     ).getOrThrow()
 }
 
@@ -110,14 +114,14 @@ object BuildClientAttestationPoPJwt {
      * @param issuedAt timestamp to use as the creation timestamp
      */
     suspend operator fun invoke(
-        signJwt: SignJwtFun<JwtPayloadLegacy>,
+        signJwt: SignJwtFun<JwsHeaderRfc7515, JwtPayloadClientAttestationPop>,
         audience: String,
         nonce: String? = null,
         randomSource: RandomSource = RandomSource.Secure,
         issuedAt: Instant = Clock.System.now().truncateToSeconds(),
-    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy> = signJwt(
+    ): JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestationPop> = signJwt(
         type = JwsContentTypeConstants.CLIENT_ATTESTATION_POP_JWT,
-        payload = JwtPayloadLegacy(
+        payload = JwtPayloadClientAttestationPop(
             audience = listOf(audience),
             jwtId = randomSource.nextBytes(12).encodeToString(Base64UrlStrict),
             // Setting both fields here, this changed in draft 10 of OAuth 2.0 Attestation-Based Client Auth
@@ -125,6 +129,6 @@ object BuildClientAttestationPoPJwt {
             challenge = nonce,
             issuedAt = issuedAt,
         ),
-        serializer = JwtPayloadLegacy.serializer(),
+        serializer = JwtPayloadClientAttestationPop.serializer(),
     ).getOrThrow()
 }

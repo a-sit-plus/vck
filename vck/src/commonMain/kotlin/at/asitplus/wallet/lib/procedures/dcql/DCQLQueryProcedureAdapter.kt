@@ -48,9 +48,10 @@ import at.asitplus.wallet.lib.data.CredentialToJsonConverter
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElementOrNull
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.jws.SdJwtSigned
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
@@ -249,7 +250,7 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
         satisfiesCryptographicHolderBinding = isHolderBound(),
         authorityKeyIdentifiers = SdJwtSigned.parseCatching(
             vcSerialized
-        ).getOrThrow().jws.jwsHeader.toDCQLAuthorityKeyIdentifiers(),
+        ).getOrThrow().jws.decodeProtectedHeader<JwsHeaderSdJwtVc>().toDCQLAuthorityKeyIdentifiers(),
         type = sdJwt.verifiableCredentialType,
     )
 
@@ -258,7 +259,7 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
             CredentialToJsonConverter.toJsonElement(this.vc)
         ),
         satisfiesCryptographicHolderBinding = isHolderBound(),
-        authorityKeyIdentifiers = JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+        authorityKeyIdentifiers = JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
             vcSerialized
         ).header.toDCQLAuthorityKeyIdentifiers(),
         types = vc.vc.type,

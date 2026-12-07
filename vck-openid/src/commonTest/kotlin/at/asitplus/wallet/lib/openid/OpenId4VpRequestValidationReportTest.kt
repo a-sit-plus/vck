@@ -29,7 +29,7 @@ import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN
 import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.PreRegisteredClients
@@ -289,7 +289,7 @@ private class RelyingParty(
             CreationOptions.SignedRequestByReference("haip://", requestUrl),
         ).getOrThrow()
         val requestObject = created.loadRequestObject!!(null).getOrThrow()
-        return JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(requestObject).payload
+        return JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(requestObject).payload
     }
 
     /**
