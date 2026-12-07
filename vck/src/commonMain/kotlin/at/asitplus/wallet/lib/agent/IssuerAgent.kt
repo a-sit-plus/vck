@@ -64,11 +64,8 @@ import kotlin.time.Instant
  * An agent that implements [Issuer], i.e., it issues credentials for other agents.
  */
 class IssuerAgent constructor(
-    /**
-     * Key material used to sign credentials in [signIssuedVc], [signIssuedSdJwt], [signMobileSecurityObject], and
-     * status lists in the default [statusListAgent].
-     */
-    override val keyMaterial: KeyMaterial,
+    /** Key material used to sign credentials in [signIssuedVc], [signIssuedSdJwt], [signMobileSecurityObject]. */
+    override val keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
     private val issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
     private val clock: Clock = Clock.System,
     /** Time to adjust the [Clock.now] for issuance date of credentials. */
@@ -86,7 +83,6 @@ class IssuerAgent constructor(
     private val randomSource: RandomSource = RandomSource.Secure,
     /** Set if we want to set the `status` claim of issued credentials to point to a Status List */
     private val statusListAgent: StatusListAgent? = StatusListAgent(
-        keyMaterial = keyMaterial,
         issuerCredentialStore = issuerCredentialStore as? InMemoryIssuerCredentialStore ?: InMemoryIssuerCredentialStore(),
     )
 ) : Issuer {
@@ -94,7 +90,7 @@ class IssuerAgent constructor(
     @JvmOverloads
     internal constructor(
         identifier: String,
-        keyMaterial: KeyMaterial,
+        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
         issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
         clock: Clock = Clock.System,
         issuanceOffsetMilliseconds: Long = (-3).minutes.inWholeMilliseconds,
@@ -107,7 +103,6 @@ class IssuerAgent constructor(
             SignCose(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()),
         randomSource: RandomSource = RandomSource.Secure,
         statusListAgent: StatusListAgent? = StatusListAgent(
-            keyMaterial = keyMaterial,
             issuerCredentialStore = issuerCredentialStore as? InMemoryIssuerCredentialStore
                 ?: InMemoryIssuerCredentialStore(),
         ),

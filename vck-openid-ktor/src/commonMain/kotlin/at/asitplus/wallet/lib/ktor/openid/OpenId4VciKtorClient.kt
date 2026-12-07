@@ -10,6 +10,7 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.wallet.lib.agent.CredentialRenewalInfo
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
@@ -84,7 +85,7 @@ class OpenId4VciKtorClient private constructor(
      * [OAuth 2.0 Attestation-Based Client Authentication](https://www.ietf.org/archive/id/draft-ietf-oauth-attestation-based-client-auth-10.html),
      * e.g. with a Wallet Instance Attestation (WIA), or `null` to not use it
      * @param dpopKeyMaterial the key material the access tokens and refresh tokens get bound to, by default the key of
-     * [clientAttestation], else an ephemeral key, created on first use, see [OAuth2KtorClient]
+     * [clientAttestation], else an ephemeral key, see [OAuth2KtorClient]
      * @param issuerMetadataValidator validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the
      * anchors of the WRPAC providers, and of the WRPRC providers
      */
@@ -93,12 +94,10 @@ class OpenId4VciKtorClient private constructor(
         httpClient: HttpClient,
         oauth2Client: OAuth2Client,
         vciClient: OpenId4VciClient = OpenId4VciClient(
-            proofCreators = listOf(JwtProofCreator(ephemeralProofKeySupplier(), oauth2Client.clientId))
+            proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert.createBlocking(), oauth2Client.clientId))
         ),
         clientAttestation: ClientAttestation? = null,
-        // TODO(Signum 4 migration): was `clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert()`, which suspends
-        //  now, see SIGNUM4_MIGRATION_PLAN.md, Findings
-        dpopKeyMaterial: KeyMaterial? = clientAttestation?.keyMaterial,
+        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert.createBlocking(),
         issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
     ) : this(
         oauth2KtorClient = OAuth2KtorClient(

@@ -8,9 +8,9 @@ available, claim alternatives, and credential sets, replacing the deprecated `Re
 extended device requests of ISO/IEC DIS 18013-5:2026 (use cases, alternative data elements, issuer identifiers) in the
 wallet and the verifier, with their rules in `openid-data-classes` and matches and submissions keyed by `DocRequestId`,
 like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Credentials API.
-Migrates to Signum 4: digests, MACs, signatures and ephemeral keys are suspending, so key material that defaulted to an
-ephemeral key is required, and JOSE and COSE use Signum's typed views, with the headers and claims VC-K models by use
-case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`, `CoseHeaderMdoc`).
+Migrates to Signum 4: digests, MACs, signatures and ephemeral keys are suspending, and JOSE and COSE use Signum's typed
+views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`,
+`CoseHeaderMdoc`).
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
@@ -34,9 +34,13 @@ case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`, `CoseHeaderMdoc`).
       `TransactionData.digest`, `TransactionDataBase64Url.digest`, `JweUtils.concatKdf`, and `isIssuerOf` and
       `isTrustedBy` of `Certificate`
     - BREAKING: `EphemeralKeyWithoutCert` and `EphemeralKeyWithSelfSignedCert` are created with a suspending
-      `invoke(configure)`, taking a Signum `EphemeralSignerConfiguration` (P-256 with SHA-256 by default), or with
-      `invoke(signer)`. Their `EphemeralKey` parameter and their `key` property are removed, as Signum removed
+      `invoke(configure)`, taking a Signum `EphemeralSignerConfiguration` (P-256 with SHA-256 by default), with
+      `invoke(signer)`, or with `createBlocking(configure)`, which blocks the calling thread while the key is created,
+      e.g. from Java. Their `EphemeralKey` parameter and their `key` property are removed, as Signum removed
       `EphemeralKey`
+    - Parameters that default to an ephemeral key keep their defaults, created with `createBlocking()`: constructing
+      e.g. an `IssuerAgent`, `OpenId4VpVerifier` or `OAuth2ProtocolClient` without key material blocks while the key
+      is created. Pass key material to avoid this
     - BREAKING: `KeyWithSelfSignedCert` and `EphemeralKeyWithSelfSignedCert` take `CertificateExtension`s, and
       `X509Certificate.Companion.generateSelfSignedCertificate` is replaced by
       `Certificate.Companion.generateSelfSignedCertificate`, taking a `SignatureAlgorithm` and `CertificateExtension`s
@@ -50,23 +54,6 @@ case (e.g. `JwsHeaderRfc7515`, `JwtPayloadDpop`, `CoseHeaderMdoc`).
       _Indispensable PKIX_ instead of being decoded by hand
     - Signum's Base64 decoding is strict now: Base64 input with whitespace or line breaks, e.g. in certificates of CSC
       or ETSI data classes, is rejected
-    - BREAKING: Key material that defaulted to an ephemeral key is required, as Signum creates keys in suspending
-      functions only: `keyMaterial` of `IssuerAgent`, `StatusListAgent`, `JwtTokenGenerationService`,
-      `OpenId4VpVerifier` and `DcApiVerifier`, `keyMaterial` of `TokenService.jwt`, and the `holder` of
-      `OpenId4VpHolder`, `Iso180137AnnexCHolder` and `DcApiHolder`. The default `statusListAgent` of `IssuerAgent`
-      signs with the issuer's `keyMaterial`, where it had its own `EphemeralKeyWithSelfSignedCert`: pass a
-      `statusListAgent` whose key has a certificate, or is a `PublishedKeyMaterial`, so that clients find its key
-    - Defaults that sign or decrypt with an ephemeral key create it on first use: `signPushedAuthorizationRequest` of
-      `OAuth2Client`, `signIntrospectionJwt` of `SimpleAuthorizationService`, `signMetadata` of `OpenId4VciServer`,
-      `decryptJwe` of `ResponseParser`, and the default `JwtProofCreator` of `OpenId4VciProtocolClient` and
-      `OpenId4VciKtorClient`
-    - BREAKING: `dpopKeyMaterial` of `OAuth2ProtocolClient`, `OAuth2KtorClient` and `OpenId4VciKtorClient` is a
-      `KeyMaterial?`, still defaulting to the key material of `clientAttestation`. Without one, DPoP proofs are signed
-      with an ephemeral key created on first use, and DPoP is used if the server supports ES256
-    - BREAKING: `IssuerEncryptionService.decryptionKeyMaterial` is a `KeyMaterial?` defaulting to `null`, where it
-      defaulted to an ephemeral key: without it, credential request encryption is neither advertised nor accepted, so
-      credential response encryption can't be used either. `requireRequestEncryption` or `requireResponseEncryption`
-      without `decryptionKeyMaterial` fails in the constructor
     - BREAKING: Functions computing digests with the ones above suspend as well: `StoreEntry.SdJwt.fromString`,
       `StoreEntry.getDcApiId()`, `SdJwtCreator.toSdJsonObject` and `toIntSdJsonObject`,
       `CredentialToJsonConverter.toJsonElement`, `IsoMdocDcapiResponseBuilder.sessionTranscriptFor`, and

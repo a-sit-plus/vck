@@ -52,7 +52,7 @@ import kotlin.time.Instant
  */
 class StatusListAgent @JvmOverloads constructor(
     /** Should either be [PublishedKeyMaterial] or contain a certificate, so clients can look up the key. */
-    private val keyMaterial: KeyMaterial,
+    private val keyMaterial: KeyMaterial = EphemeralKeyWithSelfSignedCert.createBlocking(),
     private val issuerCredentialStore: ReferencedTokenStore = InMemoryIssuerCredentialStore(),
     private val statusListBaseUrl: String = "https://wallet.a-sit.at/backend/credentials/status",
     private val identifierListBaseUrl: String = "https://wallet.a-sit.at/backend/credentials/identifier",

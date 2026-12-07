@@ -9,7 +9,6 @@ import at.asitplus.signum.indispensable.josef.JweDecrypted
 import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.wallet.lib.DeferredKeyDecryptJwe
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.jws.DecryptJwe
 import at.asitplus.wallet.lib.jws.DecryptJweFun
@@ -26,7 +25,7 @@ import kotlin.jvm.JvmOverloads
  * Parses authentication responses for [OpenId4VpVerifier]
  */
 class ResponseParser @JvmOverloads constructor(
-    private val decryptJwe: DecryptJweFun = DeferredKeyDecryptJwe { EphemeralKeyWithoutCert() },
+    private val decryptJwe: DecryptJweFun = DecryptJwe(EphemeralKeyWithoutCert.createBlocking()),
     private val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
 ) {
     /**

@@ -11,6 +11,7 @@ import at.asitplus.openid.RequestParametersFrom.*
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -36,7 +37,7 @@ import kotlin.jvm.JvmOverloads
  * entry point and delegates the protocol-specific work to [OpenId4VpHolder] or [Iso180137AnnexCHolder].
  */
 class DcApiHolder @JvmOverloads constructor(
-    private val holder: Holder,
+    private val holder: Holder = HolderAgent(keyMaterial = EphemeralKeyWithoutCert.createBlocking()),
     private val openId4VpHolder: OpenId4VpHolder = OpenId4VpHolder(holder = holder),
     private val iso180137AnnexCHolder: Iso180137AnnexCHolder = Iso180137AnnexCHolder(holder = holder),
     /**

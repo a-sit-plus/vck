@@ -29,7 +29,6 @@ import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.wallet.lib.DeferredKeyMaterial
 import at.asitplus.wallet.lib.HttpBody
 import at.asitplus.wallet.lib.HttpExchange
 import at.asitplus.wallet.lib.PreparedHttpRequest
@@ -95,12 +94,10 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
      * The key material the access tokens and refresh tokens get bound to, used for calculating DPoP proofs.
      * Defaults to the key of [clientAttestation], as DPoP needs the same key as the instance attestation
      * ([EUDI TS3 Wallet Unit Attestation](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/blob/main/docs/technical-specifications/ts3-wallet-unit-attestation.md)),
-     * which also keeps refresh tokens usable with that persistent key; without client attestation, to an ephemeral key
-     * created on first use.
+     * which also keeps refresh tokens usable with that persistent key; without client attestation, to an ephemeral key.
      */
-    // TODO(Signum 4 migration): defaulted to an ephemeral key, which can't be created in a constructor anymore;
-    //  pending a decision, see SIGNUM4_MIGRATION_PLAN.md, Findings.
-    dpopKeyMaterial: KeyMaterial? = clientAttestation?.keyMaterial,
+    private val dpopKeyMaterial: KeyMaterial =
+        clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert.createBlocking(),
     /** Source for random bytes, i.e., nonces for proof-of-possession of key material for sender-constrained tokens. */
     private val randomSource: RandomSource = RandomSource.Secure,
     /**
@@ -114,14 +111,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
     /** Clock to use for creation timestamps of PoP JWTs. */
     private val clock: Clock = Clock.System,
 ) {
-
-    /** The key DPoP proofs are signed with: `dpopKeyMaterial`, or an ephemeral key created on first use. */
-    private val dpopKey = DeferredKeyMaterial { dpopKeyMaterial ?: EphemeralKeyWithoutCert() }
-
-    /** The algorithm of [dpopKey], known before an ephemeral key is created: that one uses ES256. */
-    private val dpopJwsAlgorithm: JwsAlgorithm by lazy {
-        dpopKeyMaterial?.signatureAlgorithm?.toJwsAlgorithm() ?: JwsAlgorithm.Signature.ES256
-    }
 
     /** Used in [ClientAttestation.loadInstanceAttestation] to provide information about the authorization server. */
     data class LoadInstanceAttestationInput(
@@ -551,7 +540,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
     ): Headers {
         val dpopHeader = if (tokenResponse.tokenType.equals(TOKEN_TYPE_DPOP, true)) {
             BuildDPoPHeader(
-                signDpop = SignJwt(dpopKey.get(), JwsHeaderJwk()),
+                signDpop = SignJwt(dpopKeyMaterial, JwsHeaderJwk()),
                 url = resourceUrl,
                 httpMethod = httpMethod.value.uppercase(),
                 accessToken = tokenResponse.accessToken,
@@ -582,7 +571,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             require(oauthMetadata.supportsDPoP()) {
                 "Authorization server does not support DPoP, but client attestation PoP is combined"
             }
-            require(clientAttestation.keyMaterial.publicKey == dpopKey.get().publicKey) {
+            require(clientAttestation.keyMaterial.publicKey == dpopKeyMaterial.publicKey) {
                 "Key material for DPoP and client attestation PoP are not the same"
             }
         }
@@ -665,7 +654,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
 
         val dpopHeader = if (oauthMetadata.supportsDPoP()) {
             BuildDPoPHeader(
-                signDpop = SignJwt(dpopKey.get(), JwsHeaderJwk()),
+                signDpop = SignJwt(dpopKeyMaterial, JwsHeaderJwk()),
                 url = resourceUrl,
                 httpMethod = httpMethod.value.uppercase(),
                 nonce = if (popMethod == ClientAttestationPopMethod.DpopCombined) {
@@ -709,7 +698,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
 
     private fun OAuth2AuthorizationServerMetadata.supportsDPoP(): Boolean =
         dpopSigningAlgValuesSupported?.contains(
-            dpopJwsAlgorithm
+            dpopKeyMaterial.signatureAlgorithm.toJwsAlgorithm()
         ) == true
 
     private fun get(url: String) = PreparedHttpRequest(url = url, method = HttpMethod.Get)

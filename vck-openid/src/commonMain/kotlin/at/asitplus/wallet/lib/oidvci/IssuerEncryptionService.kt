@@ -12,6 +12,7 @@ import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JweHeader
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.jws.DecryptJwe
@@ -40,22 +41,17 @@ class IssuerEncryptionService @JvmOverloads constructor(
     private val supportedJweEncryptionAlgorithms: Set<JweEncryption> = setOf(JweEncryption.A256GCM),
     /** Whether credential request encryption is required, also needs [decryptionKeyMaterial]. */
     internal val requireRequestEncryption: Boolean = false,
-    /**
-     * Key to offer for credential request encryption. Without one, credential request encryption is not advertised,
-     * and so credential response encryption can't be used either, see [validateRequestEncryption].
-     */
-    // TODO(Signum 4 migration): defaulted to an ephemeral key, which can't be created in a constructor anymore;
-    //  pending a decision, see SIGNUM4_MIGRATION_PLAN.md, Findings.
-    private val decryptionKeyMaterial: KeyMaterial? = null,
+    /** Key to offer for credential request encryption. */
+    private val decryptionKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
     /** Used to decrypt the credential request sent by the client. */
-    private val decryptCredentialRequest: DecryptJweFun? = decryptionKeyMaterial?.let { DecryptJwe(it) },
+    private val decryptCredentialRequest: DecryptJweFun? = DecryptJwe(decryptionKeyMaterial),
 ) {
 
     /**
      * Advertised whenever we are able to decrypt credential requests. Requiring response encryption implies requiring
      * request encryption, since the client's response encryption key may only be sent in an encrypted request.
      */
-    val metadataCredentialRequestEncryption = if (decryptCredentialRequest != null && decryptionKeyMaterial != null)
+    val metadataCredentialRequestEncryption = if (decryptCredentialRequest != null)
         SupportedAlgorithmsContainer(
             supportedEncryptionAlgorithmsStrings = supportedJweEncryptionAlgorithms.map { it.identifier }.toSet(),
             encryptionRequired = requireRequestEncryption || requireResponseEncryption,
@@ -64,12 +60,6 @@ class IssuerEncryptionService @JvmOverloads constructor(
             )
         )
     else null
-
-    init {
-        require(metadataCredentialRequestEncryption != null || !(requireRequestEncryption || requireResponseEncryption)) {
-            "Requiring credential request or response encryption needs decryptionKeyMaterial"
-        }
-    }
 
     /** Advertised unconditionally: we can always encrypt a response to the key the client sends us. */
     val metadataCredentialResponseEncryption = SupportedAlgorithmsContainer(

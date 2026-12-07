@@ -18,7 +18,6 @@ import at.asitplus.openid.PushedAuthenticationResponseParameters
 import at.asitplus.openid.TokenRequestParameters
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.wallet.lib.DeferredKeySignJwt
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
@@ -56,7 +55,7 @@ class OAuth2Client(
     private val stateToCodeStore: MapStore<String, String> = DefaultMapStore(),
     /** Set this variable to use JAR (JWT-secured authorization requests, RFC 9101), as mandated by OpenID4VC HAIP. */
     val signPushedAuthorizationRequest: SignJwtFun<JwsHeaderRfc7515, AuthenticationRequestParameters>? =
-        DeferredKeySignJwt { EphemeralKeyWithSelfSignedCert() },
+        SignJwt(EphemeralKeyWithSelfSignedCert.createBlocking(), JwsHeaderCertOrJwk()),
     private val randomSource: RandomSource = RandomSource.Default
 ) {
 

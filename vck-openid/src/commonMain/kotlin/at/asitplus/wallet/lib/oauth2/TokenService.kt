@@ -8,6 +8,7 @@ import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm.Signature
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import kotlin.time.Duration.Companion.days
 
@@ -54,7 +55,7 @@ interface TokenService {
             nonceService: NonceService = DefaultNonceService(),
             refreshTokenNonceService: NonceService = DefaultNonceService(lifetime = 30.days),
             dpopNonceService: NonceService = DefaultNonceService(),
-            keyMaterial: KeyMaterial,
+            keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
             issueRefreshTokens: Boolean = false,
             verificationAlgorithms: Collection<Signature> = setOf(Signature.ES256), // per OID4VC HAIP
         ) = JwtTokenService(

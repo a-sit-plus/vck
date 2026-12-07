@@ -130,7 +130,7 @@ class AuthorizationServerFixture(
                 )
             }
         },
-        dpopKeyMaterial = if (useSingleKey) clientAuthKeyMaterial else null,
+        dpopKeyMaterial = if (useSingleKey) clientAuthKeyMaterial else EphemeralKeyWithoutCert.createBlocking(),
         randomSource = RandomSource.Default,
         verifyTokenIntrospectionJwt = verifyTokenIntrospectionJwt,
     )

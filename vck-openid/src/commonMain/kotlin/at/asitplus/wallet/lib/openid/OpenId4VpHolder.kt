@@ -30,6 +30,7 @@ import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
 import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DCQLParameters
@@ -71,7 +72,7 @@ import at.asitplus.wallet.lib.agent.CredentialMatchingResult as HolderCredential
  */
 class OpenId4VpHolder @JvmOverloads constructor(
     /** Holds the credentials and creates the verifiable presentation. */
-    private val holder: Holder,
+    private val holder: Holder = HolderAgent(keyMaterial = EphemeralKeyWithoutCert.createBlocking()),
     /** Encrypts the authn response to the verifier, if this has been requested. */
     private val encryptJarm: EncryptJweFun = EncryptJwe(),
     /** Advertised in [metadata] and compared against holder's requirements. */

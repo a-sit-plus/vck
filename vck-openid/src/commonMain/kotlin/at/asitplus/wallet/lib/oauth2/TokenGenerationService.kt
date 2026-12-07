@@ -9,6 +9,7 @@ import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
@@ -55,7 +56,7 @@ class JwtTokenGenerationService @JvmOverloads constructor(
     /** Used as issuer for issued DPoP tokens. */
     internal val publicContext: String = "https://wallet.a-sit.at/authorization-server",
     /** Key material used to sign the DPoP tokens in [signToken]. */
-    private val keyMaterial: KeyMaterial,
+    private val keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
     /** Used to sign DPoP (RFC 9449) access tokens, if supported by the client. */
     internal val signToken: SignJwtFun<JwsHeaderRfc7515, OpenId4VciAccessToken> =
         SignJwt(keyMaterial, JwsHeaderCertOrJwk()),

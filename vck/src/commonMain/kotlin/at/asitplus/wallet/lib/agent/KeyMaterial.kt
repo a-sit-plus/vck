@@ -18,10 +18,12 @@ import at.asitplus.signum.indispensable.sign.sign
 import at.asitplus.signum.indispensable.sign.signature
 import io.github.aakira.napier.Napier
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.JvmOverloads
+import kotlin.jvm.JvmStatic
 import kotlin.random.Random
 
 /**
@@ -116,6 +118,21 @@ class EphemeralKeyWithSelfSignedCert private constructor(
         )
 
         /**
+         * Creates an ephemeral key like [invoke], blocking the calling thread while the key is created: for
+         * constructor defaults, and for callers that can't suspend, e.g. from Java. Swift callers use [invoke].
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun createBlocking(
+            configure: DSLConfigureFn<EphemeralSignerConfiguration> = defaultEphemeralSignerConfiguration,
+            extensions: List<CertificateExtension> = listOf(),
+            customKeyId: String = randomKeyId(),
+            lifetimeInSeconds: Long = 30,
+        ): EphemeralKeyWithSelfSignedCert = runBlocking {
+            invoke(configure, extensions, customKeyId, lifetimeInSeconds)
+        }
+
+        /**
          * Uses [signer] as the key.
          */
         @JvmOverloads
@@ -153,6 +170,17 @@ class EphemeralKeyWithoutCert private constructor(
             configure: DSLConfigureFn<EphemeralSignerConfiguration> = defaultEphemeralSignerConfiguration,
             customKeyId: String = randomKeyId(),
         ): EphemeralKeyWithoutCert = EphemeralKeyWithoutCert(Signer.Ephemeral(configure), customKeyId)
+
+        /**
+         * Creates an ephemeral key like [invoke], blocking the calling thread while the key is created: for
+         * constructor defaults, and for callers that can't suspend, e.g. from Java. Swift callers use [invoke].
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun createBlocking(
+            configure: DSLConfigureFn<EphemeralSignerConfiguration> = defaultEphemeralSignerConfiguration,
+            customKeyId: String = randomKeyId(),
+        ): EphemeralKeyWithoutCert = runBlocking { invoke(configure, customKeyId) }
 
         /**
          * Uses [signer] as the key.

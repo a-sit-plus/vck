@@ -20,7 +20,6 @@ import at.asitplus.openid.SupportedCredentialFormatW3cVcJwtJsonLd
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.BodyContentTypes
-import at.asitplus.wallet.lib.DeferredKeyMaterial
 import at.asitplus.wallet.lib.HttpBody
 import at.asitplus.wallet.lib.HttpErrorResponseException
 import at.asitplus.wallet.lib.HttpExchange
@@ -78,10 +77,7 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
      */
     private val openId4VciClient: OpenId4VciClient = OpenId4VciClient(
         proofCreators = listOf(
-            JwtProofCreator(
-                DeferredKeyMaterial { EphemeralKeyWithoutCert() }.let { key -> ProofKeySupplier { catching { key.get() } } },
-                oauth2ProtocolClient.oAuth2Client.clientId,
-            )
+            JwtProofCreator(EphemeralKeyWithoutCert.createBlocking(), oauth2ProtocolClient.oAuth2Client.clientId)
         )
     ),
     /**
