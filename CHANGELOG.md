@@ -187,6 +187,47 @@ typed views with VC-K's ports of the removed models (`JwsHeaderLegacy`, `JwtPayl
       CBOR still tell them apart by the string's length
     - BREAKING: Remove `InstantDescriptor` and `LocalDateDescriptor`, which wrote no tag: `LocalDateOrInstantSerializer`
       writes the tags itself
+- Signum 4, crypto agility:
+    - Add `DEFAULT_SIGNATURE_ALGORITHM`, ES256 as HAIP 1.0, Section 7 requires, which VC-K uses where no other
+      algorithm is configured: for ephemeral keys, the `supportedAlgorithms` of holders and verifiers, the request
+      object algorithms of `SimpleAuthorizationService`, and the DPoP and access token algorithms of `TokenService.jwt`
+      and `JwtTokenVerificationService`. It replaces the hard-coded ES256, P-256 and SHA-256 defaults
+    - `OAuth2ProtocolClient` uses JAR if the authorization server lists the algorithm of the key of
+      `OAuth2Client.signPushedAuthorizationRequest` in `request_object_signing_alg_values_supported`, instead of ES256
+    - `OpenId4VpHolder.getMatchingCredentials` returns only credentials whose algorithms the verifier accepts by the
+      `vp_formats_supported` of its request (OpenID4VP 1.0, Appendix B): the issuer's, and the one of the holder key
+      `Holder.holderKeyResolver` resolves for the credential. The holder checks the presentation against the
+      algorithms it is actually signed with, instead of against its own `supportedAlgorithms`
+    - The verifier rejects a key binding JWT, presentation JWT or device signature signed with an algorithm the
+      `kb-jwt_alg_values`, `alg_values` or `deviceauth_alg_values` of its request do not list, see
+      `PresentationContext.acceptedAlgorithms`. COSE algorithms match by the rule of OpenID4VP 1.0, B.2.2: ESP256
+      accepts an ES256 signature by a P-256 key, as `LegacyCoseHeaderAlgorithmExtractor` writes it
+    - Add `acceptsJws` and `acceptsCose` to match algorithms against such values
+    - Add `holderKeyAlgorithms` to `OpenId4VpHolder`, advertised as `kb-jwt_alg_values` and `deviceauth_alg_values`,
+      defaulting to `supportedAlgorithms`, which are advertised for the issuer signatures and request objects
+    - The presentation report names a device key of the MSO that can not be decoded as such, instead of as an issuer
+      signature that did not verify
+    - `ClientAttestationValidator` accepts a `cnf` key of any type, not only EC and RSA keys
+    - Issuer metadata advertises `did:key` (`OpenIdConstants.BINDING_METHOD_DID_KEY`) as binding method of VC-JWT
+      credentials, which bind through a `did:key` in `sub` (OpenID4VCI 1.0, 12.2.4), instead of `jwk`
+    - `LegacyCoseHeaderAlgorithmExtractor` stays the default: verifiers following OpenID4VP 1.0, B.2.2 accept its
+      polymorphic algorithms also when they list the fully-specified ones
+- Signum 4, ML-DSA holder keys:
+    - BREAKING: VC-K depends on `at.asitplus.signum:supreme-mldsa`, `josef-mldsa` and `cosef-mldsa` 0.1.0 instead of
+      `supreme`, `indispensable-josef` and `indispensable-cosef`, which they pull in; `indispensable-pkix` stays.
+      Applications that declare these coordinates themselves need the ML-DSA modules' versions to match
+    - BREAKING: `LibraryInitializer.installSignum` installs `installSupremeMlDsa`, `installJosefMlDsa` and
+      `installCosefMlDsa` instead of `installSupreme`, `installJosef` and `installCosef`. Applications that install the
+      Signum providers themselves must install these, or ML-DSA keys decode as unknown algorithms
+    - Holder keys may be ML-DSA-65 and ML-DSA-87 keys (RFC 9964): an AKP JWK in `cnf` of an SD-JWT VC, whose key
+      binding JWT has `alg` `ML-DSA-65` or `ML-DSA-87`; an AKP COSE_Key as `deviceKey` of an mdoc, whose device
+      signature has `alg` -49 or -50; and a `did:key` in `sub` of a VC-JWT. Only the SD-JWT VC is standardized:
+      ISO/IEC 18013-5 approves no ML-DSA algorithm, and the `did:key` multicodecs of ML-DSA keys are a draft.
+      Verifiers accept them if their `supportedAlgorithms` list the algorithm, issuers if the `supportedAlgorithms` of
+      their `ProofValidator` do
+    - An mdoc with an ML-DSA device key has no device MAC, which needs an EC device key for ECDH: verifiers reject a
+      device MAC for it
+    - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
 
 
 Release 10.0.0:

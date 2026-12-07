@@ -71,6 +71,7 @@ object IsoMdocDcapiResponseBuilder {
 
         val encryptionParameters = isoMdocRequest.encryptionInfo.encryptionParameters
         val publicKey = encryptionParameters.recipientPublicKey.toPublicKey()
+        // EC only by design: HPKE seals to the reader's key with a DHKEM, as ISO/IEC 18013-7 Annex C specifies
         require(publicKey is EcdsaPublicKey) {
             "Could not extract EC public key"
         }

@@ -58,6 +58,12 @@ object OpenIdConstants {
     /** `jwk`, OID4VCI support binding keys to [at.asitplus.signum.indispensable.josef.JsonWebKey] */
     const val BINDING_METHOD_JWK = "jwk"
 
+    /**
+     * `did:key`, OID4VCI support binding keys as `did:key` (OpenID4VCI 1.0, 12.2.4: a DID method name prefixed with
+     * `did:`), as the `sub` of a VC-JWT does
+     */
+    const val BINDING_METHOD_DID_KEY = "did:key"
+
     /** `/.well-known/openid-credential-issuer` */
     const val PATH_WELL_KNOWN_CREDENTIAL_ISSUER = "/.well-known/openid-credential-issuer"
 

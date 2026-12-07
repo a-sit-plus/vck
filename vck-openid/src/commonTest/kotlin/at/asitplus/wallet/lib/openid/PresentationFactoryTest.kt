@@ -1,18 +1,21 @@
 package at.asitplus.wallet.lib.openid
 
 import at.asitplus.iso.DeviceResponse
-import at.asitplus.openid.SupportedAlgorithmsContainerIso
+import at.asitplus.openid.SupportedAlgorithmsContainerSdJwt
 import at.asitplus.openid.VpFormatsSupported
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
+import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.josef.mldsa.MlDsaJwsSignatureAlgorithms
+import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.CreatePresentationResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.data.KeyBindingJws
+import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
 import at.asitplus.wallet.lib.jws.SdJwtSigned
@@ -28,11 +31,10 @@ val PresentationFactoryTest by matrixSuite {
 
     fixture {
         object {
-            val presentationFactory = PresentationFactory(
-                supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256)
-            )
+            val presentationFactory = PresentationFactory()
 
-            // supportsAlgorithm only looks at the kind of presentation, so these need not carry any credential
+            // a Device Response without documents, and an SD-JWT signed with the default algorithm, without disclosures
+            // and without key binding JWT
             val mdocPresentation = CreatePresentationResult.DeviceResponse(
                 DeviceResponse(parsedVersion = Version(1, 0), status = 0u)
             )
@@ -63,17 +65,8 @@ val PresentationFactoryTest by matrixSuite {
                 joseCompliantSerializer.decodeFromString<VpFormatsSupported>(it)
             }
 
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe true
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe true
+            vpFormatsSupported.acceptsAlgorithmsOf(it.mdocPresentation) shouldBe true
+            vpFormatsSupported.acceptsAlgorithmsOf(it.sdJwtPresentation) shouldBe true
         }
 
         // https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#name-a-set-of-static-configurati
@@ -83,52 +76,52 @@ val PresentationFactoryTest by matrixSuite {
                     "dc+sd-jwt": {
                       "sd-jwt_alg_values": [ "ES384" ],
                       "kb-jwt_alg_values": [ "ES384" ]
-                    },
-                    "mso_mdoc": {
-                      "issuerauth_alg_values": [ -35 ],
-                      "deviceauth_alg_values": [ -35 ]
                     }
                   }
             """.trimIndent().let {
                 joseCompliantSerializer.decodeFromString<VpFormatsSupported>(it)
             }
 
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe false
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(),
-                supportedCoseAlgorithms = listOf(),
-            ) shouldBe false
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe false
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(),
-                supportedCoseAlgorithms = listOf(),
-            ) shouldBe false
+            vpFormatsSupported.acceptsAlgorithmsOf(it.sdJwtPresentation) shouldBe false
         }
 
-        "fully-specified COSE algorithm matches its legacy equivalent" {
-            VpFormatsSupported(
-                msoMdoc = SupportedAlgorithmsContainerIso(
-                    issuerAuthAlgorithmInts = setOf(CoseAlgorithm.Signature.ESP256.coseValue),
-                    deviceAuthAlgorithmInts = setOf(CoseAlgorithm.Signature.ESP256.coseValue),
+        "kb-jwt_alg_values do not restrict an SD-JWT without key binding JWT" {
+            val vpFormatsSupported = VpFormatsSupported(
+                dcSdJwt = SupportedAlgorithmsContainerSdJwt(
+                    sdJwtAlgorithmStrings = setOf(defaultJwsAlgorithm.identifier),
+                    kbJwtAlgorithmStrings = setOf(JwsAlgorithm.Signature.ES384.identifier),
                 )
-            ).supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = emptyList(),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe true
+            )
+
+            vpFormatsSupported.acceptsAlgorithmsOf(it.sdJwtPresentation) shouldBe true
+        }
+
+        "kb-jwt_alg_values with ML-DSA-65 accept a key binding JWT signed with ML-DSA-65 (RFC 9964)" {
+            val mlDsaKey = EphemeralKeyWithoutCert(configure = { mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 } })
+            val issued = it.sdJwtPresentation.sdJwt
+            val keyBinding = SignJwt<KeyBindingJws>(mlDsaKey, JwsHeaderNone())(
+                JwsContentTypeConstants.KB_JWT,
+                KeyBindingJws(audience = "verifier", challenge = "nonce", sdHash = byteArrayOf(1)),
+                KeyBindingJws.serializer(),
+            ).getOrThrow()
+            val presentation = SdJwtSigned.presented(issued.jws, emptySet(), keyBinding)
+                .let { CreatePresentationResult.SdJwt(it.serialize(), it) }
+            val accepting = { kbJwtAlgorithms: List<JwsAlgorithm> ->
+                VpFormatsSupported(
+                    dcSdJwt = SupportedAlgorithmsContainerSdJwt(
+                        sdJwtAlgorithmStrings = setOf(defaultJwsAlgorithm.identifier),
+                        kbJwtAlgorithmStrings = kbJwtAlgorithms.map { it.identifier }.toSet(),
+                    )
+                )
+            }
+
+            val withMlDsa = accepting(listOf(defaultJwsAlgorithm, MlDsaJwsSignatureAlgorithms.ML_DSA_65))
+                .acceptsAlgorithmsOf(presentation)
+            val withoutMlDsa = accepting(listOf(defaultJwsAlgorithm, MlDsaJwsSignatureAlgorithms.ML_DSA_87))
+                .acceptsAlgorithmsOf(presentation)
+
+            withMlDsa shouldBe true
+            withoutMlDsa shouldBe false
         }
 
         "empty vp_formats_supported not matching" {
@@ -138,29 +131,8 @@ val PresentationFactoryTest by matrixSuite {
                 joseCompliantSerializer.decodeFromString<VpFormatsSupported>(it)
             }
 
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe false
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(),
-                supportedCoseAlgorithms = listOf(),
-            ) shouldBe false
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe false
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(),
-                supportedCoseAlgorithms = listOf(),
-            ) shouldBe false
+            vpFormatsSupported.acceptsAlgorithmsOf(it.mdocPresentation) shouldBe false
+            vpFormatsSupported.acceptsAlgorithmsOf(it.sdJwtPresentation) shouldBe false
         }
 
         "Empty vp_formats_supported entries" {
@@ -173,29 +145,8 @@ val PresentationFactoryTest by matrixSuite {
                 joseCompliantSerializer.decodeFromString<VpFormatsSupported>(it)
             }
 
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe true
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(JwsAlgorithm.Signature.ES256),
-                supportedCoseAlgorithms = listOf(CoseAlgorithm.Signature.ES256),
-            ) shouldBe true
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.mdocPresentation,
-                supportedJwsAlgorithms = listOf(),
-                supportedCoseAlgorithms = listOf(),
-            ) shouldBe true
-
-            vpFormatsSupported.supportsAlgorithm(
-                presentation = it.sdJwtPresentation,
-                supportedJwsAlgorithms = listOf(),
-                supportedCoseAlgorithms = listOf(),
-            ) shouldBe true
+            vpFormatsSupported.acceptsAlgorithmsOf(it.mdocPresentation) shouldBe true
+            vpFormatsSupported.acceptsAlgorithmsOf(it.sdJwtPresentation) shouldBe true
         }
 
         // https://openid.net/specs/openid-4-verifiable-presentations-1_0-final.html#appendix-B.2.6.1-7

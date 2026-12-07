@@ -21,6 +21,7 @@ class VcLibVersions(private val project: Project) {
     val uuid get() = versionOf("uuid")
     val signum get() = versionOf("signum")
     val supreme get() = versionOf("supreme")
+    val mldsa get() = versionOf("mldsa")
     val awesn1 get() = versionOf("awesn1")
     val semver get() = versionOf("semver")
     val multipaz get() = versionOf("multipaz")

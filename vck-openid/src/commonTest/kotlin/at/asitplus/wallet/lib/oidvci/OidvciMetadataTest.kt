@@ -11,6 +11,7 @@ import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.es256Key
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
 import at.asitplus.wallet.mdl.MDL_DOCTYPE
@@ -37,7 +38,7 @@ val OidvciMetadataTest by matrixSuite {
             val issuer = OpenId4VciServer(
                 authorizationService = authorizationService,
                 issuer = IssuerAgent(
-                    keyMaterial = runBlocking { EphemeralKeyWithoutCert() },
+                    keyMaterial = runBlocking { EphemeralKeyWithoutCert(es256Key) },
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
@@ -93,6 +94,7 @@ val OidvciMetadataTest by matrixSuite {
                 get("credential_configurations_supported").shouldNotBeNull().jsonObject.apply {
                     get(MDL_DOCTYPE).shouldNotBeNull().jsonObject.apply {
                         get("credential_signing_alg_values_supported").shouldNotBeNull().jsonArray.apply {
+                            // ESP256, the fully-specified algorithm of the issuer's P-256 key
                             shouldHaveSingleElement(JsonPrimitive(-9))
                         }
                     }

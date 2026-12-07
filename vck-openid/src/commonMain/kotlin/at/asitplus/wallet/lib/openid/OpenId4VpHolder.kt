@@ -27,17 +27,20 @@ import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.jsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
 import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
+import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.DEFAULT_SIGNATURE_ALGORITHM
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.HolderKeyResolver
+import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DCQLParameters
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DeviceRetrievalParameters
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.filterCredentials
 import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.data.CredentialPresentation
@@ -81,8 +84,12 @@ class OpenId4VpHolder @JvmOverloads constructor(
     ),
     /** Encrypts the authn response to the verifier, if this has been requested. */
     private val encryptJarm: EncryptJweFun = EncryptJwe(),
-    /** Advertised in [metadata] and compared against holder's requirements. */
-    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(EcdsaAlgorithm.withSHA256),
+    /**
+     * Advertised in [metadata] as the algorithms we verify: those of request objects, and of the issuer signatures of
+     * credentials (`sd-jwt_alg_values`, `issuerauth_alg_values` and `alg_values`). See [holderKeyAlgorithms] for the
+     * ones we sign with.
+     */
+    private val supportedAlgorithms: Set<SignatureAlgorithm> = setOf(DEFAULT_SIGNATURE_ALGORITHM),
     /** Advertised as `issuer` in [metadata]. */
     private val clientId: String = "https://wallet.a-sit.at/",
     /** Advertised as `authorization_endpoint` in [metadata]. */
@@ -112,6 +119,15 @@ class OpenId4VpHolder @JvmOverloads constructor(
      * providers; without them, trust in relying parties is blocked.
      */
     private val relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator(),
+    /**
+     * Advertised in [metadata] as the algorithms of our holder keys, which sign the proofs of possession
+     * (`kb-jwt_alg_values`, `deviceauth_alg_values` and `alg_values`). Defaults to [supportedAlgorithms].
+     *
+     * ML-DSA-65 and ML-DSA-87 (RFC 9964) are standardized for the key binding JWT of an SD-JWT VC only: ISO/IEC
+     * 18013-5 approves no ML-DSA algorithm for the device signature of an mdoc, and the `did:key` multicodecs of
+     * ML-DSA keys, which bind a VC-JWT, are a draft.
+     */
+    private val holderKeyAlgorithms: Set<SignatureAlgorithm> = supportedAlgorithms,
 ) {
 
     init {
@@ -133,10 +149,16 @@ class OpenId4VpHolder @JvmOverloads constructor(
         val clientId: String?
     )
 
-    private val supportedJwsAlgorithms = supportedAlgorithms
-        .mapNotNull { catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull()?.identifier }
-    private val supportedCoseAlgorithms = supportedAlgorithms
-        .mapNotNull { catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull()?.coseValue }
+    private val supportedJwsAlgorithms = supportedAlgorithms.jwsIdentifiers()
+    private val supportedCoseAlgorithms = supportedAlgorithms.coseValues()
+    private val holderKeyJwsAlgorithms = holderKeyAlgorithms.jwsIdentifiers()
+    private val holderKeyCoseAlgorithms = holderKeyAlgorithms.coseValues()
+
+    private fun Set<SignatureAlgorithm>.jwsIdentifiers() =
+        mapNotNull { catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull()?.identifier }.toSet()
+
+    private fun Set<SignatureAlgorithm>.coseValues() =
+        mapNotNull { catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull()?.coseValue }.toSet()
     private val authorizationRequestValidator = AuthorizationRequestValidator(
         walletNonceMapStore = walletNonceMapStore,
         allowedDcApiOriginSchemes = allowedDcApiOriginSchemes,
@@ -147,14 +169,14 @@ class OpenId4VpHolder @JvmOverloads constructor(
         randomSource = randomSource
     )
 
-    private val presentationFactory = PresentationFactory(supportedAlgorithms)
+    private val presentationFactory = PresentationFactory()
 
     val metadata: OAuth2AuthorizationServerMetadata by lazy {
         OAuth2AuthorizationServerMetadata(
             issuer = clientId,
             authorizationEndpoint = authorizationEndpoint,
             responseTypesSupported = setOf(VP_TOKEN),
-            requestObjectSigningAlgorithmsSupportedStrings = supportedJwsAlgorithms.toSet(),
+            requestObjectSigningAlgorithmsSupportedStrings = supportedJwsAlgorithms,
             clientIdPrefixesSupported = listOf(
                 ClientIdScheme.PreRegistered,
                 ClientIdScheme.RedirectUri,
@@ -165,15 +187,15 @@ class OpenId4VpHolder @JvmOverloads constructor(
             responseModesSupported = OpenIdConstants.ResponseMode.entries.map { it.stringRepresentation }.toSet(),
             vpFormatsSupported = VpFormatsSupported(
                 vcJwt = SupportedAlgorithmsContainerJwt(
-                    algorithmStrings = supportedJwsAlgorithms.toSet()
+                    algorithmStrings = supportedJwsAlgorithms + holderKeyJwsAlgorithms
                 ),
                 dcSdJwt = SupportedAlgorithmsContainerSdJwt(
-                    sdJwtAlgorithmStrings = supportedJwsAlgorithms.toSet(),
-                    kbJwtAlgorithmStrings = supportedJwsAlgorithms.toSet(),
+                    sdJwtAlgorithmStrings = supportedJwsAlgorithms,
+                    kbJwtAlgorithmStrings = holderKeyJwsAlgorithms,
                 ),
                 msoMdoc = SupportedAlgorithmsContainerIso(
-                    issuerAuthAlgorithmInts = supportedCoseAlgorithms.toSet(),
-                    deviceAuthAlgorithmInts = supportedCoseAlgorithms.toSet(),
+                    issuerAuthAlgorithmInts = supportedCoseAlgorithms,
+                    deviceAuthAlgorithmInts = holderKeyCoseAlgorithms,
                 ),
             )
         )
@@ -392,6 +414,10 @@ class OpenId4VpHolder @JvmOverloads constructor(
      *
      * This matches all stored credentials, also for a request through the Digital Credentials API: use
      * [DcApiHolder.getMatchingCredentials] to match only the credentials the platform selected (`credentialIds`).
+     *
+     * Returns only credentials whose algorithms the verifier accepts by the `vp_formats_supported` of its client
+     * metadata (OpenID4VP 1.0, Appendix B): the issuer's, and the one of the holder key the credential is bound to, as
+     * [Holder.holderKeyResolver] resolves it.
      */
     suspend fun getMatchingCredentials(
         preparationState: AuthorizationResponsePreparationState,
@@ -399,6 +425,36 @@ class OpenId4VpHolder @JvmOverloads constructor(
         val presentationRequest = preparationState.credentialPresentationRequest
             ?: throw InvalidRequest("No credential presentation request is available")
         holder.matchPresentationRequestAgainstCredentialStore(presentationRequest).getOrThrow()
+            .filterByAlgorithms(preparationState.clientMetadata?.vpFormatsSupported)
+    }
+
+    /** This result for the credentials whose algorithms [formats] accept only, or all of them without [formats]. */
+    private suspend fun HolderCredentialMatchingResult<SubjectCredentialStore.StoreEntry>.filterByAlgorithms(
+        formats: VpFormatsSupported?,
+    ): HolderCredentialMatchingResult<SubjectCredentialStore.StoreEntry> =
+        if (formats == null) this
+        else {
+            // Checking the algorithms suspends, the filter does not
+            val accepted = matchingResult.credentials.filter { credential ->
+                formats.acceptsAlgorithmsOf(credential, holder.holderKeyResolver, requiresProofOfPossession(credential))
+            }
+            filterCredentials { credential -> accepted.any { it === credential } }
+        }
+
+    /**
+     * Whether [credential] is presented with a proof of possession of its holder key: unless a DCQL credential query
+     * it matches sets `require_cryptographic_holder_binding` to `false` (OpenID4VP 1.0, 6.1).
+     */
+    private fun HolderCredentialMatchingResult<SubjectCredentialStore.StoreEntry>.requiresProofOfPossession(
+        credential: SubjectCredentialStore.StoreEntry,
+    ): Boolean = when (this) {
+        is DCQLMatchingResult -> matchingResult.dcqlQuery.credentials
+            .filter { query ->
+                matchingResult.credentialQueryMatches[query.id].orEmpty().any { it.credential === credential }
+            }
+            .all { it.requireCryptographicHolderBinding }
+
+        is IsoDeviceRetrievalMatchingResult -> true
     }
 
     /**

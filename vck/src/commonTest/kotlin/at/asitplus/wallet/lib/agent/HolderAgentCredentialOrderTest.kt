@@ -32,10 +32,11 @@ val HolderAgentCredentialOrderTest by matrixSuite {
 
     "ordering stored credentials" - {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
-            .asData(nameFn = { "$it" }) - { representation ->
+            .withHolderKeyTypes()
+            .asData(nameFn = { "${it.first}, ${it.second}" }) - { (representation, holderKeyType) ->
 
                 "credentials of the same age keep the order they are stored in" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(
                         holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
                         credentialValidator = issuance.validator(),
@@ -49,7 +50,7 @@ val HolderAgentCredentialOrderTest by matrixSuite {
                 }
 
                 "the oldest credential comes first" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(
                         holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
                         credentialValidator = issuance.validator(),
@@ -63,7 +64,7 @@ val HolderAgentCredentialOrderTest by matrixSuite {
                 }
 
                 "an expired credential comes last, although it is the oldest" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(
                         holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
                         credentialValidator = issuance.validator(),
@@ -82,7 +83,7 @@ val HolderAgentCredentialOrderTest by matrixSuite {
                 }
 
                 "a revoked credential is not demoted, as the status is not checked for ordering" {
-                    val issuance = issuance()
+                    val issuance = issuance(holderKeyType)
                     val holder = HolderAgent(
                         holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
                         credentialValidator = issuance.validator(),
