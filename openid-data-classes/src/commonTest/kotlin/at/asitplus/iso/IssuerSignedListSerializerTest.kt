@@ -18,20 +18,13 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.decodeFromHexString
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.encodeToHexString
-import net.orandja.obor.codec.Cbor
-import net.orandja.obor.data.CborBoolean
-import net.orandja.obor.data.CborBytes
-import net.orandja.obor.data.CborMap
-import net.orandja.obor.data.CborObject
-import net.orandja.obor.data.CborPositive
-import net.orandja.obor.data.CborText
 import kotlin.random.Random
 import kotlin.random.nextULong
 import kotlin.time.Clock
 
 val IssuerSignedListSerializerTest by matrixSuite {
 
-    "deserializes elementValue from generic obor container once elementIdentifier is known" {
+    "deserializes elementValue with its registered serializer once elementIdentifier is known" {
         val namespace = uuid4().toString()
         val elementIdentifier = uuid4().toString()
 
@@ -113,11 +106,11 @@ val IssuerSignedListSerializerTest by matrixSuite {
             elementValue = uuid4().toString(),
         )
         // Another key order than this library encodes, e.g. the one of the EUDI reference issuer
-        val issued = CborObject.orderedMap(
-            CborText(PROP_RANDOM) to CborObject.value(item.random),
-            CborText(PROP_DIGEST_ID) to CborObject.positive(item.digestId),
-            CborText(PROP_ELEMENT_VALUE) to CborText(item.elementValue as String),
-            CborText(PROP_ELEMENT_ID) to CborText(item.elementIdentifier),
+        val issued = cborMap(
+            cbor(PROP_RANDOM) to cbor(item.random),
+            cbor(PROP_DIGEST_ID) to cbor(item.digestId),
+            cbor(PROP_ELEMENT_VALUE) to cbor(item.elementValue as String),
+            cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         ).wrapInIssuerSignedListSerialized()
 
         val parsed = coseCompliantSerializer.decodeFromHexString(IssuerSignedListSerializer(namespace), issued)
@@ -125,6 +118,33 @@ val IssuerSignedListSerializerTest by matrixSuite {
         parsed.entries.single().value shouldBe item
         coseCompliantSerializer.encodeToHexString(IssuerSignedListSerializer(namespace), parsed)
             .lowercase() shouldBe issued.lowercase()
+    }
+
+    "keeps an item in a non-preferred encoding as received, the input of its digest" {
+        val namespace = uuid4().toString()
+        val item = IssuerSignedItem(
+            digestId = 1u,
+            random = Random.nextBytes(16),
+            elementIdentifier = uuid4().toString(),
+            elementValue = uuid4().toString(),
+        )
+        // The digest ID 1 in two bytes instead of one, valid but not preferred CBOR (RFC 8949, 4.1)
+        val received = cborMap(
+            cbor(PROP_DIGEST_ID) to byteArrayOf(0x18, 0x01),
+            cbor(PROP_RANDOM) to cbor(item.random),
+            cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
+            cbor(PROP_ELEMENT_VALUE) to cbor(item.elementValue as String),
+        )
+
+        val parsed = coseCompliantSerializer.decodeFromHexString(
+            IssuerSignedListSerializer(namespace),
+            received.wrapInIssuerSignedListSerialized(),
+        )
+
+        parsed.entries.single().apply {
+            value shouldBe item
+            serialized shouldBe received
+        }
     }
 
     "serializes items created from their values with the bytes they carry" {
@@ -160,11 +180,11 @@ val IssuerSignedListSerializerTest by matrixSuite {
             elementValue = elementValue,
         )
 
-        val reordered = CborObject.orderedMap(
-            CborText(PROP_DIGEST_ID) to CborObject.positive(item.digestId),
-            CborText(PROP_RANDOM) to CborObject.value(item.random),
-            CborText(PROP_ELEMENT_VALUE) to elementValue.toOborObject(),
-            CborText(PROP_ELEMENT_ID) to CborText(item.elementIdentifier),
+        val reordered = cborMap(
+            cbor(PROP_DIGEST_ID) to cbor(item.digestId),
+            cbor(PROP_RANDOM) to cbor(item.random),
+            cbor(PROP_ELEMENT_VALUE) to cbor(elementValue),
+            cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
         assertRoundtripWithIssuerSignedList(item, namespace, reordered)
@@ -185,11 +205,11 @@ val IssuerSignedListSerializerTest by matrixSuite {
             elementValue = elementValue,
         )
 
-        val reordered = CborObject.orderedMap(
-            CborText(PROP_DIGEST_ID) to CborObject.positive(item.digestId),
-            CborText(PROP_RANDOM) to CborObject.value(item.random),
-            CborText(PROP_ELEMENT_VALUE) to CborBoolean(elementValue),
-            CborText(PROP_ELEMENT_ID) to CborText(item.elementIdentifier),
+        val reordered = cborMap(
+            cbor(PROP_DIGEST_ID) to cbor(item.digestId),
+            cbor(PROP_RANDOM) to cbor(item.random),
+            cbor(PROP_ELEMENT_VALUE) to cbor(elementValue),
+            cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
         assertRoundtripWithIssuerSignedList(item, namespace, reordered)
@@ -210,11 +230,11 @@ val IssuerSignedListSerializerTest by matrixSuite {
             elementValue = elementValue,
         )
 
-        val reordered = CborObject.orderedMap(
-            CborText(PROP_DIGEST_ID) to CborObject.positive(item.digestId),
-            CborText(PROP_RANDOM) to CborObject.value(item.random),
-            CborText(PROP_ELEMENT_VALUE) to CborPositive(elementValue),
-            CborText(PROP_ELEMENT_ID) to CborText(item.elementIdentifier),
+        val reordered = cborMap(
+            cbor(PROP_DIGEST_ID) to cbor(item.digestId),
+            cbor(PROP_RANDOM) to cbor(item.random),
+            cbor(PROP_ELEMENT_VALUE) to cborHead(0, elementValue),
+            cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
         assertRoundtripWithIssuerSignedList(item, namespace, reordered)
@@ -235,11 +255,11 @@ val IssuerSignedListSerializerTest by matrixSuite {
             elementValue = elementValue,
         )
 
-        val reordered = CborObject.orderedMap(
-            CborText(PROP_DIGEST_ID) to CborObject.positive(item.digestId),
-            CborText(PROP_RANDOM) to CborObject.value(item.random),
-            CborText(PROP_ELEMENT_VALUE) to CborBytes(elementValue),
-            CborText(PROP_ELEMENT_ID) to CborText(item.elementIdentifier),
+        val reordered = cborMap(
+            cbor(PROP_DIGEST_ID) to cbor(item.digestId),
+            cbor(PROP_RANDOM) to cbor(item.random),
+            cbor(PROP_ELEMENT_VALUE) to cbor(elementValue),
+            cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
         assertRoundtripWithIssuerSignedList(item, namespace, reordered)
@@ -249,7 +269,7 @@ val IssuerSignedListSerializerTest by matrixSuite {
 private fun assertRoundtripWithIssuerSignedList(
     item: IssuerSignedItem,
     namespace: String,
-    reordered: CborMap
+    reordered: ByteArray
 ) {
     val list = IssuerSignedList(listOf(ByteStringWrapper(item)))
     val serialized = coseCompliantSerializer.encodeToHexString(IssuerSignedListSerializer(namespace), list)
@@ -264,13 +284,10 @@ private fun assertRoundtripWithIssuerSignedList(
     ) shouldBe list
 }
 
-private fun CborMap.wrapInIssuerSignedListSerialized(): String = "81" + // array(1)
+/** An [IssuerSignedList] of these bytes of an encoded `IssuerSignedItem`, as hex. */
+private fun ByteArray.wrapInIssuerSignedListSerialized(): String = "81" + // array(1)
         "d818" +  // encoded cbor data item, tagged(24)
-        Cbor.encodeToHexString(CborBytes(Cbor.encodeToByteArray<CborMap>(this)))
-
-private fun ListNestedElementValue.toOborObject(): CborObject = Cbor.decodeFromByteArray<CborObject>(
-    coseCompliantSerializer.encodeToByteArray<ListNestedElementValue>(this)
-)
+        coseCompliantSerializer.encodeToHexString(ByteArraySerializer(), this)
 
 @Serializable
 private data class ListNestedElementValue(val value: Int)

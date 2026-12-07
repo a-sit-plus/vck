@@ -22,7 +22,6 @@ class VcLibVersions(private val project: Project) {
     val signum get() = versionOf("signum")
     val supreme get() = versionOf("supreme")
     val awesn1 get() = versionOf("awesn1")
-    val obor get() = versionOf("obor")
     val semver get() = versionOf("semver")
     val multipaz get() = versionOf("multipaz")
     val kotlinxResources get() = versionOf("kotlinxResources")

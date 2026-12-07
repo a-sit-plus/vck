@@ -254,6 +254,18 @@ val ZkDocumentSerializationTest by matrixSuite {
             }
         }
 
+        "Deserialized ZkDocument keeps its document data as received, and serializes it again unchanged" {
+            val documentData = it.getZkDocumentWithCertChain(it.testCert1).zkDocumentDataBytes.value
+            val received = cbor(documentData).withReversedKeys()
+            val encoded = cbor(ZkDocument(ByteStringWrapper(documentData, received), it.proof))
+
+            val deserialized = coseCompliantSerializer.decodeFromByteArray(ZkDocument.serializer(), encoded)
+
+            deserialized.zkDocumentDataBytes.serialized shouldBe received
+            deserialized.zkDocumentDataBytes.value shouldBe documentData
+            coseCompliantSerializer.encodeToByteArray(deserialized) shouldBe encoded
+        }
+
         "Serialization and deserialization of ZkDocument without cert" {
             val zkDoc = it.getZkDocumentWithCertChain(/* No certificate */)
             val serialized = coseCompliantSerializer.encodeToByteArray(zkDoc)
@@ -374,7 +386,7 @@ private data class MockZkDocumentDataMultipleCerts(
     @Serializable(with = NamespacedZkSignedListSerializer::class)
     val deviceSigned: Map<String, @Contextual ZkSignedList>? = null,
     @SerialName(PROP_CERT_CHAIN)
-    @Serializable(with = NormalizedX509Serializer::class)
+    /** Only a chain of several certificates, as an array of byte strings: a single byte string fails to decode. */
     val certificateChain: List<ByteArray>? = null,
 ) {
     override fun equals(other: Any?): Boolean {

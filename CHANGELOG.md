@@ -162,6 +162,31 @@ typed views with VC-K's ports of the removed models (`JwsHeaderLegacy`, `JwtPayl
       `StatusListCwt.encodeForPublication` writes tag 18 once, also for a token received with the tag
     - Fix: `IssuerSignedItem`, `ZkSignedItem` and `ZkSystemSpec` decode their entries in any order, e.g. an
       `elementValue` before its `elementIdentifier`, and decode with Signum 4's `coseCompliantSerializer`
+- Signum 4, CBOR cleanup:
+    - VC-K no longer depends on obor (`net.orandja.obor`): it reads CBOR with Signum's `CborRaw`
+    - Fix: An `IssuerSignedList` keeps each `IssuerSignedItem` as received, where it kept obor's re-encoding, so the
+      digests in the MSO match items in a non-preferred encoding, e.g. a length in more bytes than needed
+    - BREAKING: Remove `NormalizedX509Serializer` and `ZkDocumentDataWrapperSerializer`:
+      `ZkDocumentData.certificateChain` uses Signum's `X5ChainSerializer`, which reads a single certificate or an
+      array of them, and `ZkDocument.zkDocumentDataBytes` keeps the bytes as received, so it encodes byte-exactly again
+    - `IdentifierInfoKey` reads an integer key before a text string, and rejects one out of the `Int` range
+    - CBOR tags are written through Signum's `CborRaw` (`embedded()` for tag 24, `tagged(18u)` for the status list
+      CWT) instead of by hand. Deprecate `wrapInCborTag` and `stripCborTag`, use `CborRaw.deserialize(bytes)` with
+      `embedded()`, `tagged(tag)`, `untagged` or `unwrapEmbedded()`
+    - BREAKING: Remove `ReserializableByteStringSerializer`: Signum's `ByteStringWrapperSerializer`, the default
+      serializer of `ByteStringWrapper`, writes `serialized` itself, so `DocRequest.itemsRequest`,
+      `DeviceRequest.deviceRequestInfo` and `DocRequestInfo.docResponseEncryption` keep their bytes as before
+    - Element values of an `IssuerSignedItem` or a `ZkSignedItem` without a registered serializer are decoded by
+      their CBOR type and tags instead of by trial: a text string tagged as a full-date (1004) is a `LocalDate`, one
+      tagged as a date-time (0) an `Instant`, and an untagged one a `String`, also if it looks like a date; a
+      single-precision floating point number is a `Float`, and a byte string a `ByteArray`. So an unregistered
+      `Instant` survives a round trip. An `IssuerSignedItem` decoded on its own requires `digestID` and
+      `elementIdentifier`, as one in an `IssuerSignedList` does
+    - Fix: `LocalDateOrInstantSerializer` tags its CBOR text string as a full-date (1004) or a date-time (0), so the
+      EU PID's `issuance_date` and `expiry_date` in an mdoc are tagged, and decodes it by its tag. JSON and untagged
+      CBOR still tell them apart by the string's length
+    - BREAKING: Remove `InstantDescriptor` and `LocalDateDescriptor`, which wrote no tag: `LocalDateOrInstantSerializer`
+      writes the tags itself
 
 
 Release 10.0.0:
