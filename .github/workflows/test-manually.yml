@@ -27,13 +27,19 @@ on:
         required: false
         default: ""
         type: string
+      java-version:
+        description: "Java version to set up (lintAndroidMain needs the JDK matching jdk.version)"
+        required: false
+        default: "21"
+        type: string
 
 jobs:
   test-manually:
-    uses: a-sit-plus/internal-workflows/.github/workflows/test-manually.yml@v3
+    uses: a-sit-plus/internal-workflows/.github/workflows/test-manually.yml@v3.2
     with:
       override-cache: ${{ inputs.override-cache }}
       matrix-path: ${{ inputs.matrix-path }}
       runner-name: ${{ inputs.runner-name }}
       kotlin-version: ${{ inputs.kotlin-version }}
       testballoon-version: ${{ inputs.testballoon-version }}
+      java-version: ${{ inputs.java-version }}
