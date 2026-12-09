@@ -214,9 +214,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
     ): KmmResult<AuthenticationResponseResult> = catching {
         authenticationResponseFactory.createAuthenticationResponse(
             state = state,
-            response = AuthenticationResponse.Error(
-                error = error.toOAuth2Error(state.request)
-            )
+            response = AuthenticationResponse.Error(error.toOAuth2Error(state.request))
         )
     }
 
@@ -330,16 +328,15 @@ class OpenId4VpHolder @JvmOverloads constructor(
         credentialPresentation: CredentialPresentation?,
     ): KmmResult<AuthenticationResponse> = catching {
         with(state) {
+            val presentation = credentialPresentation
+                ?: getMatchingCredentials(state).getOrThrow().toDefaultCredentialPresentation().getOrElse {
+                    throw AccessDenied("No stored credentials satisfy the request", it)
+                }
             val resultContainer = presentationFactory.createPresentation(
                 state = state,
                 holder = holder,
-                credentialPresentation = credentialPresentation
-                    ?: getMatchingCredentials(state).getOrThrow()
-                        .toDefaultCredentialPresentation().getOrElse {
-                            throw AccessDenied("No stored credentials satisfy the request", it)
-                        }
+                credentialPresentation = presentation
             ).getOrThrow()
-
             val parameters = AuthenticationResponseParameters(
                 state = request.parameters.state,
                 vpToken = when (resultContainer) {
@@ -348,9 +345,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
                         throw InvalidRequest("ISO Device Retrieval responses are not OpenID4VP presentations")
                 },
             )
-            AuthenticationResponse.Success(
-                params = parameters
-            )
+            AuthenticationResponse.Success(parameters)
         }
     }
 
