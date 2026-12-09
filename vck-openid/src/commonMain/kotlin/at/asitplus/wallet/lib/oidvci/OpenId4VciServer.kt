@@ -251,8 +251,6 @@ class OpenId4VciServer @JvmOverloads constructor(
         requestInfo: RequestInfo? = null,
         hasBeenEncrypted: Boolean = false,
     ): KmmResult<CredentialResponse> = catching {
-        Napier.i("credential called")
-        Napier.d("credential called with $authorizationHeader, $request")
         encryptionService.validateRequestEncryption(request, hasBeenEncrypted)
         val validated = authorizationService.validateAccessToken(authorizationHeader, requestInfo).getOrThrow()
         request.validateAgainstToken(validated)
@@ -274,10 +272,7 @@ class OpenId4VciServer @JvmOverloads constructor(
             ).getOrElse {
                 throw CredentialRequestDenied("No credential from issuer", it)
             }
-        }.toCredentialResponseParameters().also {
-            Napier.i("credential returns")
-            Napier.d("credential returns $it")
-        }
+        }.toCredentialResponseParameters()
         encryptionService.encryptResponse(responseParameters, request)
     }
 

@@ -135,9 +135,7 @@ class StatusListAgent @JvmOverloads constructor(
                 IDENTIFIER_LIST -> getIdentifierListUrlFor(timePeriod ?: timePeriodProvider.getCurrentTimePeriod(clock))
             }
         ),
-    ).also {
-        Napier.d("revocation status list: ${it.revocationList}")
-    }
+    )
 
     /**
      * Returns a status list, where the entry at "revocationListIndex" (of the credential) is INVALID if it is revoked

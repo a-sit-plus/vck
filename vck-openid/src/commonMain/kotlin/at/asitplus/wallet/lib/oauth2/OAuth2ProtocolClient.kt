@@ -273,7 +273,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         issuerMetadata = issuerMetadata,
     ) {
         Napier.i("requestTokenWithAuthCode")
-        Napier.d("requestTokenWithAuthCode: $url")
         val authnResponse = Url(url).decodeFromQuery<AuthenticationResponseParameters>()
         val code = authnResponse.code
             ?: throw Exception("No authn code in $url")
@@ -309,7 +308,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         issuerMetadata = issuerMetadata,
     ) {
         Napier.i("refreshCredential")
-        Napier.d("refreshCredential: $refreshToken")
         val hasScope = scope != null
         oAuth2Client.createTokenRequestParameters(
             authorization = AuthorizationForToken.RefreshToken(refreshToken),
@@ -353,10 +351,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
                     joseCompliantSerializer.decodeFromString<TokenResponseParameters>(response.body),
                     response.headers[HttpHeaders.DPoPNonce],
                     response.headers[HttpHeaders.OAuthClientAttestationChallenge]
-                ).also {
-                    Napier.i("Received token response")
-                    Napier.d("Received token response $it")
-                }
+                )
             },
         )
     }

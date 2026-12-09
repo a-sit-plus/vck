@@ -291,7 +291,6 @@ class VerifiablePresentationFactory private constructor(
             ?: throw PresentationException("calcIsoSessionTranscript not implemented")
 
         val deviceSignature = calculateIsoDeviceAuthenticationBytes(input, sessionTranscript).transform {
-            Napier.d("Device authentication signature input is ${it.toHexString()}")
             calculateIsoDeviceSignature(it, signDeviceAuthDetached)
         }.getOrElse { e ->
             Napier.w("Could not create DeviceAuth for presentation", e)

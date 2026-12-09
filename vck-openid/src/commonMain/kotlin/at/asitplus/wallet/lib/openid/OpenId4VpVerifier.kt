@@ -210,7 +210,6 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     suspend fun validateAuthnResponse(
         input: ResponseParametersFrom,
     ): KmmResult<AuthnResponseResult> = catching {
-        Napier.d("validateAuthnResponse: $input")
         with(responseProcessor.consume(input, externalId = null)) {
             // the request has been consumed, so a response over the wrong transport ends it, too
             validateTransport(input)

@@ -461,7 +461,6 @@ class DcApiVerifier @JvmOverloads constructor(
         externalId: String,
         expectedOrigin: String,
     ): KmmResult<AuthnResponseResult> = catching {
-        Napier.d("validateAuthnResponse: $input")
         with(responseProcessor.consume(input, externalId)) {
             // the request has been consumed, so a response over the wrong transport or origin ends it, too
             validateTransport(request, input, expectedOrigin)

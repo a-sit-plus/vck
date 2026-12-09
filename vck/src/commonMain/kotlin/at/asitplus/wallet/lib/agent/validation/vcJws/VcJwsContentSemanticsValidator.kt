@@ -55,10 +55,6 @@ class VcJwsContentSemanticsValidator {
                 credentialExpirationDate = vcJws.vc.expirationDate,
             )
         } else null,
-    ).also {
-        if (it.isSuccess) {
-            Napier.d("VC structure is valid")
-        }
-    }
+    )
 }
 

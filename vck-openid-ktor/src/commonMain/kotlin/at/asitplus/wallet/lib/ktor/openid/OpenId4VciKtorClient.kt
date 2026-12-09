@@ -250,8 +250,6 @@ class OpenId4VciKtorClient private constructor(
         context: ProvisioningContext,
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         Napier.i("resumeWithAuthCode")
-        Napier.d("resumeWithAuthCode: $url, $context")
-
         val credentialIdentifierInfos = context.credentials.toNonEmptyList()
         val tokenResponse = oauth2KtorClient.requestTokenWithAuthCode(
             oauthMetadata = context.oauthMetadata,
@@ -287,8 +285,7 @@ class OpenId4VciKtorClient private constructor(
         refreshTokenInfo: CredentialRenewalInfo,
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         with(refreshTokenInfo) {
-            Napier.i("refreshCredential")
-            Napier.d("refreshCredential: $refreshToken, $credentialFormat, $credentialIdentifier")
+            Napier.i("refreshCredential for ${refreshTokenInfo.credentialIdentifier}")
             val tokenResponse = oauth2KtorClient.requestTokenWithRefreshToken(
                 oauthMetadata = oauthMetadata,
                 credentialIssuer = issuerMetadata.credentialIssuer,

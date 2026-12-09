@@ -32,10 +32,6 @@ class VpJwsValidator {
                     vpIssuer = vpJws.payload.issuer
                 )
             } else null
-    ).also {
-        if (it.isSuccess) {
-            Napier.d("VP mapping is valid")
-        }
-    }
+    )
 }
 
