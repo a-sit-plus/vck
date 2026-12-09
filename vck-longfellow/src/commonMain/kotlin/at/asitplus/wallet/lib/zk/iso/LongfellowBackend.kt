@@ -135,9 +135,9 @@ class LongfellowBackend : IsoMdocZkBackend {
             ?: return null
 
         if (!selectedRequestedSpec.matchesExactly(backendSpec)) {
-            Napier.i(
-                "Requested compatible ZkSystemSpecs are underspecified! " +
-                        "Using id=${selectedRequestedSpec.id} with fallback parameters: ${selectedRequestedSpec.params}"
+            Napier.w(
+                "Requested ZkSystemSpec id=${selectedRequestedSpec.id} specifies only ${selectedRequestedSpec.params}, " +
+                        "using the backend's parameters ${backendSpec.params}"
             )
         }
 

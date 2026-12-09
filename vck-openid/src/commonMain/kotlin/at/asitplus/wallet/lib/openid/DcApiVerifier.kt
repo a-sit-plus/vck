@@ -357,7 +357,7 @@ class DcApiVerifier @JvmOverloads constructor(
     ): DeviceRequest {
         if (keyMaterial.getCertificate() == null) return this
         val origin = expectedOrigins?.singleOrNull()
-            ?: return this.also { Napier.w("Not signing readerAuth, requires one expected origin: $expectedOrigins") }
+            ?: return this.also { Napier.w("Not signing readerAuth, requires exactly one expected origin: $expectedOrigins") }
         val serializedOrigin = origin.serializeOrigin()
             ?: throw IllegalArgumentException("Expected origin invalid: $origin")
         val sessionTranscript = createDcApiSessionTranscriptAnnexC(DCAPIInfo(encryptionInfo, serializedOrigin))

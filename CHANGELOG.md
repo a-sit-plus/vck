@@ -11,6 +11,9 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
+    - Logs no longer contain secrets or personal data, i.e. no token requests, authorization codes, PKCE verifiers,
+      pre-authorized codes, nonces, issued credentials, presentations or redirect URLs with response parameters, but
+      a summary with identifiers such as `client_id`, `grant_type` or credential configuration IDs
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in

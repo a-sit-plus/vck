@@ -208,7 +208,10 @@ class OpenId4VciKtorClient private constructor(
         credentialIdentifierInfos: NonEmptyList<CredentialIdentifierInfo>,
         reissuingStoreEntryId: Long? = null
     ): KmmResult<CredentialIssuanceResult.OpenUrlForAuthnRequest> = catching {
-        Napier.i("startProvisioningWithAuthRequest: $credentialIssuerUrl with $credentialIdentifierInfos")
+        Napier.i(
+            "startProvisioningWithAuthRequest: credential_issuer=$credentialIssuerUrl, " +
+                    "credential_identifiers=${credentialIdentifierInfos.map { it.credentialIdentifier }}"
+        )
         val issuerMetadata = credentialIdentifierInfos.first().issuerMetadata
         val authorizationServer = vciProtocolClient.selectAuthorizationServer(issuerMetadata, credentialIssuerUrl)
         val oauthMetadata = oauth2KtorClient.loadAuthorizationServerMetadata(authorizationServer)
@@ -285,7 +288,7 @@ class OpenId4VciKtorClient private constructor(
         refreshTokenInfo: CredentialRenewalInfo,
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         with(refreshTokenInfo) {
-            Napier.i("refreshCredential for ${refreshTokenInfo.credentialIdentifier}")
+            Napier.i("refreshCredential: credential_identifier=${refreshTokenInfo.credentialIdentifier}")
             val tokenResponse = oauth2KtorClient.requestTokenWithRefreshToken(
                 oauthMetadata = oauthMetadata,
                 credentialIssuer = issuerMetadata.credentialIssuer,
@@ -371,7 +374,6 @@ class OpenId4VciKtorClient private constructor(
         retryOnInvalidNonce: Boolean = true,
     ): List<ReceivedCredential> {
         val clientNonce = vciProtocolClient.nonceRequest(issuerMetadata)?.let { oauth2KtorClient.execute(it) }
-            .also { Napier.i("requestCredential: uses nonce $it") }
         val request = vciProtocolClient.createCredential(
             request = preparedRequest,
             metadata = issuerMetadata,
@@ -445,7 +447,10 @@ class OpenId4VciKtorClient private constructor(
         transactionCode: String? = null,
         authorizationServerMetadata: OAuth2AuthorizationServerMetadata? = null
     ): KmmResult<CredentialIssuanceResult> = catching {
-        Napier.i("loadCredentialWithOffer: $credentialOffer")
+        Napier.i(
+            "loadCredentialWithOffer: credential_issuer=${credentialOffer.credentialIssuer}, " +
+                    "credential_configuration_ids=${credentialOffer.configurationIds}"
+        )
         val issuerMetadata = credentialIdentifierInfos.first().issuerMetadata
         val authorizationServer =
             vciProtocolClient.selectAuthorizationServer(issuerMetadata, credentialOffer.credentialIssuer)

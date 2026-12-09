@@ -44,7 +44,6 @@ import at.asitplus.wallet.lib.jws.SignJwtExt
 import at.asitplus.wallet.lib.jws.SignJwtExtFun
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import com.benasher44.uuid.uuid4
-import io.github.aakira.napier.Napier
 import io.github.z4kn4fein.semver.Version
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -164,7 +163,6 @@ class IssuerAgent constructor(
                 serializer = MobileSecurityObject.serializer(),
             ).getOrThrow(),
         )
-        Napier.i("issueMdoc: $issuerSigned")
         return Issuer.IssuedCredential.Iso(
             issuerSigned = issuerSigned,
             scheme = credential.scheme,
@@ -198,7 +196,6 @@ class IssuerAgent constructor(
         ).getOrElse {
             throw IllegalStateException("Could not sign VC", it)
         }
-        Napier.i("issueVc: $vcInJws")
         return Issuer.IssuedCredential.VcJwt(
             vc = vc,
             signedVcJws = vcInJws,
@@ -247,7 +244,6 @@ class IssuerAgent constructor(
             throw IllegalStateException("Could not sign SD-JWT", it)
         }
         val sdJwtSigned = SdJwtSigned.issued(jws.jws, disclosures.toList())
-            .also { Napier.i("issueVcSd: $it") }
         return Issuer.IssuedCredential.VcSdJwt(
             sdJwtVc = vcSdJwt,
             signedSdJwtVc = sdJwtSigned,

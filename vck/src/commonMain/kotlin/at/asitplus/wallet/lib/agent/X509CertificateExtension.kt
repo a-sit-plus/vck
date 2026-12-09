@@ -14,7 +14,6 @@ import at.asitplus.signum.indispensable.pki.RelativeDistinguishedName
 import at.asitplus.signum.indispensable.pki.TbsCertificate
 import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.X509CertificateExtension
-import io.github.aakira.napier.Napier
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
 import kotlin.time.Clock
@@ -26,7 +25,6 @@ suspend fun X509Certificate.Companion.generateSelfSignedCertificate(
     extensions: List<X509CertificateExtension> = listOf(),
     signer: suspend (ByteArray) -> KmmResult<CryptoSignature>,
 ): KmmResult<X509Certificate> = catching {
-    Napier.d { "Generating self-signed Certificate" }
     val notBeforeDate = Clock.System.now().truncateToSeconds()
     val notAfterDate = notBeforeDate.plus(lifetimeInSeconds, DateTimeUnit.SECOND)
     val tbsCertificate = TbsCertificate(

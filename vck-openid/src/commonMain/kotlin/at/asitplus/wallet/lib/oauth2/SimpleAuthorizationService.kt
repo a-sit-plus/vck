@@ -367,7 +367,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         httpRequest: RequestInfo?,
     ): KmmResult<PushedAuthenticationResponseParameters> = catching {
         val actualRequest = request.extractPushedRequestParams()
-        Napier.i("par called with $actualRequest")
+        Napier.i("par: ${actualRequest.parLogSummary()}")
         val validatedClientKey = httpRequest?.validatedClientKey()
         val presentedClient = clientAuthenticationService.authenticateClient(
             httpRequest = httpRequest,
@@ -560,7 +560,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         request: TokenRequestParameters,
         httpRequest: RequestInfo?,
     ): KmmResult<TokenResponseParameters> = catching {
-        Napier.i("token called with $request")
+        Napier.i("token: grant_type=${request.grantType}, client_id=${request.clientId}")
         val validatedClientKey = httpRequest?.validatedClientKey()
         val presentedClient = clientAuthenticationService.authenticateClient(
             httpRequest = httpRequest,
@@ -626,7 +626,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 )
             )
         }
-        Napier.i("token returns with type ${token.tokenType}")
+        Napier.i("token: returns token_type=${token.tokenType}")
         token
     }
 
@@ -908,3 +908,11 @@ data class PushedAuthorizationRequest(
     val request: AuthenticationRequestParameters,
     val clientBinding: ClientBinding
 )
+
+/**
+ * Identifies the pushed authorization request without logging all of it, e.g. its PKCE challenge, `state` and
+ * `issuer_state`.
+ */
+private fun AuthenticationRequestParameters.parLogSummary() =
+    "client_id=${clientId}, redirect_uri=${redirectUrl}, scope=${scope}, credential_configuration_ids=" +
+            "${authorizationDetails?.filterIsInstance<OpenIdAuthorizationDetails>()?.map { it.credentialConfigurationId }}"

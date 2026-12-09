@@ -55,7 +55,6 @@ import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.zk.iso.IsoMdocZkEngine
-import io.github.aakira.napier.Napier
 import io.github.z4kn4fein.semver.Version
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import kotlinx.serialization.json.Json
@@ -293,7 +292,6 @@ class VerifiablePresentationFactory private constructor(
         val deviceSignature = calculateIsoDeviceAuthenticationBytes(input, sessionTranscript).transform {
             calculateIsoDeviceSignature(it, signDeviceAuthDetached)
         }.getOrElse { e ->
-            Napier.w("Could not create DeviceAuth for presentation", e)
             throw PresentationException(e)
         }
 
