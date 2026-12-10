@@ -1,6 +1,7 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.subsetOf
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -10,7 +11,6 @@ import io.kotest.property.arbitrary.boolean
 import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.int
 import io.kotest.property.arbitrary.list
-import io.kotest.property.arbitrary.set
 
 private const val NAMESPACE = "org.iso.18013.5.1"
 private const val ITERATIONS = 512
@@ -29,18 +29,18 @@ private fun item(name: String, digestId: UInt) = IssuerSignedItem(
     elementValue = "value of $name",
 )
 
-private val authorityIndices = Arb.set(Arb.element(authorities.indices.toList()), 0..2)
+private val authorityIndices = subsetOf(authorities.indices.toList(), 0..2)
 
 /** Mostly no issuer identifiers, so that credentials often answer a request. */
 private val requestedAuthorityIndices = arbitrary {
-    if (Arb.int(0..2).bind() == 0) Arb.set(Arb.element(authorities.indices.toList()), 1..2).bind() else setOf()
+    if (Arb.int(0..2).bind() == 0) subsetOf(authorities.indices.toList(), 1..2).bind() else setOf()
 }
 
 /** A request for one or two data elements, each with up to two alternative element sets, maybe of some issuers. */
 private val itemsRequests = arbitrary {
-    val requested = Arb.set(Arb.element(names), 1..2).bind().toList()
+    val requested = subsetOf(names, 1..2).bind().toList()
     val alternatives = requested.mapNotNull { name ->
-        Arb.list(Arb.set(Arb.element(names), 1..2), 0..2).bind().ifEmpty { null }?.let { sets ->
+        Arb.list(subsetOf(names, 1..2), 0..2).bind().ifEmpty { null }?.let { sets ->
             AlternativeDataElementsSet(element(name), sets.map { set -> set.map { element(it) } })
         }
     }
@@ -59,7 +59,7 @@ private val itemsRequests = arbitrary {
 private fun useCases(count: Int) = arbitrary {
     UseCase(
         mandatory = Arb.boolean().bind(),
-        documentSets = Arb.list(Arb.set(Arb.int(0 until count), 1..count), 1..2).bind()
+        documentSets = Arb.list(subsetOf((0 until count).toList(), 1..count), 1..2).bind()
             .map { set -> set.sorted().map { it.toUInt() } },
     )
 }
@@ -73,7 +73,7 @@ private fun credential(docType: String, elementNames: Set<String>, authorityIndi
 private val credentials = arbitrary {
     credential(
         docType = Arb.element(docTypes).bind(),
-        elementNames = Arb.set(Arb.element(names), 2..names.size).bind(),
+        elementNames = subsetOf(names, 2..names.size).bind(),
         authorityIndices = authorityIndices.bind(),
     )
 }
@@ -84,7 +84,7 @@ private fun documents(itemsRequests: List<ItemsRequest>) = arbitrary {
     val requested = itemsRequest.namespaces.values.flatMap { list -> list.entries.map { it.dataElementIdentifier } }
     credential(
         docType = itemsRequest.docType,
-        elementNames = requested.toSet() + Arb.set(Arb.element(names), 0..2).bind(),
+        elementNames = requested.toSet() + subsetOf(names, 0..2).bind(),
         authorityIndices = authorityIndices.bind(),
     )
 }
