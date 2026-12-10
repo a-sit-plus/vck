@@ -4,11 +4,11 @@ import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
 
 /**
- * A received [credential] with its [validation], before it is stored, see [HolderAgent.prepareCredentialStorage]:
- * keep it while the user looks at the report, then pass it to [HolderAgent.storeAccepted], or, if the user accepts a
- * rejected report, to [HolderAgent.storeAfterUserConsent].
+ * A received [credential] with its [validation], before it is stored, see
+ * [HolderAgent.prepareCredentialStorageBoundTo]: keep it while the user looks at the report, then pass it to
+ * [HolderAgent.storeAccepted], or, if the user accepts a rejected report, to [HolderAgent.storeAfterUserConsent].
  *
- * Only a [HolderAgent] creates it, so the validation always belongs to the credential and to the holder's key.
+ * Only a [HolderAgent] creates it, so the validation always belongs to the credential and to the key it is bound to.
  */
 @ConsistentCopyVisibility
 data class PreparedCredentialStorage internal constructor(

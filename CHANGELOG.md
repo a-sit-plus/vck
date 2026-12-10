@@ -456,6 +456,8 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - Add `HolderAgent.storeCredentialBoundTo` and `prepareCredentialStorageBoundTo` with the keys a credential has to
       be bound to, e.g. its request's proof keys; deprecate `storeCredentialWithReport` and `prepareCredentialStorage`,
       which fail for a holder with a `HolderKeyResolver`. `PreparedCredentialStorage.holderKey` is public.
+    - Deprecate `Holder.storeCredential`, which expects the key of a holder with one key: use
+      `HolderAgent.storeCredentialBoundTo` with the expected holder keys.
     - BREAKING: Add `HolderBindingPolicy.RequireNoKey`, which accepts only credentials without holder binding, so
       exhaustive `when` expressions over `HolderBindingPolicy` need a new branch. `HolderAgent` stores credentials
       under it, e.g. from issuers that require no binding.
