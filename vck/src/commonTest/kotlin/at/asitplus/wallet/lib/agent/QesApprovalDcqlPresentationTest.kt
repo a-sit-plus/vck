@@ -39,9 +39,9 @@ val QesApprovalDcqlPresentationTest by matrixSuite {
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
             val holder = HolderAgent(
-                keyMaterial = holderKeyMaterial,
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
                 verifiablePresentationFactory = VerifiablePresentationFactory(
-                    keyMaterial = holderKeyMaterial,
+                    holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
                     mdocZkEngine = at.asitplus.wallet.lib.zk.iso.IsoMdocZkEngine(
                         at.asitplus.wallet.lib.zk.iso.IsoMdocZkBackendRegistry()
                     ),

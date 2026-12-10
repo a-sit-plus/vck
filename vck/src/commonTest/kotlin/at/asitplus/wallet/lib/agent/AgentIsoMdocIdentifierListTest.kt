@@ -57,12 +57,13 @@ val AgentIsoMdocIdentifierListTest by matrixSuite {
         "identifier list: revoking one credential keeps non-revoked credential valid" {
             val secondHolderKeyMaterial = EphemeralKeyWithSelfSignedCert()
             val secondHolder = HolderAgent(
-                secondHolderKeyMaterial,
-                InMemorySubjectCredentialStore(),
+                holderKeyResolver = HolderKeyResolver.single(secondHolderKeyMaterial),
+                subjectCredentialStore = InMemorySubjectCredentialStore(),
             ).also { holder ->
-                holder.storeCredential(
+                holder.storeForTest(
                     it.issuer.issueIdentifierListIsoMdoc(secondHolderKeyMaterial.publicKey)
-                        .toStoreCredentialInput()
+                        .toStoreCredentialInput(),
+                    secondHolderKeyMaterial,
                 ).getOrThrow()
             }
 

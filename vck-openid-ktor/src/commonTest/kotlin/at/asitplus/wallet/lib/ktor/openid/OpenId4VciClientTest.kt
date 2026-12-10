@@ -22,6 +22,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.FixedTimePeriodProvider
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -306,7 +307,7 @@ val OpenId4VciKtorClientTest by matrixSuite {
                 credentialIssuer = openId4VciServer.metadata.credentialIssuer,
                 schemes = setOf(euPidSdJwtScheme to SD_JWT),
             )
-            val holder = HolderAgent(credentialKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(credentialKeyMaterial))
             // The test issuer is not trusted, and its status list is not resolved
             val policy = ValidationPolicy(
                 trust = TrustPolicy.IntegrityOnly,

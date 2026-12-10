@@ -61,8 +61,11 @@ val HolderAgentUnboundTest by matrixSuite {
             credentialValidator = issuance.validator(),
         )
 
-        val prepared = holder.prepareCredentialStorage(
-            CredentialValidationInput.SdJwtVc("${jws.jws}~$disclosure~"), scheme, noKey
+        val prepared = holder.prepareCredentialStorageBoundTo(
+            input = CredentialValidationInput.SdJwtVc("${jws.jws}~$disclosure~"),
+            scheme = scheme,
+            policy = noKey,
+            expectedHolderKeys = emptySet(),
         ).getOrThrow()
 
         prepared.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().holderBinding shouldBe
@@ -78,10 +81,17 @@ val HolderAgentUnboundTest by matrixSuite {
 
             "a credential bound to a key anyway is rejected and can't be stored" {
                 val issuance = issuance()
-                val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                    credentialValidator = issuance.validator(),
+                )
 
-                val prepared = holder.prepareCredentialStorage(issuance.issue(representation).input(), scheme, noKey)
-                    .getOrThrow()
+                val prepared = holder.prepareCredentialStorageBoundTo(
+                    input = issuance.issue(representation).input(),
+                    scheme = scheme,
+                    policy = noKey,
+                    expectedHolderKeys = setOf(issuance.holderKey.publicKey),
+                ).getOrThrow()
 
                 prepared.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().holderBinding
                     .shouldBeInstanceOf<CheckOutcome.Failed>()
@@ -114,8 +124,11 @@ val HolderAgentUnboundTest by matrixSuite {
             credentialValidator = issuance.validator(),
         )
 
-        val prepared = holder.prepareCredentialStorage(
-            CredentialValidationInput.SdJwtVc("${jws.jws}~$disclosure~"), scheme, noKey
+        val prepared = holder.prepareCredentialStorageBoundTo(
+            input = CredentialValidationInput.SdJwtVc("${jws.jws}~$disclosure~"),
+            scheme = scheme,
+            policy = noKey,
+            expectedHolderKeys = emptySet(),
         ).getOrThrow()
 
         prepared.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().holderBinding

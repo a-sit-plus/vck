@@ -5,6 +5,7 @@ import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.FixedTimePeriodProvider
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
@@ -115,7 +116,7 @@ private class TrustedIssuance(
     val issuer: IssuerAgent,
 ) {
     val holderKey = EphemeralKeyWithoutCert()
-    val holder = HolderAgent(holderKey)
+    val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
 
     fun validator() = CredentialValidator(
         trustAnchors = CredentialTrustScopes(
@@ -159,7 +160,7 @@ private class TrustedIssuance(
             getCredential(holderKey.publicKey, AtomicAttribute2023, representation).getOrThrow()
         ).getOrThrow()
         afterIssuance(issued)
-        holder.storeCredential(issued.toStoreCredentialInput()).getOrThrow()
+        holder.storeForTest(issued.toStoreCredentialInput(), holderKey).getOrThrow()
         val authnRequest = verifier.createAuthnRequest(
             OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(

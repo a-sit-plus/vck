@@ -20,6 +20,7 @@ import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
@@ -71,7 +72,7 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
 
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(holderKey)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
                     requestResponseEncryption = true, // this is important

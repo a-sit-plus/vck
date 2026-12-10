@@ -6,6 +6,7 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemorySubjectCredentialStore
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
@@ -30,7 +31,10 @@ val CredentialJsonInteropTest by matrixSuite {
         object {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
             val subjectCredentialStore = InMemorySubjectCredentialStore()
-            val holderAgent = HolderAgent(holderKeyMaterial, subjectCredentialStore)
+            val holderAgent = HolderAgent(
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+                subjectCredentialStore = subjectCredentialStore,
+            )
             val issuerAgent = IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),

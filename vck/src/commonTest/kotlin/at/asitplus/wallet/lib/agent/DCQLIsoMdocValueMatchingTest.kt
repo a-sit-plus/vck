@@ -96,13 +96,14 @@ val DCQLIsoMdocValueMatchingTest by matrixSuite {
     "values of a stored ISO mdoc" - {
         suspend fun matchesDateOfBirth(expected: String): Boolean {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(keyMaterial = holderKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
             val issuer = IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             )
             // issued with date_of_birth 1990-01-01, a full-date (tag 1004)
-            holder.storeCredential(issueIsoMdoc(issuer, holderKeyMaterial).toStoreCredentialInput()).getOrThrow()
+            holder.storeForTest(issueIsoMdoc(issuer, holderKeyMaterial).toStoreCredentialInput(), holderKeyMaterial)
+                .getOrThrow()
             val query = Json.decodeFromString<DCQLQuery>(
                 """
                 {

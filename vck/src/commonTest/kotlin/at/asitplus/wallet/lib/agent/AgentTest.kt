@@ -60,7 +60,7 @@ val AgentTest by matrixSuite {
                 val holderKeyMaterial = EphemeralKeyWithoutCert()
                 val verifierId = "urn:${uuid4()}"
                 val holder = HolderAgent(
-                    keyMaterial = holderKeyMaterial,
+                    holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
                     subjectCredentialStore = holderCredentialStore,
                 )
                 val challenge = uuid4().toString()
@@ -83,7 +83,7 @@ val AgentTest by matrixSuite {
                 ).getOrThrow()
                     .shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()
 
-                it.holder.storeCredential(credentials.toStoreCredentialInput()).getOrThrow()
+                it.holder.storeForTest(credentials.toStoreCredentialInput(), it.holderKeyMaterial).getOrThrow()
                     .shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.Vc>()
 
                 it.holderCredentialStore.getCredentials().getOrThrow().shouldHaveSize(1)

@@ -8,6 +8,7 @@ import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
@@ -36,8 +37,8 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
             val randomRegion = uuid4().toString()
             val randomCountry = uuid4().toString()
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
-                it.storeCredential(
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
+                it.storeForTest(
                     IssuerAgent(
                         identifier = "https://issuer.example.com/".toUri(),
                         randomSource = RandomSource.Default
@@ -57,7 +58,8 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
                             userInfo = DummyUserProvider.user,
                             sdAlgorithm = supportedSdAlgorithms.random(),
                         )
-                    ).getOrThrow().toStoreCredentialInput()
+                    ).getOrThrow().toStoreCredentialInput(),
+                    holderKeyMaterial,
                 )
             }
             object {

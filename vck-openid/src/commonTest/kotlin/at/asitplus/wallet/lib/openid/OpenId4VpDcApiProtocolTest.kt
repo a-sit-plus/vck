@@ -30,8 +30,8 @@ import at.asitplus.wallet.lib.RequestedPresentation
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -104,7 +104,9 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default,
             )
-            val holderAgent: Holder = HolderAgent(holderKeyMaterial).also { agent ->
+            val holderAgent = HolderAgent(
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+            ).also { agent ->
                 issueAndStoreSdJwt(agent, holderKeyMaterial)
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial)
             }
@@ -122,7 +124,6 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                     allowedDcApiOriginSchemes = { allowedOriginSchemes },
                 )
                 val dcApiHolder = DcApiHolder(
-                    keyMaterial = holderKeyMaterial,
                     holder = holderAgent,
                     openId4VpHolder = holderOid4vp,
                 )
@@ -504,7 +505,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                 )
             )
             val holderWithoutCredentials = OpenId4VpHolder(
-                holder = HolderAgent(EphemeralKeyWithoutCert()),
+                holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert())),
                 randomSource = RandomSource.Default,
             )
             val preparationState = holderWithoutCredentials.startAuthorizationResponsePreparation(

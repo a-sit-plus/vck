@@ -10,6 +10,7 @@ import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
@@ -39,7 +40,9 @@ val OpenId4VpVerifierErrorResponseTest by matrixSuite {
     fixture {
         runBlocking {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also { issueAndStoreSdJwt(it, holderKeyMaterial) }
+            val holderAgent = HolderAgent(
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+            ).also { issueAndStoreSdJwt(it, holderKeyMaterial) }
             object {
                 val clientId = "https://example.com/rp/${uuid4()}"
                 val requests = DefaultMapStore<String, AuthenticationRequestParameters>()

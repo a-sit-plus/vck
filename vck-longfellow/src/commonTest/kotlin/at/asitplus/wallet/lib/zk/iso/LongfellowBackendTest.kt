@@ -39,6 +39,7 @@ import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters
@@ -50,6 +51,9 @@ import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MD
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.StaticCredentialMetadataRegistry
+import at.asitplus.wallet.lib.validation.StatusPolicy
+import at.asitplus.wallet.lib.validation.TrustPolicy
+import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.zk.iso.LongfellowBackend.Companion.BLOCK_ENC_HASH_KEY
 import at.asitplus.wallet.lib.zk.iso.LongfellowBackend.Companion.CIRCUIT_HASH_KEY
@@ -66,6 +70,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -111,9 +116,9 @@ val LongfellowBackendTest by matrixSuite {
             val backendRegistry = IsoMdocZkBackendRegistry()
             val zkEngine = IsoMdocZkEngine(backendRegistry)
             val holder = HolderAgent(
-                keyMaterial = holderKey,
+                holderKeyResolver = HolderKeyResolver.single(holderKey),
                 verifiablePresentationFactory = VerifiablePresentationFactory(
-                    keyMaterial = holderKey,
+                    holderKeyResolver = HolderKeyResolver.single(holderKey),
                     mdocZkEngine = zkEngine,
                 ),
             )
@@ -173,7 +178,7 @@ val LongfellowBackendTest by matrixSuite {
                 )
             )
 
-            holder.storeCredential(
+            holder.storeCredentialBoundTo(
                 IssuerAgent(
                     keyMaterial = EphemeralKeyWithSelfSignedCert(),
                     identifier = "https://issuer.example.com/${uuid4()}".toUri(),
@@ -195,8 +200,15 @@ val LongfellowBackendTest by matrixSuite {
                             OidcUserInfo("subject")
                         ).getOrThrow(),
                     )
-                ).getOrThrow().toStoreCredentialInput()
-            ).getOrThrow()
+                ).getOrThrow().toStoreCredentialInput(),
+                policy = ValidationPolicy(
+                    trust = TrustPolicy.IntegrityOnly,
+                    status = StatusPolicy.Skip,
+                    timeLeeway = 300.seconds,
+                    requireTimeliness = false,
+                ),
+                expectedHolderKeys = setOf(holderKey.publicKey),
+            ).getOrThrow().storedEntry ?: error("The credential of the fixture has not been stored")
 
             object {
                 val holder = holder

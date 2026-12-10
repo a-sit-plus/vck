@@ -177,14 +177,15 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
                 identifier = "https://other-issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default,
             )
-            it.holder.storeCredential(
+            it.holder.storeForTest(
                 otherIssuer.issueCredential(
                     DummyCredentialDataProvider.getCredential(
                         subjectPublicKey = it.holderKeyMaterial.publicKey,
                         credentialScheme = ConstantIndex.AtomicAttribute2023,
                         representation = ISO_MDOC,
                     ).getOrThrow()
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                it.holderKeyMaterial,
             ).getOrThrow()
             val request = isoRequestWith(
                 CLAIM_GIVEN_NAME,
@@ -200,14 +201,15 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
         }
 
         "device retrieval: matching keeps all credentials with the same docType" {
-            it.holder.storeCredential(
+            it.holder.storeForTest(
                 it.issuer.issueCredential(
                     DummyCredentialDataProvider.getCredential(
                         subjectPublicKey = it.holderKeyMaterial.publicKey,
                         credentialScheme = ConstantIndex.AtomicAttribute2023,
                         representation = ISO_MDOC,
                     ).getOrThrow()
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                it.holderKeyMaterial,
             ).getOrThrow()
 
             it.holder.matchPresentationRequestAgainstCredentialStore(
@@ -377,14 +379,15 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
         }
 
         "use cases: presents every matching credential if a unique document set is not required" {
-            it.holder.storeCredential(
+            it.holder.storeForTest(
                 it.issuer.issueCredential(
                     DummyCredentialDataProvider.getCredential(
                         subjectPublicKey = it.holderKeyMaterial.publicKey,
                         credentialScheme = ConstantIndex.AtomicAttribute2023,
                         representation = ISO_MDOC,
                     ).getOrThrow()
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                it.holderKeyMaterial,
             ).getOrThrow()
             val request = isoRequestWith(
                 CLAIM_GIVEN_NAME,

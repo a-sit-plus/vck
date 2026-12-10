@@ -10,6 +10,7 @@ import at.asitplus.wallet.lib.RequestOptionsCredential
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
@@ -41,7 +42,7 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val mdlScheme = AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC)
                 .shouldBeInstanceOf<IsoMdocCredentialScheme>()
             val material = EphemeralKeyWithoutCert()
-            val agent = HolderAgent(material).also {
+            val agent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(material)).also {
                 issueAndStoreIsoMdoc(it, material, mdlScheme)
                 issueAndStoreIsoMdoc(it, material, AtomicAttribute2023)
             }

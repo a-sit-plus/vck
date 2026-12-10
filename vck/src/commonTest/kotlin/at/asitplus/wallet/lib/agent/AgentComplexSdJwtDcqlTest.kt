@@ -38,7 +38,7 @@ val AgentComplexSdJwtDcqlTest by matrixSuite {
                 randomSource = RandomSource.Default
             )
             val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
-            val holder = HolderAgent(holderKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
             val verifierId = "urn:${uuid4()}"
             val verifier = NonceChallengeVerifier(
                 verifierId = verifierId,
@@ -238,12 +238,12 @@ val AgentComplexSdJwtDcqlTest by matrixSuite {
 private fun nonsenseClaim(): ClaimToBeIssued = ClaimToBeIssued(uuid4().toString(), uuid4().toString())
 
 private suspend fun issueAndStoreCredential(
-    holder: Holder,
+    holder: HolderAgent,
     issuer: Issuer,
     claims: List<ClaimToBeIssued>,
     holderKeyMaterial: KeyMaterial,
 ) {
-    holder.storeCredential(
+    holder.storeForTest(
         issuer.issueCredential(
             CredentialToBeIssued.VcSd(
                 claims = claims,
@@ -253,7 +253,8 @@ private suspend fun issueAndStoreCredential(
                 userInfo = OidcUserInfoExtended.fromOidcUserInfo(OidcUserInfo("subject")).getOrThrow(),
                 sdAlgorithm = supportedSdAlgorithms.random(),
             )
-        ).getOrThrow().toStoreCredentialInput()
+        ).getOrThrow().toStoreCredentialInput(),
+        holderKeyMaterial,
     )
 }
 
@@ -269,7 +270,7 @@ private fun buildDCQLQuery(vararg claimsQueries: DCQLJsonClaimsQuery) = DCQLQuer
 )
 
 private suspend fun createPresentation(
-    holder: Holder,
+    holder: HolderAgent,
     request: PresentationRequestParameters,
     dcqlQuery: DCQLQuery,
 ) = holder.createDefaultPresentation(

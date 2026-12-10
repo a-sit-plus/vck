@@ -82,7 +82,10 @@ internal suspend fun createIsoMdocFixture(mode: IsoRevocationMode, format: Statu
     val validator = CredentialValidator(
         statusValidator = StatusValidator(statusListTokenResolver(statusListIssuer, format, mode.revocationKind))
     )
-    val holder = HolderAgent(holderKeyMaterial, holderCredentialStore).also {
+    val holder = HolderAgent(
+        holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+        subjectCredentialStore = holderCredentialStore,
+    ).also {
         issueAndStoreIsoMdoc(it, holderKeyMaterial, issuer, mode.revocationKind)
     }
     val verifierId = "urn:${uuid4()}"

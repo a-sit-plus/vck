@@ -192,16 +192,6 @@ val HolderAgentProofKeysTest by matrixSuite {
                 holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
             }
 
-            "a credential to store without expected keys is expected to be bound to the key of a single-key holder" {
-                val issuance = issuance()
-                val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
-
-                holder.storeCredentialWithReport(
-                    issuance.issue(representation).toStoreCredentialInput(),
-                    strictPolicy,
-                ).getOrThrow().storedEntry.shouldNotBeNull()
-            }
-
             "a credential whose key has been deleted since its preparation is not stored" {
                 val issuance = issuance()
                 var known = true
@@ -237,12 +227,18 @@ val HolderAgentProofKeysTest by matrixSuite {
     }
 
     // The holder key of a VC-JWT is the did:key in `sub`; a JWK thumbprint is no key binding
-    "a VC-JWT bound by the did:key of an expected key is stored by a single-key holder" {
+    "a VC-JWT bound by the did:key of an expected key is stored" {
         val issuance = issuance()
-        val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+        val holder = HolderAgent(
+            holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+            credentialValidator = issuance.validator(),
+        )
 
-        val prepared = holder.prepareCredentialStorage(
-            issuance.vcJwtWithSubject(issuance.holderKey.publicKey.didEncoded).input(), scheme, strictPolicy
+        val prepared = holder.prepareCredentialStorageBoundTo(
+            input = issuance.vcJwtWithSubject(issuance.holderKey.publicKey.didEncoded).input(),
+            scheme = scheme,
+            policy = strictPolicy,
+            expectedHolderKeys = setOf(issuance.holderKey.publicKey),
         ).getOrThrow()
 
         prepared.validation.report.decision shouldBe ACCEPTED
@@ -253,10 +249,16 @@ val HolderAgentProofKeysTest by matrixSuite {
 
     "a VC-JWT whose sub is the JWK thumbprint of an expected key is rejected and not stored" {
         val issuance = issuance()
-        val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
+        val holder = HolderAgent(
+            holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+            credentialValidator = issuance.validator(),
+        )
 
-        val prepared = holder.prepareCredentialStorage(
-            issuance.vcJwtWithSubject(issuance.holderKey.jsonWebKey.jwkThumbprint).input(), scheme, strictPolicy
+        val prepared = holder.prepareCredentialStorageBoundTo(
+            input = issuance.vcJwtWithSubject(issuance.holderKey.jsonWebKey.jwkThumbprint).input(),
+            scheme = scheme,
+            policy = strictPolicy,
+            expectedHolderKeys = setOf(issuance.holderKey.publicKey),
         ).getOrThrow()
 
         prepared.validation.report.decision shouldBe REJECTED
