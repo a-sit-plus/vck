@@ -51,7 +51,9 @@ import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.RequestObjectChecks
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import com.benasher44.uuid.uuid4
+import io.github.aakira.napier.Napier
 import kotlin.jvm.JvmOverloads
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult as HolderCredentialMatchingResult
 
@@ -213,9 +215,12 @@ class OpenId4VpHolder @JvmOverloads constructor(
         error: Throwable,
         state: AuthorizationResponsePreparationState,
     ): KmmResult<AuthenticationResponseResult> = catching {
+        Napier.i("createAuthnErrorResponse: ${state.request.parameters.logSummary()}", error)
+        val oauth2Error = error.toOAuth2Error(state.request)
+        Napier.v { "createAuthnErrorResponse: $oauth2Error" }
         authenticationResponseFactory.createAuthenticationResponse(
             state = state,
-            response = AuthenticationResponse.Error(error.toOAuth2Error(state.request))
+            response = AuthenticationResponse.Error(oauth2Error)
         )
     }
 
@@ -255,6 +260,8 @@ class OpenId4VpHolder @JvmOverloads constructor(
     suspend fun startAuthorizationResponsePreparation(
         params: RequestParametersFrom<AuthenticationRequestParameters>,
     ): KmmResult<AuthorizationResponsePreparationState> = catching {
+        Napier.i("startAuthorizationResponsePreparation: ${params.parameters.logSummary()}")
+        Napier.v { "startAuthorizationResponsePreparation: ${params.parameters}" }
         authorizationRequestValidator.validateAuthorizationRequest(params)
         prepare(params)
     }
@@ -272,6 +279,13 @@ class OpenId4VpHolder @JvmOverloads constructor(
         policy: ValidationPolicy,
     ): KmmResult<AuthorizationRequestValidation> = catching {
         val validation = authorizationRequestValidator.validate(params, policy)
+        Napier.i(
+            "startAuthorizationResponsePreparation: ${params.parameters.logSummary()}, " +
+                    "decision=${validation.report.decision}"
+        )
+        Napier.v(validation.report.firstRejection()) {
+            "startAuthorizationResponsePreparation: ${params.parameters}, report=${validation.report}"
+        }
         AuthorizationRequestValidation(
             validationReport = validation.report,
             preparationState = prepare(params),
@@ -328,6 +342,11 @@ class OpenId4VpHolder @JvmOverloads constructor(
         state: AuthorizationResponsePreparationState,
         credentialPresentation: CredentialPresentation?,
     ): KmmResult<AuthenticationResponse> = catching {
+        Napier.i(
+            "finalizeAuthorizationResponse: ${state.request.parameters.logSummary()}, " +
+                    "selected=${credentialPresentation != null}"
+        )
+        Napier.v { "finalizeAuthorizationResponse: $credentialPresentation" }
         with(state) {
             val presentation = credentialPresentation
                 ?: getMatchingCredentials(state).getOrThrow().toDefaultCredentialPresentation().getOrElse {
@@ -438,3 +457,8 @@ fun Throwable.toOAuth2Error(
         state = state
     )
 }
+
+/** Identifies the request without logging all of it, e.g. its signed request object and the verifier's metadata. */
+private fun AuthenticationRequestParameters.logSummary() =
+    "client_id=${clientId}, response_mode=${responseMode?.stringRepresentation}, " +
+            "response_uri=${responseUrl}, redirect_uri=${redirectUrl}"

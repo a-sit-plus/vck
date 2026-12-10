@@ -264,6 +264,11 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 ),
             )
         ).also {
+            Napier.i(
+                "offerWithAuthorizationCode: credential_issuer=$credentialIssuer, " +
+                        "credential_configuration_ids=$configurationIds"
+            )
+            Napier.v { "offerWithAuthorizationCode: $it" }
             issuerStateToCredentialOffer.put(issuerState, it)
         }
     }
@@ -368,6 +373,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     ): KmmResult<PushedAuthenticationResponseParameters> = catching {
         val actualRequest = request.extractPushedRequestParams()
         Napier.i("par: ${actualRequest.parLogSummary()}")
+        Napier.v { "par: $actualRequest" }
         val validatedClientKey = httpRequest?.validatedClientKey()
         val presentedClient = clientAuthenticationService.authenticateClient(
             httpRequest = httpRequest,
@@ -426,8 +432,11 @@ class SimpleAuthorizationService @JvmOverloads constructor(
     ): KmmResult<AuthenticationResponseResult.Redirect> = catching {
         val (actualRequest, authenticatedClient) = extractRequestForAuthorize(input)
             .let { it.first.validate() to it.second }
+        Napier.i("authorize: client_id=${actualRequest.clientId}, redirect_uri=${actualRequest.redirectUrl}")
+        Napier.v { "authorize: $actualRequest" }
         val userInfo = loadUserFun(OAuth2LoadUserFunInput(actualRequest)).getOrElse {
-            throw InvalidRequest("Could not load user info for request $input", it)
+            Napier.v(it) { "authorize: could not load user info for $input" }
+            throw InvalidRequest("Could not load user info for client ${actualRequest.clientId}", it)
         }
         issueCodeForUserInfo(userInfo, actualRequest, authenticatedClient)
     }
@@ -561,6 +570,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         httpRequest: RequestInfo?,
     ): KmmResult<TokenResponseParameters> = catching {
         Napier.i("token: grant_type=${request.grantType}, client_id=${request.clientId}")
+        Napier.v { "token: $request" }
         val validatedClientKey = httpRequest?.validatedClientKey()
         val presentedClient = clientAuthenticationService.authenticateClient(
             httpRequest = httpRequest,
@@ -627,6 +637,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
             )
         }
         Napier.i("token: returns token_type=${token.tokenType}")
+        Napier.v { "token: returns $token" }
         token
     }
 
@@ -644,19 +655,25 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         ResponseWithDpopNonce(response, tokenService.dpopNonce(), clientAuthenticationService.getAttestationChallenge())
     }
 
-    private fun validateCodeChallenge(code: String, codeVerifier: String?, codeChallenge: String) {
+    private fun validateCodeChallenge(codeVerifier: String?, codeChallenge: String) {
         if (codeVerifier == null) {
-            throw InvalidGrant("code verifier invalid: $codeVerifier for $code")
+            throw InvalidGrant("code_verifier missing")
         }
         val codeChallengeCalculated = codeVerifier.encodeToByteArray().sha256().encodeToString(Base64UrlStrict)
         if (codeChallenge != codeChallengeCalculated) {
-            throw InvalidGrant("code verifier invalid: $codeVerifier for $code")
+            Napier.v {
+                "token: code_verifier $codeVerifier hashes to $codeChallengeCalculated, " +
+                        "but code_challenge is $codeChallenge"
+            }
+            throw InvalidGrant("code_verifier does not match code_challenge")
         }
     }
 
     private fun TokenRequestParameters.validatedScope(clientAuthnRequest: ClientAuthRequest): String? {
-        if (clientAuthnRequest.scope == null)
-            throw InvalidRequest("Scope not from auth code: ${scope}, for code ${clientAuthnRequest.issuedCode}")
+        if (clientAuthnRequest.scope == null) {
+            Napier.v { "token: no scope stored for code ${clientAuthnRequest.issuedCode}" }
+            throw InvalidRequest("Scope not from auth code: ${scope}")
+        }
         val requested = scope.orEmpty().split(" ").filter(String::isNotBlank).toSet()
         val granted = clientAuthnRequest.scope.split(" ").filter(String::isNotBlank).toSet()
         if (!granted.containsAll(requested))
@@ -679,12 +696,12 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         OpenIdConstants.GRANT_TYPE_AUTHORIZATION_CODE -> {
             val authorizationCode = code
             if (authorizationCode == null || !codeService.verifyAndRemove(authorizationCode)) {
-                throw InvalidCode("code not valid: $authorizationCode")
+                throw InvalidCode("code not valid").also { Napier.v { "token: code not valid: $authorizationCode" } }
             }
             val clientAuthRequest = codeToClientAuthRequest.remove(authorizationCode)
-                ?: throw InvalidGrant("could not load user info for $this")
+                ?: throw InvalidGrant("could not load user info for authorization code")
+                    .also { Napier.v { "token: could not load user info for $this" } }
             validateCodeChallenge(
-                code = authorizationCode,
                 codeVerifier = codeVerifier,
                 // Authorization requests are rejected without one, so a code that has none was not issued by us
                 codeChallenge = clientAuthRequest.codeChallenge
@@ -695,9 +712,10 @@ class SimpleAuthorizationService @JvmOverloads constructor(
 
         OpenIdConstants.GRANT_TYPE_PRE_AUTHORIZED_CODE -> {
             val preAuthCode = preAuthorizedCode
-                ?: throw InvalidGrant("pre-authorized code not valid: $preAuthorizedCode")
+                ?: throw InvalidGrant("pre-authorized code not valid")
             val clientAuthRequest = codeToClientAuthRequest.get(preAuthCode)
-                ?: throw InvalidGrant("could not load user info for $this")
+                ?: throw InvalidGrant("could not load user info for pre-authorized code")
+                    .also { Napier.v { "token: could not load user info for $this" } }
             when {
                 clientAuthRequest.transactionCode == null && transactionCode != null ->
                     throw InvalidRequest("tx_code was not expected")
@@ -705,11 +723,15 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 clientAuthRequest.transactionCode != null && transactionCode == null ->
                     throw InvalidRequest("tx_code required by the credential offer")
 
-                clientAuthRequest.transactionCode != transactionCode ->
+                clientAuthRequest.transactionCode != transactionCode -> {
+                    Napier.v { "token: tx_code $transactionCode, expected ${clientAuthRequest.transactionCode}" }
                     throw InvalidGrant("tx_code not matching the one from the credential offer")
+                }
             }
-            if (!preAuthorizedCodeService.verifyAndRemove(preAuthCode))
-                throw InvalidGrant("pre-authorized code not valid: $preAuthCode")
+            if (!preAuthorizedCodeService.verifyAndRemove(preAuthCode)) {
+                Napier.v { "token: pre-authorized code not valid: $preAuthCode" }
+                throw InvalidGrant("pre-authorized code not valid")
+            }
             codeToClientAuthRequest.remove(preAuthCode)
             clientAuthRequest
         }
@@ -719,7 +741,8 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 ?: throw InvalidGrant("refresh_token is null")
             tokenService.verification.validateRefreshToken(presentedRefreshToken, httpRequest, validatedClientKey)
             refreshTokenToAuthRequest.remove(presentedRefreshToken)
-                ?: throw InvalidGrant("could not load user info for $this")
+                ?: throw InvalidGrant("could not load user info for refresh token")
+                    .also { Napier.v { "token: could not load user info for $this" } }
         }
 
         // RFC 6749 5.2: "The authorization grant type is not supported by the authorization server."
@@ -738,6 +761,11 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         configurationIds: Set<String>? = null,
         transactionCode: String? = null,
     ): String = preAuthorizedCodeService.provideCode().also {
+        Napier.i(
+            "providePreAuthorizedCode: credential_configuration_ids=$configurationIds, " +
+                    "tx_code=${transactionCode != null}"
+        )
+        Napier.v { "providePreAuthorizedCode: code=$it, tx_code=$transactionCode, user=$userInfo" }
         codeToClientAuthRequest.put(
             it,
             ClientAuthRequest(
@@ -768,6 +796,8 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         authorizationHeader: String,
         httpRequest: RequestInfo?,
     ): KmmResult<JsonObject> = catching {
+        Napier.i("userInfo")
+        Napier.v { "userInfo: $authorizationHeader" }
         // The user info comes out of the validation itself, so it must not be looked up a second time
         tokenService.validateAccessToken(
             authorizationHeader = authorizationHeader,
@@ -775,7 +805,8 @@ class SimpleAuthorizationService @JvmOverloads constructor(
             validatedClientKey = null,
         ).getOrThrow()
             .userInfoExtended?.jsonObject
-            ?: throw InvalidGrant("no user info found for $authorizationHeader")
+            ?: throw InvalidGrant("No user info found for access token")
+                .also { Napier.v { "userInfo: no user info found for $authorizationHeader" } }
     }
 
     /**
@@ -845,6 +876,8 @@ class SimpleAuthorizationService @JvmOverloads constructor(
                 TokenIntrospectionResponse(active = false)
             }
         )
+        Napier.i("tokenIntrospection: active=${response.active}")
+        Napier.v { "tokenIntrospection: $request returns $response" }
         if (acceptsOverJson(httpRequest?.headers?.get(HttpHeaders.Accept), TOKEN_INTROSPECTION_JWT)) {
             val resourceServer = (client as? AuthenticatedClient)?.clientId
                 ?: throw InvalidClient("JWT introspection responses require client authentication")

@@ -201,7 +201,6 @@ class OpenId4VpKtorHolder(
         state: AuthorizationResponsePreparationState,
     ) {
         catchingUnwrapped {
-            Napier.i("sendAuthnErrorResponse: ${state.request.parameters.logSummary()}", error)
             openId4VpHolder.createAuthnErrorResponse(error, state).getOrThrow().let {
                 when (it) {
                     is AuthenticationResponseResult.Post -> postResponse(it)
@@ -280,7 +279,6 @@ class OpenId4VpKtorHolder(
     suspend fun startPresentationReturningUrl(
         request: RequestParametersFrom<AuthenticationRequestParameters>,
     ): KmmResult<AuthenticationSuccess> = catching {
-        Napier.i("startPresentationReturningUrl: ${request.parameters.logSummary()}")
         openId4VpHolder.createAuthnResponse(request).getOrThrow().let {
             when (it) {
                 is AuthenticationResponseResult.Post -> postResponse(it)
@@ -305,7 +303,6 @@ class OpenId4VpKtorHolder(
         preparationState: AuthorizationResponsePreparationState,
         credentialPresentation: CredentialPresentation? = null,
     ): KmmResult<AuthenticationResult> = catching {
-        Napier.i("finalizeAuthorizationResponse: ${preparationState.request.parameters.logSummary()}")
         openId4VpHolder.finalizeAuthorizationResponse(
             preparationState = preparationState,
             credentialPresentation = credentialPresentation
@@ -329,6 +326,7 @@ class OpenId4VpKtorHolder(
 
     private suspend fun postResponse(it: AuthenticationResponseResult.Post) = run {
         Napier.i("postResponse: ${it.url}")
+        Napier.v { "postResponse: ${it.params}" }
         AuthenticationSuccess(client.execute(protocolClient.sendAuthorizationResponse(it)))
     }
 
@@ -361,14 +359,10 @@ class OpenId4VpKtorHolder(
 
     private fun redirectResponse(it: AuthenticationResponseResult.Redirect) = run {
         Napier.i("redirectResponse: ${it.url.withoutParameters()}")
+        Napier.v { "redirectResponse: ${it.url}" }
         AuthenticationSuccess(it.url)
     }
 }
-
-/** Identifies the request without logging all of it, e.g. its signed request object and the verifier's metadata. */
-private fun AuthenticationRequestParameters.logSummary() =
-    "client_id=${clientId}, response_mode=${responseMode}, " +
-        "response_uri=${responseUrl}, redirect_uri=${redirectUrl}"
 
 /** Drops query and fragment, which carry the response, e.g. the `vp_token` or `state`, for redirect response modes. */
 private fun String.withoutParameters() = substringBefore('#').substringBefore('?')

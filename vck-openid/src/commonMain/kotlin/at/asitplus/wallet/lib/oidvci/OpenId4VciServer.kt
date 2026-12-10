@@ -172,7 +172,10 @@ class OpenId4VciServer @JvmOverloads constructor(
      * ([RFC 9110 12.5.5](https://www.rfc-editor.org/rfc/rfc9110#section-12.5.5)).
      */
     suspend fun metadataHttpResponse(acceptHeader: String?): KmmResult<PreparedHttpResponse> = catching {
-        if (acceptsSignedMetadata(acceptHeader)) {
+        val signed = acceptsSignedMetadata(acceptHeader)
+        Napier.i("metadataHttpResponse: signed=$signed")
+        Napier.v { "metadataHttpResponse: accept=$acceptHeader" }
+        if (signed) {
             PreparedHttpResponse(
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.Vary, HttpHeaders.Accept),
@@ -205,7 +208,9 @@ class OpenId4VciServer @JvmOverloads constructor(
      * Requests from the client are HTTP POST. Send the result converted with [toHttpResponse].
      */
     suspend fun nonceWithDpopNonce(): KmmResult<Nonce> = catching {
+        Napier.i("nonceWithDpopNonce")
         Nonce(proofValidator.nonce(), authorizationService.getDpopNonce())
+            .also { Napier.v { "nonceWithDpopNonce: $it" } }
     }
 
     /**
@@ -251,6 +256,11 @@ class OpenId4VciServer @JvmOverloads constructor(
         requestInfo: RequestInfo? = null,
         hasBeenEncrypted: Boolean = false,
     ): KmmResult<CredentialResponse> = catching {
+        Napier.i(
+            "credential: credential_identifier=${request.credentialIdentifier}, " +
+                    "credential_configuration_id=${request.credentialConfigurationId}, encrypted=$hasBeenEncrypted"
+        )
+        Napier.v { "credential: $request with authorization $authorizationHeader" }
         encryptionService.validateRequestEncryption(request, hasBeenEncrypted)
         val validated = authorizationService.validateAccessToken(authorizationHeader, requestInfo).getOrThrow()
         request.validateAgainstToken(validated)
@@ -272,6 +282,9 @@ class OpenId4VciServer @JvmOverloads constructor(
             ).getOrElse {
                 throw CredentialRequestDenied("No credential from issuer", it)
             }
+        }.also {
+            Napier.i("credential: issues ${it.size} credential(s)")
+            Napier.v { "credential: issues $it" }
         }.toCredentialResponseParameters()
         encryptionService.encryptResponse(responseParameters, request)
     }
@@ -295,7 +308,8 @@ class OpenId4VciServer @JvmOverloads constructor(
             if (credentialConfigurationId != null)
                 throw InvalidCredentialRequest("credential_configuration_id must not be set when credential_identifier is set")
             if (!token.validCredentialIdentifiers.contains(credentialIdentifier))
-                throw InvalidToken("credential_identifier $credentialIdentifier expected to be in $token")
+                throw InvalidToken("credential_identifier $credentialIdentifier not granted by access token")
+                    .also { Napier.v { "credential: credential_identifier $credentialIdentifier not in $token" } }
         } else if (token.scope != null) {
             if (credentialConfigurationId == null)
                 throw InvalidCredentialRequest("credential_configuration_id expected to be set")
@@ -306,7 +320,8 @@ class OpenId4VciServer @JvmOverloads constructor(
             val requested = configurationScope.split(" ").filter(String::isNotBlank).toSet()
             val granted = token.scope.orEmpty().split(" ").filter(String::isNotBlank).toSet()
             if (!granted.containsAll(requested))
-                throw InvalidToken("credential_configuration_id $credentialConfigurationId not granted by token $token")
+                throw InvalidToken("credential_configuration_id $credentialConfigurationId not granted by access token")
+                    .also { Napier.v { "credential: scopes $requested of $credentialConfigurationId not in $token" } }
         } else {
             throw InvalidToken("Neither scope nor authorization details stored for access token")
         }

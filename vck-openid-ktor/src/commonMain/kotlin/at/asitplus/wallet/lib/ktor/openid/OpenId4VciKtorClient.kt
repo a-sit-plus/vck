@@ -131,6 +131,7 @@ class OpenId4VciKtorClient private constructor(
     ): KmmResult<Collection<CredentialIdentifierInfo>> = catching {
         Napier.i("loadCredentialMetadata: $host")
         val issuerMetadata = oauth2KtorClient.execute(vciProtocolClient.loadIssuerMetadata(host))
+        Napier.v { "loadCredentialMetadata: $issuerMetadata" }
         vciProtocolClient.parseCredentialMetadata(issuerMetadata).getOrThrow()
     }
 
@@ -212,6 +213,7 @@ class OpenId4VciKtorClient private constructor(
             "startProvisioningWithAuthRequest: credential_issuer=$credentialIssuerUrl, " +
                     "credential_identifiers=${credentialIdentifierInfos.map { it.credentialIdentifier }}"
         )
+        Napier.v { "startProvisioningWithAuthRequest: $credentialIdentifierInfos" }
         val issuerMetadata = credentialIdentifierInfos.first().issuerMetadata
         val authorizationServer = vciProtocolClient.selectAuthorizationServer(issuerMetadata, credentialIssuerUrl)
         val oauthMetadata = oauth2KtorClient.loadAuthorizationServerMetadata(authorizationServer)
@@ -253,6 +255,7 @@ class OpenId4VciKtorClient private constructor(
         context: ProvisioningContext,
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         Napier.i("resumeWithAuthCode")
+        Napier.v { "resumeWithAuthCode: $url, $context" }
         val credentialIdentifierInfos = context.credentials.toNonEmptyList()
         val tokenResponse = oauth2KtorClient.requestTokenWithAuthCode(
             oauthMetadata = context.oauthMetadata,
@@ -289,6 +292,7 @@ class OpenId4VciKtorClient private constructor(
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         with(refreshTokenInfo) {
             Napier.i("refreshCredential: credential_identifier=${refreshTokenInfo.credentialIdentifier}")
+            Napier.v { "refreshCredential: $refreshTokenInfo" }
             val tokenResponse = oauth2KtorClient.requestTokenWithRefreshToken(
                 oauthMetadata = oauthMetadata,
                 credentialIssuer = issuerMetadata.credentialIssuer,
@@ -329,6 +333,7 @@ class OpenId4VciKtorClient private constructor(
         reissuingStoreEntryId: Long? = null,
     ): CredentialIssuanceResult.Success {
         Napier.i("postCredentialRequestAndStore: ${issuerMetadata.credentialEndpointUrl}")
+        Napier.v { "postCredentialRequestAndStore: $tokenResponse" }
         val issued = vciProtocolClient.prepareCredentialRequests(
             metadata = issuerMetadata,
             tokenResponse = tokenResponse.params,
@@ -451,6 +456,7 @@ class OpenId4VciKtorClient private constructor(
             "loadCredentialWithOffer: credential_issuer=${credentialOffer.credentialIssuer}, " +
                     "credential_configuration_ids=${credentialOffer.configurationIds}"
         )
+        Napier.v { "loadCredentialWithOffer: $credentialOffer" }
         val issuerMetadata = credentialIdentifierInfos.first().issuerMetadata
         val authorizationServer =
             vciProtocolClient.selectAuthorizationServer(issuerMetadata, credentialOffer.credentialIssuer)

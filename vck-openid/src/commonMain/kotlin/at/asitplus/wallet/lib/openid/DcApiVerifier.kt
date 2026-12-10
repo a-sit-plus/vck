@@ -64,6 +64,7 @@ import at.asitplus.wallet.lib.validation.PresentationValidationInput
 import at.asitplus.wallet.lib.validation.ProtocolResponseChecks
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import io.ktor.utils.io.core.*
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
@@ -210,6 +211,8 @@ class DcApiVerifier @JvmOverloads constructor(
         require(creationOptions.isNotEmpty()) {
             "at least one creation option is required"
         }
+        Napier.i("createAuthnRequest: creation_options=${creationOptions.map { it::class.simpleName }}")
+        Napier.v { "createAuthnRequest: $requestOptions" }
         val annexC = DcApiCreationOptions.Iso180137AnnexC in creationOptions
         val openId4VpOptions = creationOptions.filter { it != DcApiCreationOptions.Iso180137AnnexC }
         require(!annexC || requestOptions.transactionData.isNullOrEmpty()) {
@@ -430,6 +433,11 @@ class DcApiVerifier @JvmOverloads constructor(
         externalId: String,
         expectedOrigin: String? = null,
     ): KmmResult<DcApiResponseResult> = catching {
+        Napier.i(
+            "validateAuthnResponse: ${input::class.simpleName}, external_id=$externalId, " +
+                    "expected_origin=$expectedOrigin"
+        )
+        Napier.v { "validateAuthnResponse: $input" }
         when (input) {
             is IsoMdocResponse -> validateIsoResponse(
                 receivedData = input.data,
@@ -464,7 +472,11 @@ class DcApiVerifier @JvmOverloads constructor(
         with(responseProcessor.consume(input, externalId)) {
             // the request has been consumed, so a response over the wrong transport or origin ends it, too
             validateTransport(request, input, expectedOrigin)
-            error?.let { AuthnResponseResult.Error(it, request) } ?: vpTokenValidator.validateVpToken(
+            error?.let {
+                Napier.i("validateAuthnResponse: error=${it.error}")
+                Napier.v { "validateAuthnResponse: $it for $request" }
+                AuthnResponseResult.Error(it, request)
+            } ?: vpTokenValidator.validateVpToken(
                 authnRequest = request,
                 responseParameters = input,
                 origin = expectedOrigin,
@@ -472,6 +484,8 @@ class DcApiVerifier @JvmOverloads constructor(
                 expectedOrigin = if (input.clientIdRequired) CheckOutcome.Passed else CheckOutcome.NotApplicable,
                 session = session,
             ).let {
+                Napier.i("validateAuthnResponse: decision=${it.report.decision}")
+                Napier.v(it.report.firstRejection()) { "validateAuthnResponse: ${it.report}" }
                 AuthnResponseResult.Success(
                     request = request,
                     validationReport = it.report,
@@ -516,6 +530,8 @@ class DcApiVerifier @JvmOverloads constructor(
                     "Device response with status $status must not contain documents"
                 }
             }
+            Napier.i("validateIsoResponse: status=${deviceResponse.status}")
+            Napier.v { "validateIsoResponse: $deviceResponse" }
             return@catching Iso180137AnnexCError(deviceResponse.status)
         }
 
@@ -537,6 +553,8 @@ class DcApiVerifier @JvmOverloads constructor(
         val presentationValidations = deviceResponse.documents.orEmpty().map {
             credentialValidator.validate(PresentationValidationInput.MdocDocument(it), context, presentationPolicy)
         }
+        Napier.i("validateIsoResponse: decisions=${presentationValidations.map { it.report.decision }}")
+        Napier.v { "validateIsoResponse: ${presentationValidations.map { it.report }}" }
         Iso180137AnnexCWrapper(
             presentationValidations = presentationValidations,
             validationReport = credentialValidator.reportResponse(

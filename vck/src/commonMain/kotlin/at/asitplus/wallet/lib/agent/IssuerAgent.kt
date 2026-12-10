@@ -44,6 +44,7 @@ import at.asitplus.wallet.lib.jws.SignJwtExt
 import at.asitplus.wallet.lib.jws.SignJwtExtFun
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import com.benasher44.uuid.uuid4
+import io.github.aakira.napier.Napier
 import io.github.z4kn4fein.semver.Version
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -121,6 +122,8 @@ class IssuerAgent constructor(
     override suspend fun issueCredential(
         credential: CredentialToBeIssued,
     ): KmmResult<Issuer.IssuedCredential> = catching {
+        Napier.i("issueCredential: ${credential.logSummary()}")
+        Napier.v { "issueCredential: $credential" }
         val issuanceDate = clock.now().minus(issuanceOffset.absoluteValue).truncateToSeconds()
         when (credential) {
             is CredentialToBeIssued.Iso -> issueMdoc(credential, issuanceDate)
@@ -264,3 +267,10 @@ class IssuerAgent constructor(
         jwtId = id
     )
 }
+
+/** Identifies the credential without logging its claims or the holder's key. */
+private fun CredentialToBeIssued.logSummary() = when (this) {
+    is CredentialToBeIssued.Iso -> "doctype=${scheme.isoDocType}"
+    is CredentialToBeIssued.VcJwt -> "type=${scheme.vcType}"
+    is CredentialToBeIssued.VcSd -> "vct=${scheme.sdJwtType}"
+} + ", expiration=$expiration"

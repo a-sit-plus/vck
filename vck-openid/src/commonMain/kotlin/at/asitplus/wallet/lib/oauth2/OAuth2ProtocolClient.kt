@@ -337,6 +337,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             ?: throw IllegalArgumentException("No tokenEndpoint in $oauthMetadata")
         val request = createRequest()
         Napier.i("postToken: $url, grant_type=${request.grantType}")
+        Napier.v { "postToken: $request" }
         AuthenticatedExchange(
             client = this,
             authentication = Authentication.Client(oauthMetadata, popAudience, issuerMetadata),
@@ -452,6 +453,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         parameters.forEach { builder.parameters.append(it.key, it.value) }
     }.build().toString().let {
         Napier.i("authorizationUrl: $authorizationEndpointUrl")
+        Napier.v { "authorizationUrl: $it" }
         OpenUrlForAuthnRequest(it, state)
     }
 
@@ -478,6 +480,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         val url = oauthMetadata.introspectionEndpoint
             ?: throw InvalidToken("No introspection endpoint found in Authorization Server metadata")
         Napier.i("callTokenIntrospection: $url")
+        Napier.v { "callTokenIntrospection: $request" }
         AuthenticatedExchange(
             client = this,
             authentication = Authentication.Client(oauthMetadata, popAudience, issuerMetadata),

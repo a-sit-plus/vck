@@ -178,6 +178,7 @@ class StatusListAgent @JvmOverloads constructor(
     ): Pair<StatusListTokenMediaType, StatusListToken> {
         val preferredType = acceptedContentTypes.firstOrNull()
             ?: throw IllegalArgumentException("Argument `acceptedContentTypes` must contain at least one item.")
+        Napier.i("provideStatusListToken: media_type=$preferredType, kind=$kind, time=$time")
 
         return preferredType to when (preferredType) {
             StatusListTokenMediaType.Jwt -> StatusListJwt(issueStatusListJwt(time, kind), resolvedAt = clock.now())

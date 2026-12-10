@@ -67,6 +67,10 @@ data class PresentationRequestParameters(
      * For convenience, we always select the first if the set is non-empty
      */
     val transactionDataHashesAlgorithm: Digest? = getCommonHashesAlgorithms(transactionData)?.first().toDigest()
+
+    /** Leaves out [calcIsoSessionTranscript]: `toString()` of a suspend function reference fails on the JVM. */
+    override fun toString(): String = "PresentationRequestParameters(nonce=$nonce, audience=$audience, " +
+            "transactionData=$transactionData, qesApprovalTransactionData=$qesApprovalTransactionData)"
 }
 
 data class IsoDeviceSignatureInput(
