@@ -158,7 +158,7 @@ val HolderAgentMultipleKeysTest by matrixSuite {
 
         test("keyMaterial of a holder with a resolver fails") {
             shouldThrow<UnsupportedOperationException> {
-                @Suppress("DEPRECATION")
+                @Suppress("DEPRECATION") // tests the deprecated keyMaterial
                 it.holder.keyMaterial
             }
             it.holder.holderKeyResolver shouldBe it.resolver

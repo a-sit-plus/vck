@@ -157,9 +157,11 @@ val HolderAgentValidatedStoreTest by matrixSuite {
 
                 "the legacy store fails with the cause of the rejection, and stores nothing" {
                     val issuance = issuance()
+                    @Suppress("DEPRECATION") // tests the deprecated single-key constructor, which storeCredential needs
                     val untrusted =
                         HolderAgent(issuance.holderKey, credentialValidator = issuance.untrustingValidator())
 
+                    @Suppress("DEPRECATION") // tests the checks of the deprecated storeCredential
                     untrusted.storeCredential(issuance.issue(representation).toStoreCredentialInput())
                         .isFailure shouldBe true
                     untrusted.getCredentials().shouldNotBeNull().shouldBeEmpty()
@@ -167,8 +169,10 @@ val HolderAgentValidatedStoreTest by matrixSuite {
 
                 "the legacy store without trust configured checks integrity only, as before" {
                     val issuance = issuance()
+                    @Suppress("DEPRECATION") // tests the deprecated single-key constructor, which storeCredential needs
                     val holder = HolderAgent(issuance.holderKey)
 
+                    @Suppress("DEPRECATION") // tests the checks of the deprecated storeCredential
                     holder.storeCredential(issuance.issue(representation).toStoreCredentialInput()).getOrThrow()
                     holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
                 }

@@ -94,6 +94,7 @@ val ReceivedCredentialHolderBindingTest by matrixSuite {
             proofKeys = emptySet(),
         )
 
+        @Suppress("DEPRECATION") // tests the fallback of the deprecated constructor for an unknown proof key
         val single = HolderAgent(holderKey)
         val resolving = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
 
