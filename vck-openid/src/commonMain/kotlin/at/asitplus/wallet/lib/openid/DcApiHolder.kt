@@ -14,6 +14,7 @@ import at.asitplus.wallet.lib.agent.CredentialMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.agent.filterCredentials
@@ -36,7 +37,7 @@ import kotlin.jvm.JvmOverloads
  * entry point and delegates the protocol-specific work to [OpenId4VpHolder] or [Iso180137AnnexCHolder].
  */
 class DcApiHolder @JvmOverloads constructor(
-    private val holder: Holder = HolderAgent(keyMaterial = EphemeralKeyWithoutCert()),
+    private val holder: Holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert())),
     private val openId4VpHolder: OpenId4VpHolder = OpenId4VpHolder(holder = holder),
     private val iso180137AnnexCHolder: Iso180137AnnexCHolder = Iso180137AnnexCHolder(holder = holder),
     /**
@@ -47,13 +48,17 @@ class DcApiHolder @JvmOverloads constructor(
 ) {
 
     @Deprecated(
-        "keyMaterial is not used: use the constructor without it",
-        ReplaceWith("DcApiHolder(holder, openId4VpHolder, iso180137AnnexCHolder, relyingPartyValidator)")
+        "keyMaterial only creates the default holder: pass the holder instead",
+        ReplaceWith(
+            "DcApiHolder(holder = holder, openId4VpHolder = openId4VpHolder, " +
+                "iso180137AnnexCHolder = iso180137AnnexCHolder, relyingPartyValidator = relyingPartyValidator)"
+        )
     )
     @JvmOverloads
     constructor(
-        @Suppress("UNUSED_PARAMETER") keyMaterial: KeyMaterial,
-        holder: Holder = HolderAgent(keyMaterial),
+        keyMaterial: KeyMaterial,
+        // Deprecated itself, this constructor keeps creating its default holder from keyMaterial.
+        @Suppress("DEPRECATION") holder: Holder = HolderAgent(keyMaterial),
         openId4VpHolder: OpenId4VpHolder = OpenId4VpHolder(holder = holder),
         iso180137AnnexCHolder: Iso180137AnnexCHolder = Iso180137AnnexCHolder(holder = holder),
         relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator(),

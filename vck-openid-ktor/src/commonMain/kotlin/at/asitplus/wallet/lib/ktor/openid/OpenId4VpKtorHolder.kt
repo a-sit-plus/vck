@@ -84,10 +84,14 @@ class OpenId4VpKtorHolder(
     @Deprecated(
         "keyMaterial is not used: use the constructor without it",
         ReplaceWith(
-            "OpenId4VpKtorHolder(httpClient, holder, encryptJarm, supportedAlgorithms, clientId, authorizationEndpoint, " +
-                    "walletNonceMapStore, randomSource, lookupJsonWebKeysForClient, allowedDcApiOriginSchemes, " +
-                    "ephemeralEncryptionKeyService, supportedJweEncryptionAlgorithms, requireEncryptedRequests, " +
-                    "relyingPartyValidator)"
+            "OpenId4VpKtorHolder(httpClient = httpClient, holder = holder, encryptJarm = encryptJarm, " +
+                    "supportedAlgorithms = supportedAlgorithms, clientId = clientId, " +
+                    "authorizationEndpoint = authorizationEndpoint, walletNonceMapStore = walletNonceMapStore, " +
+                    "randomSource = randomSource, lookupJsonWebKeysForClient = lookupJsonWebKeysForClient, " +
+                    "allowedDcApiOriginSchemes = allowedDcApiOriginSchemes, " +
+                    "ephemeralEncryptionKeyService = ephemeralEncryptionKeyService, " +
+                    "supportedJweEncryptionAlgorithms = supportedJweEncryptionAlgorithms, " +
+                    "requireEncryptedRequests = requireEncryptedRequests, relyingPartyValidator = relyingPartyValidator)"
         )
     )
     constructor(
