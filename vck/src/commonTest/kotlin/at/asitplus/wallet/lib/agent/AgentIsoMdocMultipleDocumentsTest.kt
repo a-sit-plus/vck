@@ -55,9 +55,9 @@ val AgentIsoMdocMultipleDocumentsTest by matrixSuite {
             val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
             val validator = statusCheckingValidator(statusListIssuer, StatusListTokenFormat.CWT)
             val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
-            val holder = HolderAgent(keyMaterial = holderKeyMaterial).also {
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 runBlocking {
-                    it.storeCredential(
+                    it.storeForTest(
                         issuer.issueCredential(
                             DummyCredentialDataProvider.getCredentialForClaim(
                                 holderKeyMaterial.publicKey,
@@ -65,9 +65,10 @@ val AgentIsoMdocMultipleDocumentsTest by matrixSuite {
                                 ISO_MDOC,
                                 ClaimToBeIssued(CLAIM_GIVEN_NAME, "Susanne"),
                             ).getOrThrow()
-                        ).getOrThrow().toStoreCredentialInput()
+                        ).getOrThrow().toStoreCredentialInput(),
+                        holderKeyMaterial,
                     ).getOrThrow()
-                    it.storeCredential(
+                    it.storeForTest(
                         issuer.issueCredential(
                             DummyCredentialDataProvider.getCredentialForClaim(
                                 holderKeyMaterial.publicKey,
@@ -75,7 +76,8 @@ val AgentIsoMdocMultipleDocumentsTest by matrixSuite {
                                 ISO_MDOC,
                                 ClaimToBeIssued(CLAIM_FAMILY_NAME, "Meier"),
                             ).getOrThrow()
-                        ).getOrThrow().toStoreCredentialInput()
+                        ).getOrThrow().toStoreCredentialInput(),
+                        holderKeyMaterial,
                     ).getOrThrow()
                 }
             }

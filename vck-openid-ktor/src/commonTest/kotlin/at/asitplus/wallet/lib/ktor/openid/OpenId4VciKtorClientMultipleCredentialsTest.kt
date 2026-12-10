@@ -21,6 +21,7 @@ import at.asitplus.wallet.lib.HttpErrorResponseException
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -299,7 +300,10 @@ val OpenId4VciKtorClientMultipleCredentialsTest by matrixSuite {
                 .input.shouldBeInstanceOf<CredentialValidationInput.IsoMdoc>()
             refreshToken.shouldNotBeNull().credentialIdentifier shouldBe selection[1].credentialIdentifier
         }
-        success.prepareCredentialStorage(HolderAgent(credentialKeyMaterial), integrityOnly).getOrThrow()
+        success.prepareCredentialStorage(
+            HolderAgent(holderKeyResolver = HolderKeyResolver.single(credentialKeyMaterial)),
+            integrityOnly,
+        ).getOrThrow()
             .shouldHaveSize(2)
             .forEach { it.validation.report.decision shouldBe ValidationDecision.ACCEPTED }
     }

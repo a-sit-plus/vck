@@ -14,8 +14,8 @@ import at.asitplus.wallet.lib.RequestedCredentialSet
 import at.asitplus.wallet.lib.RequestedPresentation
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
@@ -259,7 +259,7 @@ val RequestedPresentationProtocolTest by matrixSuite {
 /** A holder with an empty credential store and a verifier, new for each test. */
 private class ExchangeFixture {
     val holderKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
-    val holderAgent: Holder = HolderAgent(holderKeyMaterial)
+    val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
     val holderOid4vp = OpenId4VpHolder(holder = holderAgent, randomSource = RandomSource.Default)
     val verifierOid4vp = OpenId4VpVerifier(
         keyMaterial = EphemeralKeyWithoutCert(),

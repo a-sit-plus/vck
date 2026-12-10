@@ -33,8 +33,8 @@ import at.asitplus.wallet.lib.RequestOptionsCredential
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
@@ -86,7 +86,7 @@ val OpenId4VpCombinedProtocolTest by matrixSuite {
                 val holderKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
                 val verifierKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
                 val clientId: String = "https://example.com/rp/${uuid4()}"
-                val holderAgent: Holder = HolderAgent(holderKeyMaterial)
+                val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
                 val holderOid4vp: OpenId4VpHolder = OpenId4VpHolder(
                     holder = holderAgent,
                     randomSource = RandomSource.Default,

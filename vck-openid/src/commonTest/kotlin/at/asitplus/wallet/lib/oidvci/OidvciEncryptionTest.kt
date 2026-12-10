@@ -28,6 +28,7 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.agent.RandomSource
@@ -84,7 +85,7 @@ val OidvciEncryptionTest by matrixSuite {
 
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(holderKey)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
                     requestResponseEncryption = true, // this is important
@@ -480,7 +481,12 @@ val OidvciEncryptionTest by matrixSuite {
                 credentialDataProvider = DummyOAuth2IssuerCredentialDataProvider,
             ).getOrThrow()
 
-            responseClient.prepareOnlyCredential(response, request, HolderAgent(holderKey), it.integrityOnly)
+            responseClient.prepareOnlyCredential(
+                response,
+                request,
+                HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)),
+                it.integrityOnly,
+            )
                 .validation.credential.shouldBeInstanceOf<ValidatedCredential.VcJwt>()
         }
 

@@ -46,11 +46,9 @@ val VerifiablePresentationFactorySdJwtTest by matrixSuite {
                 randomSource = RandomSource.Default,
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(
-                keyMaterial = holderKeyMaterial,
-            )
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
 
-            val sdJwtCredential = holder.storeCredential(
+            val sdJwtCredential = holder.storeForTest(
                 issuer.issueCredential(
                     CredentialToBeIssued.VcSd(
                         claims = listOf(
@@ -76,12 +74,14 @@ val VerifiablePresentationFactorySdJwtTest by matrixSuite {
                         userInfo = OidcUserInfoExtended.fromOidcUserInfo(OidcUserInfo("subject")).getOrThrow(),
                         sdAlgorithm = Digest.SHA384,
                     )
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                holderKeyMaterial,
             ).getOrThrow()
 
             object {
                 val holder = holder
-                val verifiablePresentationFactory = VerifiablePresentationFactory(holderKeyMaterial)
+                val verifiablePresentationFactory =
+                    VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
                 val sdJwtCredential = sdJwtCredential
             }
         }

@@ -31,6 +31,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AttributeIndex
@@ -764,8 +765,11 @@ val OidvciCodeFlowTest by matrixSuite {
             received[2].shouldBeInstanceOf<ReceivedCredential.Undecodable>()
 
             val prepared = received.map {
-                it.prepareCredentialStorage(HolderAgent(holderKey), requestOptions.credentialScheme, integrityOnly)
-                    .getOrThrow()
+                it.prepareCredentialStorage(
+                    HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)),
+                    requestOptions.credentialScheme,
+                    integrityOnly,
+                ).getOrThrow()
             }
             prepared[0].validation.report.decision shouldBe ValidationDecision.ACCEPTED
             prepared[0].credential.shouldBeInstanceOf<Holder.StoreCredentialInput.Iso>()

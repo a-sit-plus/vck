@@ -33,8 +33,8 @@ val VerifiablePresentationFactoryUnboundSdJwtTest by matrixSuite {
 
     fixture {
         object {
-            @Suppress("DEPRECATION")
-            val factory = VerifiablePresentationFactory(EphemeralKeyWithoutCert())
+            val factory =
+                VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert()))
 
             /** An SD-JWT VC without `cnf`, i.e. not holder-bound. */
             suspend fun unboundCredential(): SubjectCredentialStore.StoreEntry.SdJwt {

@@ -20,11 +20,13 @@ import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueSdJwt
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.agent.integrityOnlyPolicy
+import at.asitplus.wallet.lib.agent.storeForTest
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.cbor.certificateChain
 import at.asitplus.wallet.lib.data.ConstantIndex
@@ -108,13 +110,15 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
 
     "An SD-JWT whose claims can not be read matches no query, while the others still match" {
         val holderKeyMaterial = EphemeralKeyWithoutCert()
-        val holder = HolderAgent(keyMaterial = holderKeyMaterial)
+        val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
         val issuer = IssuerAgent(
             identifier = "https://issuer.example.com/".toUri(),
             randomSource = RandomSource.Default,
         )
-        val stored = holder.storeCredential(issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput())
-            .getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.SdJwt>()
+        val stored = holder.storeForTest(
+            issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput(),
+            holderKeyMaterial,
+        ).getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.SdJwt>()
         val unreadable = stored.copy(vcSerialized = "not-an-sd-jwt~")
         val queryWithoutClaims = Json.decodeFromString<DCQLQuery>(
             """
@@ -142,12 +146,10 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
             randomSource = RandomSource.Default
         )
         val holderKeyMaterial = EphemeralKeyWithoutCert()
-        val holder = HolderAgent(
-            keyMaterial = holderKeyMaterial,
-        )
+        val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
         val issuedCredential = issueSdJwt(issuer, holderKeyMaterial)
             .shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
-        val credential = holder.storeCredential(issuedCredential.toStoreCredentialInput()).getOrThrow()
+        val credential = holder.storeForTest(issuedCredential.toStoreCredentialInput(), holderKeyMaterial).getOrThrow()
         val presentation = issuedCredential.presentWithoutHolderBinding()
 
         val validQuery = Json.decodeFromString<DCQLQuery>(
@@ -243,12 +245,10 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
             keyMaterial = issuerKeyMaterial
         )
         val holderKeyMaterial = EphemeralKeyWithoutCert()
-        val holder = HolderAgent(
-            keyMaterial = holderKeyMaterial,
-        )
+        val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
         val issuedCredential = issueSdJwt(issuer, holderKeyMaterial)
             .shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
-        val credential = holder.storeCredential(issuedCredential.toStoreCredentialInput()).getOrThrow()
+        val credential = holder.storeForTest(issuedCredential.toStoreCredentialInput(), holderKeyMaterial).getOrThrow()
         val presentation = issuedCredential.presentWithoutHolderBinding()
 
         val validQuery = Json.decodeFromString<DCQLQuery>(
@@ -526,8 +526,8 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         )
         val holderKeyMaterial = EphemeralKeyWithoutCert()
         val issued = issuePlainJwt(issuer, holderKeyMaterial).shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()
-        val storeEntry = HolderAgent(keyMaterial = holderKeyMaterial)
-            .storeCredential(issued.toStoreCredentialInput()).getOrThrow()
+        val storeEntry = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
+            .storeForTest(issued.toStoreCredentialInput(), holderKeyMaterial).getOrThrow()
         val presentation = CredentialValidator().validate(
             input = PresentationValidationInput.VcJwt(issued.signedVcJws.toString()),
             context = PresentationContext(challenge = "challenge", audience = "verifier", requireHolderBinding = false),

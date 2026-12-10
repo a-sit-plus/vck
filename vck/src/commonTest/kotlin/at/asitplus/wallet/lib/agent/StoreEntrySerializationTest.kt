@@ -33,7 +33,7 @@ val StoreEntrySerializationTest by matrixSuite {
                 randomSource = RandomSource.Default
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(holderKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
         }
     }- {
 
@@ -41,7 +41,7 @@ val StoreEntrySerializationTest by matrixSuite {
             val credentials = issuePlainJwt(it.issuer, it.holderKeyMaterial)
                 .shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()
 
-            val entry = it.holder.storeCredential(credentials.toStoreCredentialInput()).getOrThrow()
+            val entry = it.holder.storeForTest(credentials.toStoreCredentialInput(), it.holderKeyMaterial).getOrThrow()
                 .shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.Vc>()
 
             val serialized = joseCompliantSerializer.encodeToString(entry)
@@ -54,7 +54,7 @@ val StoreEntrySerializationTest by matrixSuite {
             val credentials = issueSdJwt(it.issuer, it.holderKeyMaterial)
                 .shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
 
-            val entry = it.holder.storeCredential(credentials.toStoreCredentialInput()).getOrThrow()
+            val entry = it.holder.storeForTest(credentials.toStoreCredentialInput(), it.holderKeyMaterial).getOrThrow()
                 .shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.SdJwt>()
 
             val serialized = joseCompliantSerializer.encodeToString(entry)
@@ -73,7 +73,7 @@ val StoreEntrySerializationTest by matrixSuite {
             val credentials = issueIsoMdoc(it.issuer, it.holderKeyMaterial)
                 .shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
 
-            val entry = it.holder.storeCredential(credentials.toStoreCredentialInput()).getOrThrow()
+            val entry = it.holder.storeForTest(credentials.toStoreCredentialInput(), it.holderKeyMaterial).getOrThrow()
                 .shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.Iso>()
 
             val serialized = joseCompliantSerializer.encodeToString(entry)

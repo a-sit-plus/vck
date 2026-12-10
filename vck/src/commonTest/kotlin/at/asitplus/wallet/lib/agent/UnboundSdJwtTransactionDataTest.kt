@@ -53,7 +53,7 @@ val UnboundSdJwtTransactionDataTest by matrixSuite {
                 randomSource = RandomSource.Default,
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(keyMaterial = holderKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
             val boundCredential = issueAndStoreSdJwt(holder, holderKeyMaterial, issuer)
             // Suspending calls belong to the coroutine body, not to the initializers of the object
             val unbound = unboundCredential()

@@ -43,6 +43,7 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
@@ -122,7 +123,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
         object {
             val countdownLatch = Mutex(true)
             val keyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(keyMaterial)
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(keyMaterial))
             lateinit var wallet: OpenId4VpKtorHolder
             lateinit var url: String
             lateinit var mockEngine: HttpClientEngine
@@ -165,7 +166,6 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 lookupJsonWebKeysForClient: (OpenId4VpHolder.JsonWebKeyLookupInput) -> JsonWebKeySet? = { null },
             ) = OpenId4VpKtorHolder(
                 httpClient = httpClient,
-                keyMaterial = keyMaterial,
                 holder = holderAgent,
                 ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
                 lookupJsonWebKeysForClient = lookupJsonWebKeysForClient,
@@ -185,14 +185,15 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 scheme: CredentialScheme,
                 representation: CredentialRepresentation,
                 attributes: Map<DCQLClaimsPathPointer, Any>,
-            ) = holderAgent.storeCredential(
+            ) = holderAgent.storeForTest(
                 IssuerAgent(
                     keyMaterial = EphemeralKeyWithSelfSignedCert(),
                     identifier = "https://issuer.example.com/".toUri(),
                     randomSource = RandomSource.Default
                 ).issueCredential(
                     representation.toCredentialToBeIssued(scheme, attributes)
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                keyMaterial,
             ).getOrThrow()
 
             fun CredentialRepresentation.toCredentialToBeIssued(

@@ -14,6 +14,7 @@ import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemorySubjectCredentialStore
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
@@ -56,7 +57,10 @@ val OpenId4VpUnboundTransactionDataTest by matrixSuite {
     "an SD-JWT VC without cnf for a query without holder binding is accepted next to transaction data for another query" {
         val holderKey = EphemeralKeyWithoutCert()
         val store = InMemorySubjectCredentialStore()
-        val holder = HolderAgent(holderKey, subjectCredentialStore = store)
+        val holder = HolderAgent(
+            holderKeyResolver = HolderKeyResolver.single(holderKey),
+            subjectCredentialStore = store,
+        )
         issueAndStoreSdJwt(holder, holderKey)
         store.storeCredential(unboundCredential()).getOrThrow()
         val holderOid4vp = OpenId4VpHolder(holder = holder, randomSource = RandomSource.Default)

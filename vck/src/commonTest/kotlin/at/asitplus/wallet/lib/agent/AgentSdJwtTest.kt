@@ -59,8 +59,11 @@ val AgentSdJwtTest by matrixSuite {
                 )
                 val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
                 val statusListIssuer = StatusListAgent(issuerCredentialStore = issuerCredentialStore)
-                val holder = HolderAgent(holderKeyMaterial, holderCredentialStore).also {
-                    it.storeCredential(
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+                    subjectCredentialStore = holderCredentialStore,
+                ).also {
+                    it.storeForTest(
                         issuer.issueCredential(
                             DummyCredentialDataProvider.getCredential(
                                 holderKeyMaterial.publicKey,
@@ -68,7 +71,8 @@ val AgentSdJwtTest by matrixSuite {
                                 SD_JWT,
                             ).getOrThrow().shouldBeInstanceOf<CredentialToBeIssued.VcSd>()
                                 .copy(sdAlgorithm = Digest.SHA256)
-                        ).getOrThrow().toStoreCredentialInput()
+                        ).getOrThrow().toStoreCredentialInput(),
+                        holderKeyMaterial,
                     ).getOrThrow()
                 }
                 object {
@@ -249,7 +253,7 @@ private fun buildDCQLQuery(vararg claimsQueries: DCQLJsonClaimsQuery) = DCQLQuer
 
 suspend fun createFreshSdJwtKeyBinding(challenge: String, verifierId: String): String {
     val holderKeyMaterial = EphemeralKeyWithoutCert()
-    val holder = HolderAgent(holderKeyMaterial)
+    val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
     val issuer = IssuerAgent(
         identifier = "https://issuer.example.com/".toUri(),
         randomSource = RandomSource.Default

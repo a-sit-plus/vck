@@ -66,14 +66,18 @@ val HolderAgentMultipleKeysTest by matrixSuite {
                 representation: CredentialRepresentation,
                 scheme: CredentialScheme = AtomicAttribute2023,
                 claim: String = CLAIM_GIVEN_NAME,
-            ): StoreEntry = HolderAgent(key, store).storeCredential(
+            ): StoreEntry = HolderAgent(
+                holderKeyResolver = HolderKeyResolver.single(key),
+                subjectCredentialStore = store,
+            ).storeForTest(
                 issuer.issueCredential(
                     if (representation == PLAIN_JWT)
                         DummyCredentialDataProvider.getCredential(key.publicKey, scheme, representation).getOrThrow()
                     else DummyCredentialDataProvider.getCredentialForClaim(
                         key.publicKey, scheme, representation, ClaimToBeIssued(claim, "value"),
                     ).getOrThrow()
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                key,
             ).getOrThrow()
         }
     } - {

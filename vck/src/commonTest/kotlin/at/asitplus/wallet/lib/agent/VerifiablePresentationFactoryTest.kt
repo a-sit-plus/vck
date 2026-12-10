@@ -66,9 +66,9 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
             val holder = HolderAgent(
-                keyMaterial = holderKeyMaterial,
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
                 verifiablePresentationFactory = VerifiablePresentationFactory(
-                    keyMaterial = holderKeyMaterial,
+                    holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
                     // Ensure a clean ZK backend registry is being used for these tests.
                     // By default, IsoMdocZkEngine uses IsoMdocZkBackendRegistry.Default, which is a global singleton.
                     // In a test environment, this can lead to state leakage between tests if backends are registered.
@@ -80,7 +80,8 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             object {
                 val holder = holder
                 val holderKeyMaterial = holderKeyMaterial
-                val verifiablePresentationFactory = VerifiablePresentationFactory(holderKeyMaterial)
+                val verifiablePresentationFactory =
+                    VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
                 val sdJwtCredential = sdJwtCredential
                 val isoCredential = isoCredential
             }

@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.ktor.openid
 
+import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
@@ -12,6 +13,10 @@ import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
 import at.asitplus.wallet.lib.PreparedHttpResponse
 import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
+import at.asitplus.wallet.lib.agent.Holder
+import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.KeyMaterial
+import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.lib.data.CredentialRepresentation
@@ -33,6 +38,7 @@ import at.asitplus.wallet.lib.validation.StatusPolicy
 import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeSingleton
@@ -45,8 +51,29 @@ import io.ktor.http.*
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Test helper: stores [credential] bound to [key], see [HolderAgent.storeCredentialBoundTo], and fails with the cause of
+ * the first check that rejects it. For tests that store credentials only as setup, it checks what the deprecated
+ * [Holder.storeCredential] checks for a validator without trust anchors: integrity only, neither status nor time.
+ */
+internal suspend fun HolderAgent.storeForTest(
+    credential: Holder.StoreCredentialInput,
+    key: KeyMaterial,
+): KmmResult<SubjectCredentialStore.StoreEntry> = catching {
+    val policy = ValidationPolicy(
+        trust = TrustPolicy.IntegrityOnly,
+        status = StatusPolicy.Skip,
+        timeLeeway = 300.seconds,
+        requireTimeliness = false,
+    )
+    val result = storeCredentialBoundTo(credential, policy, setOf(key.publicKey)).getOrThrow()
+    result.storedEntry ?: throw result.validation.report.firstRejection()
+        ?: IllegalStateException("The credential has not been stored")
+}
 
 object TestUtils {
 
@@ -140,7 +167,8 @@ object TestUtils {
             requireTimeliness = true,
             holderBinding = HolderBindingPolicy.RequireExpectedKey,
         )
-        CredentialValidator().validate(input, policy, CredentialValidationContext(expectedHolderKey = credentialKey))
+        CredentialValidator()
+            .validate(input, policy, CredentialValidationContext(expectedHolderKeys = setOf(credentialKey)))
             .credential.shouldBeInstanceOf<ValidatedCredential.SdJwtVc>()
             .decoded.validDisclosures.values.any {
                 it.claimName == claimName &&

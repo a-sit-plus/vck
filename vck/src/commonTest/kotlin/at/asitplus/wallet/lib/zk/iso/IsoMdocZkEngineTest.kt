@@ -18,6 +18,7 @@ import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.IsoPresentationParameters
 import at.asitplus.wallet.lib.agent.IssuerAgent
@@ -27,6 +28,7 @@ import at.asitplus.wallet.lib.agent.PresentationRequestParameters
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.agent.ZkMetadata
+import at.asitplus.wallet.lib.agent.storeForTest
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
@@ -126,8 +128,8 @@ private suspend fun issueAndStoreIsoMdocCredential(
     val issuedDeviceResponse = issuerAgent.issueCredential(credentialToBeIssued).getOrThrow()
     val storeInput = issuedDeviceResponse.toStoreCredentialInput()
 
-    val holderAgent = HolderAgent(keyMaterial = keyMaterial)
-    holderAgent.storeCredential(storeInput).getOrThrow()
+    val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(keyMaterial))
+    holderAgent.storeForTest(storeInput, keyMaterial).getOrThrow()
 
     val storedCredential = holderAgent.getCredentials()
         ?.filterIsInstance<StoreEntry.Iso>()

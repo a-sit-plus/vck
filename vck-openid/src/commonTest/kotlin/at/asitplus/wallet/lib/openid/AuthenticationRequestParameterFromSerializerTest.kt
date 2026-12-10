@@ -16,6 +16,7 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
@@ -33,7 +34,7 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
     val walletUrl = "https://example.com/wallet/${uuid4()}"
     val holderKeyMaterial = EphemeralKeyWithoutCert()
     val holderOid4vp = OpenId4VpHolder(
-        holder = HolderAgent(holderKeyMaterial),
+        holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)),
         randomSource = RandomSource.Default,
     )
     val verifierOid4vp = OpenId4VpVerifier(

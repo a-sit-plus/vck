@@ -28,11 +28,12 @@ val StoreEntryHolderKeyTest by matrixSuite {
                 randomSource = RandomSource.Default
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(holderKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
 
-            suspend fun vcEntry() = holder.storeCredential(
+            suspend fun vcEntry() = holder.storeForTest(
                 issuePlainJwt(issuer, holderKeyMaterial).shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()
-                    .toStoreCredentialInput()
+                    .toStoreCredentialInput(),
+                holderKeyMaterial,
             ).getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.Vc>()
 
             suspend fun vcWith(transform: (VerifiableCredentialJws) -> VerifiableCredentialJws) =
@@ -41,9 +42,10 @@ val StoreEntryHolderKeyTest by matrixSuite {
     }- {
 
         test("SD-JWT VC: the key in cnf") {
-            val entry = it.holder.storeCredential(
+            val entry = it.holder.storeForTest(
                 issueSdJwt(it.issuer, it.holderKeyMaterial).shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
-                    .toStoreCredentialInput()
+                    .toStoreCredentialInput(),
+                it.holderKeyMaterial,
             ).getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.SdJwt>()
 
             entry.holderKey() shouldBe it.holderKeyMaterial.publicKey
@@ -62,9 +64,10 @@ val StoreEntryHolderKeyTest by matrixSuite {
                     jsonWebKeyThumbprint = EphemeralKeyWithoutCert().publicKey.toJsonWebKey().jwkThumbprint
                 ),
             ).asData(nameFn = { "cnf with ${it.first}" }) test { (_, cnf) ->
-                val entry = fixture.holder.storeCredential(
+                val entry = fixture.holder.storeForTest(
                     issueSdJwt(fixture.issuer, fixture.holderKeyMaterial)
-                        .shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>().toStoreCredentialInput()
+                        .shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>().toStoreCredentialInput(),
+                    fixture.holderKeyMaterial,
                 ).getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.SdJwt>()
 
                 val bound = entry.copy(sdJwt = entry.sdJwt.copy(confirmationClaim = cnf))
@@ -81,9 +84,10 @@ val StoreEntryHolderKeyTest by matrixSuite {
                 ),
                 ConstantIndex.AtomicAttribute2023.isoNamespace
             )
-            val entry = it.holder.storeCredential(
+            val entry = it.holder.storeForTest(
                 issueIsoMdoc(it.issuer, it.holderKeyMaterial).shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
-                    .toStoreCredentialInput()
+                    .toStoreCredentialInput(),
+                it.holderKeyMaterial,
             ).getOrThrow().shouldBeInstanceOf<SubjectCredentialStore.StoreEntry.Iso>()
 
             entry.holderKey() shouldBe it.holderKeyMaterial.publicKey

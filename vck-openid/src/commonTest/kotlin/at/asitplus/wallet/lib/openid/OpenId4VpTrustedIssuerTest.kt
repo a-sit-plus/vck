@@ -4,6 +4,7 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
@@ -54,7 +55,7 @@ val OpenId4VpTrustedIssuerTest by matrixSuite {
 /** A holder storing an SD-JWT issued by a key with a certificate of [ca]. */
 private suspend fun holderWithSdJwtFrom(ca: TestCertificateAuthority): HolderAgent {
     val holderKeyMaterial = EphemeralKeyWithoutCert()
-    return HolderAgent(holderKeyMaterial).also {
+    return HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
         issueAndStoreSdJwt(
             it, holderKeyMaterial, IssuerAgent(
                 keyMaterial = ca.issue(),

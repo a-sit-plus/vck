@@ -34,6 +34,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
@@ -159,14 +160,15 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
     test("encrypted Annex C response validates device signature") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
-        holderAgent.storeCredential(
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        holderAgent.storeForTest(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             ).issueCredential(isoCredential(holderKey.publicKey))
                 .getOrThrow()
-                .toStoreCredentialInput()
+                .toStoreCredentialInput(),
+            holderKey,
         ).getOrThrow()
         val presentation = fixture.defaultPresentation(holderAgent)
 
@@ -201,7 +203,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             )
         )
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
         val issuer = IssuerAgent(
             keyMaterial = EphemeralKeyWithSelfSignedCert(),
             identifier = "https://issuer.example.com/".toUri(),
@@ -215,8 +217,9 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
                 elementValue = "Meier",
             ),
         ).forEach { credential ->
-            holderAgent.storeCredential(
-                issuer.issueCredential(credential).getOrThrow().toStoreCredentialInput()
+            holderAgent.storeForTest(
+                issuer.issueCredential(credential).getOrThrow().toStoreCredentialInput(),
+                holderKey,
             ).getOrThrow()
         }
         val presentation = fixture.defaultPresentation(holderAgent)
@@ -248,19 +251,19 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
     test("Annex C holder finalizes encrypted response") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
-        holderAgent.storeCredential(
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        holderAgent.storeForTest(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             ).issueCredential(isoCredential(holderKey.publicKey))
                 .getOrThrow()
-                .toStoreCredentialInput()
+                .toStoreCredentialInput(),
+            holderKey,
         ).getOrThrow()
         val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = Iso180137AnnexCHolder(
-            keyMaterial = holderKey,
             holder = holderAgent,
         ).finalizeResponse(
             request = fixture.walletRequest,
@@ -278,17 +281,17 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
     test("DC API holder dispatches and finalizes Annex C requests") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
-        holderAgent.storeCredential(
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        holderAgent.storeForTest(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             ).issueCredential(isoCredential(holderKey.publicKey))
                 .getOrThrow()
-                .toStoreCredentialInput()
+                .toStoreCredentialInput(),
+            holderKey,
         ).getOrThrow()
         val dcApiHolder = DcApiHolder(
-            keyMaterial = holderKey,
             holder = holderAgent,
         )
 
@@ -316,7 +319,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(fixture.walletRequest, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     // registration certificates are required by default
@@ -339,7 +342,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
         val holderKey = EphemeralKeyWithoutCert()
         val policy = testPresentationPolicy.copy(registration = RegistrationPolicy.ValidateIfPresent)
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(fixture.walletRequest, policy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.ACCEPTED
@@ -364,7 +367,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             )
         )
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(request, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.REJECTED
@@ -383,7 +386,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
         val fixture = dcapiFixture(euWrprc = "not a registration certificate".encodeToByteArray())
         val holderKey = EphemeralKeyWithoutCert()
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(fixture.walletRequest, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.REJECTED
@@ -414,7 +417,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             )
         )
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(request, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.REJECTED

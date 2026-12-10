@@ -58,7 +58,7 @@ val AgentSdJwtArrayElementDcqlTest by matrixSuite {
         object {
             val issuerKeyMaterial = EphemeralKeyWithoutCert()
             val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
-            val holder = HolderAgent(holderKeyMaterial)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
             val verifierId = "urn:${uuid4()}"
             val verifier = NonceChallengeVerifier(verifierId = verifierId)
 
@@ -201,13 +201,13 @@ private class SignWithLeadingArrayDecoy(
  * [elementsSd], like the EU PID of the issuing backend by default.
  */
 private suspend fun issueAndStoreNationalities(
-    holder: Holder,
+    holder: HolderAgent,
     issuer: Issuer,
     holderKeyMaterial: KeyMaterial,
     nationalitySd: Boolean,
     elementsSd: Boolean = true,
 ) {
-    holder.storeCredential(
+    holder.storeForTest(
         issuer.issueCredential(
             CredentialToBeIssued.VcSd(
                 claims = listOf(
@@ -223,7 +223,8 @@ private suspend fun issueAndStoreNationalities(
                 subjectPublicKey = holderKeyMaterial.publicKey,
                 userInfo = OidcUserInfoExtended.fromOidcUserInfo(OidcUserInfo("subject")).getOrThrow(),
             )
-        ).getOrThrow().toStoreCredentialInput()
+        ).getOrThrow().toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 }
 
@@ -245,7 +246,7 @@ private fun buildDCQLQuery(vararg claimsQueries: DCQLJsonClaimsQuery) = DCQLQuer
 )
 
 private suspend fun createPresentation(
-    holder: Holder,
+    holder: HolderAgent,
     request: PresentationRequestParameters,
     dcqlQuery: DCQLQuery,
 ) = holder.createDefaultPresentation(

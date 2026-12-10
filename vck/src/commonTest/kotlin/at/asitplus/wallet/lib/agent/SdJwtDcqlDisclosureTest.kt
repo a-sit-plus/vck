@@ -39,7 +39,9 @@ val SdJwtDcqlDisclosureTest by matrixSuite {
                 DCQLCredentialClaimStructure.JsonBasedStructure(CredentialToJsonConverter.toJsonElement(credential))
             ).getOrThrow()
 
-            VerifiablePresentationFactory(EphemeralKeyWithoutCert()).createVerifiablePresentation(
+            VerifiablePresentationFactory(
+                holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert())
+            ).createVerifiablePresentation(
                 request = PresentationRequestParameters(
                     nonce = uuid4().toString(),
                     audience = "https://verifier.example.org",

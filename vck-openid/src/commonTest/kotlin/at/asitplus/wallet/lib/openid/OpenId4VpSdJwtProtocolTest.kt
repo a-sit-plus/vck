@@ -11,6 +11,7 @@ import at.asitplus.wallet.lib.ClaimSelection
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
@@ -36,7 +37,7 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
             val euPidSdJwtScheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)
                 .shouldBeInstanceOf<SdJwtCredentialScheme>()
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStoreSdJwt(it, holderKeyMaterial)
                 issueAndStoreSdJwt(it, holderKeyMaterial, euPidSdJwtScheme)
             }

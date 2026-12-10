@@ -39,6 +39,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
@@ -122,7 +123,9 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default,
             )
-            val holderAgent = HolderAgent(holderKeyMaterial).also { agent ->
+            val holderAgent = HolderAgent(
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+            ).also { agent ->
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial, issuer)
             }
             val storedCredentials = holderAgent.getCredentials().shouldNotBeNull()
