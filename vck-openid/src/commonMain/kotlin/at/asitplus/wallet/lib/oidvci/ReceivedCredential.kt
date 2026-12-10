@@ -13,7 +13,8 @@ import kotlin.jvm.JvmOverloads
 
 /**
  * A credential of a credential response, see [OpenId4VciClient.decodeCredentialResponse]. It has not been validated:
- * pass it to [prepareCredentialStorage], which validates it with the holder's key and validator.
+ * pass it to [prepareCredentialStorage], which validates it with the proof keys of its request and the holder's
+ * validator.
  */
 sealed interface ReceivedCredential {
 

@@ -58,9 +58,10 @@ class HolderAgent private constructor(
     /**
      * A holder whose credentials are all bound to [keyMaterial].
      *
-     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialWithReport].
+     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialBoundTo].
      * Configure it with the trust anchors per credential type and the status list token resolver;
-     * without trust anchors, [storeCredential] checks integrity only.
+     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
+     * to [storeCredentialBoundTo].
      */
     @Suppress("UNUSED_PARAMETER")
     @Deprecated(
@@ -88,9 +89,10 @@ class HolderAgent private constructor(
      * as a trailing lambda would also match this constructor. Storing a credential needs its expected keys, see
      * [prepareCredentialStorageBoundTo] and [storeCredentialBoundTo].
      *
-     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialWithReport].
+     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialBoundTo].
      * Configure it with the trust anchors per credential type and the status list token resolver;
-     * without trust anchors, [storeCredential] checks integrity only.
+     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
+     * to [storeCredentialBoundTo].
      */
     @JvmOverloads
     constructor(
@@ -136,8 +138,16 @@ class HolderAgent private constructor(
      * fails with the cause of the first check that rejects the credential.
      *
      * This expects the key of a holder with one key. It takes no expected keys, as it is part of [Holder], so it fails
-     * for a holder with a [HolderKeyResolver]: use [storeCredentialBoundTo].
+     * for a holder with a [HolderKeyResolver]. Use [storeCredentialBoundTo] instead, with the proof keys of the
+     * credential's request as the expected holder keys, and the policy of the checks this makes:
+     * [TrustPolicy.IntegrityOnly], or [TrustPolicy.RequireAuthorizedSigner] if the [credentialValidator] has trust
+     * anchors, [StatusPolicy.Skip], a `timeLeeway` of 5 minutes, and `requireTimeliness = false`. Unlike this, it does
+     * not fail for a rejected credential: the result is successful, without [CredentialStorageResult.storedEntry].
      */
+    @Deprecated(
+        "Only a holder built with one key can expect its key: use HolderAgent.storeCredentialBoundTo with the " +
+                "expected holder keys"
+    )
     override suspend fun storeCredential(
         credential: Holder.StoreCredentialInput,
         renewalInfo: CredentialRenewalInfo?

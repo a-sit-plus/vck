@@ -53,6 +53,10 @@ interface Holder {
      * Stores the verifiable credential in [credential] if it parses and validates,
      * and returns it for future reference.
      */
+    @Deprecated(
+        "Only a holder built with one key can expect its key: use HolderAgent.storeCredentialBoundTo with the " +
+                "expected holder keys"
+    )
     suspend fun storeCredential(
         credential: StoreCredentialInput,
         renewalInfo: CredentialRenewalInfo? = null
