@@ -59,8 +59,7 @@ public extension OAuth2ProtocolClient {
 }
 
 public extension OpenId4VciProtocolClient {
-    /// Proofs of credential requests are issued by the `client_id` of `oauth2Client`; prefer
-    /// `OpenId4VciClientAdapter.protocolClient(...)`, which uses the adapter's `clientId` for both.
+    /// The proof creators of `vciClient` have to issue proofs with the `client_id` of `oauth2Client`.
     static func create(
         vciClient: OpenId4VciClient,
         oauth2Client: OAuth2ProtocolClient = .create(),
@@ -73,18 +72,19 @@ public extension OpenId4VciProtocolClient {
 }
 
 public extension OpenId4VciClientAdapter {
-    /// The protocol client for one issuance flow, sending its requests with `HttpExchange.run`. Without
-    /// `oauth2Client`, its OAuth 2.0 client uses this adapter's `clientId`, and optionally `clientAttestation` for
-    /// attestation-based client authentication, whose key then also binds DPoP.
+    /// The protocol client for one issuance flow, sending its requests with `HttpExchange.run`. Its OAuth 2.0 client
+    /// uses `clientId`, which has to be the one the proof creators issue proofs with, and optionally
+    /// `clientAttestation` for attestation-based client authentication, whose key then also binds DPoP. For another
+    /// OAuth 2.0 client, use `OpenId4VciProtocolClient.create(vciClient:oauth2Client:issuerMetadataValidator:)`.
     func protocolClient(
+        clientId: String,
         redirectUrl: String? = nil,
         clientAttestation: ClientAttestation? = nil,
-        oauth2Client: OAuth2ProtocolClient? = nil,
         issuerMetadataValidator: IssuerMetadataValidator = OpenId4VciProtocolClientDefaults.issuerMetadataValidator
     ) -> OpenId4VciProtocolClient {
         .create(
             vciClient: client,
-            oauth2Client: oauth2Client ?? .create(
+            oauth2Client: .create(
                 oAuth2Client: .create(clientId: clientId, redirectUrl: redirectUrl),
                 clientAttestation: clientAttestation
             ),

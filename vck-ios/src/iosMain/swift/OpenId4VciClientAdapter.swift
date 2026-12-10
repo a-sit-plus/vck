@@ -15,21 +15,14 @@ public enum ClockAdapter {
 /// Native Swift defaults for `OpenId4VciClient`, bundled into the framework by SKIE.
 public struct OpenId4VciClientAdapter {
     public let client: OpenId4VciClient
-    /// Default `client_id` (issuer of proof JWTs) for `createCredential`.
-    public let clientId: String
 
-    /// The first proof creator accepted by the issuer for a credential is used.
+    /// The first proof creator accepted by the issuer for a credential is used. The `client_id` that issues proofs
+    /// belongs to each proof creator, e.g. `JwtProofCreator`, and has to be the one of the OAuth 2.0 client.
     public init(
-        clientId: String = "https://wallet.a-sit.at/app",
         encryptionService: WalletEncryptionService = OpenId4VciClientDefaults.encryptionService,
         proofCreators: [ProofCreator]
     ) {
-        self.clientId = clientId
-        client = OpenId4VciClient(
-            clientId: clientId,
-            encryptionService: encryptionService,
-            proofCreators: proofCreators
-        )
+        client = OpenId4VciClient(encryptionService: encryptionService, proofCreators: proofCreators)
     }
 
     public func buildAuthorizationDetails(
@@ -52,29 +45,27 @@ public struct OpenId4VciClientAdapter {
         )
     }
 
-    /// `clientId` defaults to the adapter's; the proof clock is set in `init`.
+    /// The proof clock and `client_id` are those of the proof creators.
     @available(iOS 13, macOS 10.15, watchOS 6, tvOS 13, *)
     public func createCredential(
         tokenResponse: TokenResponseParameters,
         metadata: IssuerMetadata,
         credentialFormat: SupportedCredentialFormat,
         clientNonce: String? = nil,
-        previouslyRequestedScope: String? = nil,
-        clientId: String? = nil
+        previouslyRequestedScope: String? = nil
     ) async throws -> [OpenId4VciClientCredentialRequest] {
         let result = try await client.createCredential(
             tokenResponse: tokenResponse,
             metadata: metadata,
             credentialFormat: credentialFormat,
             clientNonce: clientNonce,
-            previouslyRequestedScope: previouslyRequestedScope,
-            clientId: clientId ?? self.clientId
+            previouslyRequestedScope: previouslyRequestedScope
         )
         return try callbackArgument(kotlinValue(result), as: [OpenId4VciClientCredentialRequest].self)
     }
 
     /// The requests the access token grants for `credentialFormats`, still without proofs and encryption.
-    /// Create each with its own `c_nonce` with `createCredential(request:metadata:clientNonce:clientId:)`.
+    /// Create each with its own `c_nonce` with `createCredential(request:metadata:clientNonce:)`.
     /// Throws if the token grants none of `credentialFormats`.
     public func prepareCredentialRequests(
         tokenResponse: TokenResponseParameters,
@@ -119,37 +110,31 @@ public struct OpenId4VciClientAdapter {
 
     /// Creates the request for one prepared credential, with a proof from the first matching proof creator.
     /// Call it right before sending, with a fresh `clientNonce` for each request.
-    /// `clientId` defaults to the adapter's.
     @available(iOS 13, macOS 10.15, watchOS 6, tvOS 13, *)
     public func createCredential(
         request: OpenId4VciClient.PreparedCredentialRequest,
         metadata: IssuerMetadata,
-        clientNonce: String? = nil,
-        clientId: String? = nil
+        clientNonce: String? = nil
     ) async throws -> OpenId4VciClientCredentialRequest {
         try await client.createCredential(
             request: request,
             metadata: metadata,
-            clientNonce: clientNonce,
-            clientId: clientId ?? self.clientId
+            clientNonce: clientNonce
         ).swiftResult(as: OpenId4VciClientCredentialRequest.self).get()
     }
 
     /// Creates the request for exactly one `credential_configuration_id`, without a token response. Only use this
     /// when the token response has no `credential_identifiers` (OpenID4VCI 1.0, 8.2).
-    /// `clientId` defaults to the adapter's.
     @available(iOS 13, macOS 10.15, watchOS 6, tvOS 13, *)
     public func createCredential(
         metadata: IssuerMetadata,
         credentialConfigurationId: String,
-        clientNonce: String? = nil,
-        clientId: String? = nil
+        clientNonce: String? = nil
     ) async throws -> OpenId4VciClientCredentialRequest {
         try await client.createCredential(
             metadata: metadata,
             credentialConfigurationId: credentialConfigurationId,
-            clientNonce: clientNonce,
-            clientId: clientId ?? self.clientId
+            clientNonce: clientNonce
         ).swiftResult(as: OpenId4VciClientCredentialRequest.self).get()
     }
 
@@ -186,13 +171,16 @@ public struct OpenId4VciClientAdapter {
 public extension JwtProofCreator {
     /// Matches Kotlin's defaults: the `jwk` key binding and, unless given, the system clock.
     /// Pass `selectProofJwtKeyBinding` with the full initializer to reference the key by `kid`.
+    /// `clientId` issues the proofs, and has to be the `client_id` of the OAuth 2.0 client.
     convenience init(
         keyMaterial: KeyMaterial,
+        clientId: String,
         loadKeyAttestation: KotlinSuspendFunction1? = nil,
         clock: KotlinClock = ClockAdapter.system
     ) {
         self.init(
             keyMaterial: keyMaterial,
+            clientId: clientId,
             loadKeyAttestation: loadKeyAttestation,
             selectProofJwtKeyBinding: OpenId4VciClientDefaults.selectProofJwtKeyBinding,
             clock: clock
