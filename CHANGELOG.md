@@ -20,6 +20,8 @@ in Swift apps called `vck-ios`.
       package is now `at.asitplus.wallet.ios`, Swift names are unchanged
     - Add `JoseCodec` and `CoseCodec` to encode and decode any serializable type from Swift, and `JwsCompactCodec` to
       parse a compact JWS with any serializable payload
+    - Add `KotlinDefaults` for Swift with Kotlin's defaults that Swift can not construct (`mapStore`, `ephemeralKey`,
+      `ephemeralKeyWithSelfSignedCert`), and `DurationBridge` to pass seconds to `Duration` parameters
     - BREAKING: Compared to `a-sit-plus/vck-ios`:
         - Remove `VckSerializer`, use `JoseCodec` and `CoseCodec`, e.g.
           `JoseCodec<IssuerMetadata>(serializer: IssuerMetadata.companion.serializer())`, and `JwsCompactCodec` for

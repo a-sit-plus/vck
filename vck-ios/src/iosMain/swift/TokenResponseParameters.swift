@@ -16,10 +16,10 @@ public extension TokenResponseParameters {
         credentialId: String? = nil
     ) {
         self.init(
-            accessToken: accessToken, tokenType: tokenType, refreshToken: refreshToken,
-            expiresSeconds: expires.map { KotlinLong(value: Int64($0)) }, scope: scope,
+            accessToken: accessToken, refreshToken: refreshToken, tokenType: tokenType,
+            expires: expires.map { DurationBridge.shared.boxedSeconds(seconds: $0) }, scope: scope,
             authorizationPending: authorizationPending,
-            intervalSeconds: interval.map { KotlinLong(value: Int64($0)) },
+            interval: interval.map { DurationBridge.shared.boxedSeconds(seconds: $0) },
             authorizationDetails: authorizationDetails, credentialId: credentialId
         )
     }
