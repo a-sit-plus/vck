@@ -14,6 +14,7 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.throwables.shouldThrowAny
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -70,7 +71,7 @@ val ProofCreatorSelectionTest by matrixSuite {
             .createProof(metadata.credentialIssuer, bothProofTypes, "nonce")
             .getOrThrow().shouldNotBeNull().apply {
                 proofs shouldBeSameInstanceAs proof
-                key.shouldBeNull()
+                keys.shouldBeEmpty()
             }
     }
 

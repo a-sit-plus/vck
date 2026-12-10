@@ -471,13 +471,13 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - BREAKING: Wallets reject transaction data naming a DCQL query without holder binding, and
       `OpenId4VpRequestOptions` refuses to create such requests (OpenID4VP 1.0, B.3.3).
 - OpenID4VCI proofs:
-    - Proof creators get a key per request, and `ProofCreator.createProof` returns it; received credentials have to be
-      bound to their request's proof keys. From issuers that require no binding, only credentials without holder key
-      can be stored. Add `KeyAttestationInput.keys`; deprecate
-      `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`. As a constructor property, it gets no
-      deprecation warning where it is passed to the constructor or to `copy`: move to `expectedHolderKeys` before it
-      is removed. New fields change `copy` and
-      `componentN` of `CredentialValidationContext`, `ReceivedCredential.Decoded`,
+    - Proof creators get a key per request, and `ProofCreator.createProof` returns the proof with the keys it proves
+      (`CreatedProof.keys`, empty if unknown); received credentials have to be bound to their request's proof keys.
+      From issuers that require no binding, only credentials without holder key can be stored. Add
+      `KeyAttestationInput.keys`; deprecate `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`.
+      As a constructor property, it gets no deprecation warning where it is passed to the constructor or to `copy`:
+      move to `expectedHolderKeys` before it is removed. New fields change `copy` and `componentN` of
+      `CredentialValidationContext`, `ReceivedCredential.Decoded`,
       `OpenId4VciClient.CredentialRequest.Plain` / `.Encrypted`, and `KeyAttestationInput`.
     - BREAKING: A key attestation has to attest exactly the proof key supplied to its request; 9.0.0 only required the
       first of its `attested_keys` to be the signing key, so a loader attesting several keys now fails.

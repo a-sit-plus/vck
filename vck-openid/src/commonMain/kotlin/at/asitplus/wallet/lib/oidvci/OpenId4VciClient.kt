@@ -534,7 +534,7 @@ class OpenId4VciClient @JvmOverloads constructor(
     )
 
     /**
-     * The parameters with a new proof and its key. Fails if the configuration requires key binding but no proof can be
+     * The parameters with a new proof and its keys. Fails if the configuration requires key binding but no proof can be
      * created.
      */
     private suspend fun PreparedCredentialRequest.withProofAndEncryption(
@@ -553,7 +553,7 @@ class OpenId4VciClient @JvmOverloads constructor(
                 proofs = proof?.proofs,
                 credentialResponseEncryption = encryptionService.credentialResponseEncryption(metadata)
             ),
-            proofKeys = setOfNotNull(proof?.key),
+            proofKeys = proof?.keys.orEmpty(),
             holderBindingRequired = holderBindingRequired,
         )
     }
