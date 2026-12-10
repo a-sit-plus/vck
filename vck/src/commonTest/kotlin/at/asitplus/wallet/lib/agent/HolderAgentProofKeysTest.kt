@@ -102,6 +102,7 @@ val HolderAgentProofKeysTest by matrixSuite {
                     credentialValidator = issuance.validator(),
                 )
 
+                @Suppress("DEPRECATION") // tests the deprecated prepareCredentialStorage without expected keys
                 holder.prepareCredentialStorage(issuance.issue(representation).input(), scheme, strictPolicy)
                     .exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
             }
@@ -114,6 +115,7 @@ val HolderAgentProofKeysTest by matrixSuite {
                 )
 
                 // Does not fail for lack of keys; the credential is bound, so its binding is rejected
+                @Suppress("DEPRECATION") // tests the RequireNoKey path of the deprecated prepareCredentialStorage
                 val prepared = holder.prepareCredentialStorage(
                     input = issuance.issue(representation).input(),
                     scheme = scheme,
@@ -126,8 +128,10 @@ val HolderAgentProofKeysTest by matrixSuite {
 
             "without proof keys, a holder with one key expects that key, as before" {
                 val issuance = issuance()
+                @Suppress("DEPRECATION") // tests the single-key default of the deprecated constructor
                 val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
 
+                @Suppress("DEPRECATION") // tests the single-key default of the deprecated prepareCredentialStorage
                 val prepared = holder.prepareCredentialStorage(issuance.issue(representation).input(), scheme, strictPolicy)
                     .getOrThrow()
 
@@ -184,8 +188,10 @@ val HolderAgentProofKeysTest by matrixSuite {
                 )
                 val credential = issuance.issue(representation).toStoreCredentialInput()
 
+                @Suppress("DEPRECATION") // tests the deprecated storeCredentialWithReport without expected keys
                 holder.storeCredentialWithReport(credential, strictPolicy)
                     .exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
+                @Suppress("DEPRECATION") // tests the deprecated storeCredential without expected keys
                 holder.storeCredential(credential).exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
                 holder.storeCredentialBoundTo(credential, strictPolicy, expectedHolderKeys = emptySet()).getOrThrow()
                     .storedEntry.shouldBeNull()
