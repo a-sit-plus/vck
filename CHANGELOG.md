@@ -453,6 +453,8 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
       `holderKeyResolver` constructors; deprecate `Holder.keyMaterial`, the single-key `HolderAgent` constructor, and
       the fixed-key `VerifiablePresentationFactory` constructor. Presenting fails without a credential's key, or for a
       VC-JWT presentation of credentials bound to different keys.
+    - Deprecate the constructors of `DcApiHolder`, `Iso180137AnnexCHolder` and `OpenId4VpKtorHolder` taking
+      `keyMaterial`, which at most created their default holder; pass the holder instead.
     - Add `HolderAgent.storeCredentialBoundTo` and `prepareCredentialStorageBoundTo` with the keys a credential has to
       be bound to, e.g. its request's proof keys; deprecate `storeCredentialWithReport` and `prepareCredentialStorage`,
       which fail for a holder with a `HolderKeyResolver`. `PreparedCredentialStorage.holderKey` is public.
@@ -472,7 +474,9 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - Proof creators get a key per request, and `ProofCreator.createProof` returns it; received credentials have to be
       bound to their request's proof keys. From issuers that require no binding, only credentials without holder key
       can be stored. Add `KeyAttestationInput.keys`; deprecate
-      `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`. New fields change `copy` and
+      `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`. As a constructor property, it gets no
+      deprecation warning where it is passed to the constructor or to `copy`: move to `expectedHolderKeys` before it
+      is removed. New fields change `copy` and
       `componentN` of `CredentialValidationContext`, `ReceivedCredential.Decoded`,
       `OpenId4VciClient.CredentialRequest.Plain` / `.Encrypted`, and `KeyAttestationInput`.
     - BREAKING: A key attestation has to attest exactly the proof key supplied to its request; 9.0.0 only required the
