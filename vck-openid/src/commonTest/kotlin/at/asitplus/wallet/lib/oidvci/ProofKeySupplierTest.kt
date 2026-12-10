@@ -88,7 +88,7 @@ val ProofKeySupplierTest by matrixSuite {
             .createProof(issuer, withoutAttestation, "nonce").getOrThrow().shouldNotBeNull()
 
         val key = supplier.supplied.single()
-        created.key shouldBe key.publicKey
+        created.keys shouldBe setOf(key.publicKey)
         JwsCompactTyped<JsonWebToken>(created.proofs.jwt.shouldNotBeNull().single().toString())
             .jws.jwsHeader.jsonWebKey shouldBe key.jsonWebKey
     }
@@ -203,7 +203,7 @@ val ProofKeySupplierTest by matrixSuite {
             keySupplier = supplier,
         ).createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
 
-        created.key shouldBe es384Key.publicKey
+        created.keys shouldBe setOf(es384Key.publicKey)
         JwsCompactTyped<KeyAttestationJwt>(created.proofs.attestation.shouldNotBeNull().single().toString())
             .jws.jwsHeader.algorithm.identifier shouldBe "ES256"
     }
@@ -220,7 +220,7 @@ val ProofKeySupplierTest by matrixSuite {
 
         val key = supplier.supplied.single()
         input.shouldNotBeNull().keys shouldContainExactly listOf(key.publicKey)
-        created.key shouldBe key.publicKey
+        created.keys shouldBe setOf(key.publicKey)
         JwsCompactTyped<JsonWebToken>(created.proofs.jwt.shouldNotBeNull().single().toString())
             .jws.jwsHeader.jsonWebKey shouldBe key.jsonWebKey
     }
@@ -262,7 +262,7 @@ val ProofKeySupplierTest by matrixSuite {
 
         val key = supplier.supplied.single().publicKey
         input.shouldNotBeNull().keys shouldContainExactly listOf(key)
-        created.key shouldBe key
+        created.keys shouldBe setOf(key)
         created.proofs.attestation.shouldNotBeNull().shouldHaveSize(1)
     }
 
@@ -318,7 +318,7 @@ val ProofKeySupplierTest by matrixSuite {
     test("an attestation proof without key supplier reports no key, as before") {
         AttestationProofCreator { catching { keyAttestation(listOf(EphemeralKeyWithoutCert())) } }
             .createProof(issuer, attestationProof, "nonce").getOrThrow().shouldNotBeNull()
-            .key shouldBe null
+            .keys shouldBe emptySet()
     }
 
     test("a single key is proven in every request") {
@@ -326,9 +326,20 @@ val ProofKeySupplierTest by matrixSuite {
         val creator = JwtProofCreator(key, "client")
 
         creator.createProof(issuer, withoutAttestation, "nonce").getOrThrow().shouldNotBeNull()
-            .key shouldBe key.publicKey
+            .keys shouldBe setOf(key.publicKey)
         creator.createProof(issuer, withoutAttestation, "new nonce").getOrThrow().shouldNotBeNull()
-            .key shouldBe key.publicKey
+            .keys shouldBe setOf(key.publicKey)
+    }
+
+    test("a JWT proof creator reports exactly the key it proves") {
+        val key = EphemeralKeyWithoutCert()
+
+        val created = JwtProofCreator(key, "client")
+            .createProof(issuer, withoutAttestation, "nonce").getOrThrow().shouldNotBeNull()
+
+        created.keys shouldBe setOf(key.publicKey)
+        JwsCompactTyped<JsonWebToken>(created.proofs.jwt.shouldNotBeNull().single().toString())
+            .jws.jwsHeader.jsonWebKey shouldBe key.jsonWebKey
     }
 
     test("every credential request gets a fresh key, and records it") {

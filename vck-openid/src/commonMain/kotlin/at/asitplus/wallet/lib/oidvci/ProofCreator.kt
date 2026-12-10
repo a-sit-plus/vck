@@ -55,28 +55,28 @@ interface ProofCreator {
     ): KmmResult<CredentialRequestProofContainer?>
 
     /**
-     * Creates the proof like [invoke], together with the key it proves, which the issued credential has to be bound
-     * to. [OpenId4VciClient] calls this one. Implement it to report the key; by default it returns the proof of
-     * [invoke] with an unknown key (`null`), so a creator that only implements [invoke] keeps working with a holder of
+     * Creates the proof like [invoke], together with the keys it proves, one of which the issued credential has to be
+     * bound to. [OpenId4VciClient] calls this one. Implement it to report the keys; by default it returns the proof of
+     * [invoke] with unknown keys (none), so a creator that only implements [invoke] keeps working with a holder of
      * one key, see [at.asitplus.wallet.lib.agent.HolderAgent.prepareCredentialStorage].
      *
-     * @return the proof and its key, see [invoke]
+     * @return the proof and its keys, see [invoke]
      */
     suspend fun createProof(
         credentialIssuer: String,
         credentialFormat: SupportedCredentialFormat,
         clientNonce: String?,
     ): KmmResult<CreatedProof?> = invoke(credentialIssuer, credentialFormat, clientNonce)
-        .map { proofs -> proofs?.let { CreatedProof(it, key = null) } }
+        .map { proofs -> proofs?.let { CreatedProof(it, keys = emptySet()) } }
 }
 
 /**
- * The [proofs] of a credential request and the [key] they prove, which the issued credential has to be bound to.
- * [key] is `null` if unknown, e.g. when the key attestation loader chooses the key, see [AttestationProofCreator].
+ * The [proofs] of a credential request and the [keys] they prove, one of which the issued credential has to be bound
+ * to. [keys] is empty if unknown, e.g. when the key attestation loader chooses the key, see [AttestationProofCreator].
  */
 data class CreatedProof(
     val proofs: CredentialRequestProofContainer,
-    val key: CryptoPublicKey?,
+    val keys: Set<CryptoPublicKey>,
 )
 
 /**
@@ -302,7 +302,7 @@ class JwtProofCreator(
                     ).getOrThrow().jws
                 )
             ),
-            key = key.publicKey,
+            keys = setOf(key.publicKey),
         )
     }
 
@@ -338,7 +338,7 @@ class JwtProofCreator(
  * key attestation if the issuer has a Nonce Endpoint (Appendix F.3).
  *
  * With a [keySupplier], the attestation has to attest exactly its key. Without one, [loadKeyAttestation] chooses the
- * key, and [CreatedProof.key] is `null`.
+ * key, and [CreatedProof.keys] is empty.
  *
  * Creating the proof fails if [loadKeyAttestation] fails. Creates no proof if the issuer does not accept the
  * `attestation` proof type for the requested credential.
@@ -406,7 +406,7 @@ class AttestationProofCreator(
         key?.let { keyAttestation.requireAttests(it) }
         return CreatedProof(
             proofs = CredentialRequestProofContainer(attestation = setOf(keyAttestation.jws)),
-            key = key?.publicKey,
+            keys = setOfNotNull(key?.publicKey),
         )
     }
 }
