@@ -7,10 +7,36 @@ processing. Adds typed presentation requests (`RequestedCredential`, `RequestedP
 available, claim alternatives, and credential sets, replacing the deprecated `RequestOptionsCredential`. Supports the
 extended device requests of ISO/IEC DIS 18013-5:2026 (use cases, alternative data elements, issuer identifiers) in the
 wallet and the verifier, with their rules in `openid-data-classes` and matches and submissions keyed by `DocRequestId`,
-like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Credentials API.
+like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Credentials API. Adds a module for usage
+in Swift apps called `vck-ios`.
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
+- iOS:
+    - Add module `vck-ios` and the root `Package.swift`, publishing `VckIos.xcframework` as Swift package from this
+      repository, moved from `a-sit-plus/vck-ios` with its Swift code bundled by SKIE: Adapters for `SecKey`,
+      `SecCertificate` and `NSData`, builders for `HolderAgent` and `OpenId4VpHolder`, factories with Swift default
+      arguments, `HttpExchange.run(as:)`, `SwiftCredentialStore`, and Swift wrappers for suspend callbacks. The Kotlin
+      package is now `at.asitplus.wallet.ios`, Swift names are unchanged
+    - Add `JoseCodec` and `CoseCodec` to encode and decode any serializable type from Swift, and `JwsCompactCodec` to
+      parse a compact JWS with any serializable payload
+    - Add `KotlinDefaults` for Swift with Kotlin's defaults that Swift can not construct (`mapStore`, `ephemeralKey`,
+      `ephemeralKeyWithSelfSignedCert`), and `DurationBridge` to pass seconds to `Duration` parameters
+    - BREAKING: Compared to `a-sit-plus/vck-ios`:
+        - Remove `VckSerializer`, use `JoseCodec` and `CoseCodec`, e.g.
+          `JoseCodec<IssuerMetadata>(serializer: IssuerMetadata.companion.serializer())`, and `JwsCompactCodec` for
+          compact JWS, e.g. `JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())`
+        - `OpenId4VpHolderBuilder`, `OpenId4VciClientAdapter` and `OpenId4VciClientDefaults` no longer have a
+          `remoteResourceRetriever` (see the removals below)
+        - Remove the deprecated `OpenId4VciClientAdapter(keyMaterial:loadKeyAttestation:...)`, use
+          `proofCreators: [JwtProofCreator(...), AttestationProofCreator(...)]`, its `service`, and the aliases
+          `WalletServiceAdapter` and `WalletServiceDefaults`
+        - `SubjectCredentialStoreAdapter` implements only `getCredentials` and `storeCredential(entry:)`, like
+          `SubjectCredentialStore`
+        - `OpenId4VciClientAdapter` has no `clientId` any more: pass it to `JwtProofCreator(keyMaterial:clientId:...)`,
+          which now requires it, and to `protocolClient(clientId:...)`, which no longer takes an `oauth2Client` (use
+          `OpenId4VciProtocolClient.create(vciClient:oauth2Client:...)` for that)
+        - The demo `BasicWallet`, `BasicWalletFactory` and `WalletProviderClient` are not part of VC-K
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in
