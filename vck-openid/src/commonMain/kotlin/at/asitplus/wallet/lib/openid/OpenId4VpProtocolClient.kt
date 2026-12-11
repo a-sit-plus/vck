@@ -17,6 +17,7 @@ import at.asitplus.wallet.lib.oauth2.LazyExchange
 import at.asitplus.wallet.lib.oauth2.PlainExchange
 import at.asitplus.wallet.lib.oauth2.ValueExchange
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import io.github.aakira.napier.Napier
 import io.ktor.http.*
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -151,6 +152,8 @@ class OpenId4VpProtocolClient(
 
     private fun RequestParser.ParsedRequest.ByReference.toHttpRequest(): PreparedHttpRequest {
         val accept = HttpHeaders.Accept to listOf(MediaTypes.Application.AUTHZ_REQ_JWT)
+        Napier.i("prepareAuthorizationResponse: fetches request object with ${method.value} from $uri")
+        Napier.v { "prepareAuthorizationResponse: request object parameters $requestObjectParameters" }
         return if (method == HttpMethod.Post) PreparedHttpRequest(
             url = uri,
             method = HttpMethod.Post,

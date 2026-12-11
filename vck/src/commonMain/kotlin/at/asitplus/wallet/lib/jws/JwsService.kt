@@ -484,7 +484,7 @@ class DecryptJweSymmetric(
         jweObject: JweEncrypted,
     ) = catching {
         val header = jweObject.header
-        header.algorithm
+        val _ = header.algorithm
             ?: throw IllegalArgumentException("No algorithm in JWE header")
         val enc = header.encryption
             ?: throw IllegalArgumentException("No encryption in JWE header")

@@ -69,6 +69,8 @@ class DummyValueProvider {
         else null
     )
 
+    /** Deprecated [OAuthDocumentDigest], as long as [at.asitplus.wallet.lib.rqes.RqesWalletService] takes it. */
+    @Suppress("DEPRECATION")
     fun buildDocumentDigests(): List<OAuthDocumentDigest> = (1..Random.nextInt(10)).map {
         OAuthDocumentDigest(
             hash = uuid4().bytes.encodeToString(Base64UrlStrict).decodeToByteArray(Base64UrlStrict),

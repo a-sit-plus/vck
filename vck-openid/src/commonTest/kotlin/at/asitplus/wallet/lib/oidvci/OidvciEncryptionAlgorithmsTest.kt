@@ -114,7 +114,8 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
     } - {
         test("wallet encrypts credential request and decrypts credential response") {
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)

@@ -63,35 +63,33 @@ data class DocRequestInfo(
         other as DocRequestInfo
 
         if (alternativeDataElements != other.alternativeDataElements) return false
+        if (!issuerIdentifiers.contentEqualsElementwise(other.issuerIdentifiers)) return false
         if (uniqueDocSetRequired != other.uniqueDocSetRequired) return false
-        if (issuerIdentifiers != null && other.issuerIdentifiers != null) {
-            if (issuerIdentifiers.size != other.issuerIdentifiers.size) return false
-            if (!issuerIdentifiers.zip(other.issuerIdentifiers).all {
-                (a, b) -> a.contentEquals(b)
-            }) return false
-        } else if (issuerIdentifiers != other.issuerIdentifiers) return false
-
         if (maximumResponseSize != other.maximumResponseSize) return false
         if (zkRequest != other.zkRequest) return false
         if (docResponseEncryption != other.docResponseEncryption) return false
-        if (euWrprc != null && other.euWrprc != null) {
-            if (!euWrprc.contentEquals(other.euWrprc)) return false
-        } else if (euWrprc != other.euWrprc) return false
+        // arrays compare by identity with `==` on every platform, so compare their content
+        if (!euWrprc.contentEquals(other.euWrprc)) return false
 
         return true
     }
 
     override fun hashCode(): Int {
         var result = alternativeDataElements?.hashCode() ?: 0
-        result = 31 * result + (uniqueDocSetRequired?.hashCode() ?: 0)
         result = 31 * result + (issuerIdentifiers?.fold(1) { acc, arr -> 31 * acc + arr.contentHashCode() } ?: 0)
+        result = 31 * result + (uniqueDocSetRequired?.hashCode() ?: 0)
         result = 31 * result + (maximumResponseSize?.hashCode() ?: 0)
         result = 31 * result + (zkRequest?.hashCode() ?: 0)
         result = 31 * result + (docResponseEncryption?.hashCode() ?: 0)
-        result = 31 * result + (euWrprc?.contentHashCode() ?: 0)
+        result = 31 * result + euWrprc.contentHashCode()
         return result
     }
 }
+
+/** Compares the arrays of both lists by content, which `List.equals` does not, as it compares arrays by identity. */
+private fun List<ByteArray>?.contentEqualsElementwise(other: List<ByteArray>?): Boolean =
+    if (this == null || other == null) this === other
+    else size == other.size && indices.all { this[it].contentEquals(other[it]) }
 
 /**
  * Part of the ISO/IEC DIS 18013-5:2026 standard: Additional document request info (10.2.4)

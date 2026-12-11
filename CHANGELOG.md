@@ -11,6 +11,15 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
 
 - Core:
     - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
+    - Logs each step of the OpenID4VCI, OpenID4VP, OAuth 2.0, Digital Credentials API and RQES flows at level info,
+      with a summary of identifiers such as `client_id`, `grant_type` or credential configuration IDs, but without
+      secrets or personal data
+    - Logs the details of each step at level verbose, i.e. token requests and responses, authorization headers,
+      codes, PKCE verifiers, nonces, credentials, presentations and validation reports, and the reasons for rejected
+      tokens and grants: enable level verbose only where logs are protected like these secrets
+    - Exception messages, and so the `error_description` of OAuth 2.0 error responses, no longer contain access
+      tokens, `Authorization` headers, token requests, authorization or pre-authorized codes, PKCE verifiers or
+      credentials, which are logged at level verbose instead
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
     - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in
@@ -432,6 +441,8 @@ like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Cr
     - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
       1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see
       `toPlainJwtSupportedCredentialFormat`
+    - `CredentialAuthorizationServiceStrategy.validateAuthorizationDetails` rejects authorization details with
+      `invalid_authorization_details` if any of them is invalid, as RFC 9396 requires, not only if all of them are
 - OpenID for Verifiable Credential Issuance client:
     - For `OpenId4VciProtocolClient` switch position of constructor arguments `vciClient` and `oauth2Client` which is
       renamed to `oauth2ProtocolClient` deprecating the old constructor

@@ -237,7 +237,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         popAudience = authorizationServer,
         issuerMetadata = issuerMetadata,
     ) {
-        Napier.i("requestTokenWithPreAuthorizedCode")
         val hasScope = scope != null
         oAuth2Client.createTokenRequestParameters(
             state = uuid4().toString(),
@@ -272,8 +271,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         popAudience = authorizationServer,
         issuerMetadata = issuerMetadata,
     ) {
-        Napier.i("requestTokenWithAuthCode")
-        Napier.d("requestTokenWithAuthCode: $url")
         val authnResponse = Url(url).decodeFromQuery<AuthenticationResponseParameters>()
         val code = authnResponse.code
             ?: throw Exception("No authn code in $url")
@@ -308,8 +305,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         popAudience = oauthMetadata.issuer,
         issuerMetadata = issuerMetadata,
     ) {
-        Napier.i("refreshCredential")
-        Napier.d("refreshCredential: $refreshToken")
         val hasScope = scope != null
         oAuth2Client.createTokenRequestParameters(
             authorization = AuthorizationForToken.RefreshToken(refreshToken),
@@ -341,7 +336,8 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         val url = oauthMetadata.tokenEndpoint
             ?: throw IllegalArgumentException("No tokenEndpoint in $oauthMetadata")
         val request = createRequest()
-        Napier.i("postToken: $url with $request")
+        Napier.i("postToken: $url, grant_type=${request.grantType}")
+        Napier.v { "postToken: $request" }
         AuthenticatedExchange(
             client = this,
             authentication = Authentication.Client(oauthMetadata, popAudience, issuerMetadata),
@@ -353,10 +349,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
                     joseCompliantSerializer.decodeFromString<TokenResponseParameters>(response.body),
                     response.headers[HttpHeaders.DPoPNonce],
                     response.headers[HttpHeaders.OAuthClientAttestationChallenge]
-                ).also {
-                    Napier.i("Received token response")
-                    Napier.d("Received token response $it")
-                }
+                )
             },
         )
     }
@@ -459,7 +452,8 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
     ): OpenUrlForAuthnRequest = URLBuilder(authorizationEndpointUrl).also { builder ->
         parameters.forEach { builder.parameters.append(it.key, it.value) }
     }.build().toString().let {
-        Napier.i("Provisioning starts by returning URL to open: $it")
+        Napier.i("authorizationUrl: $authorizationEndpointUrl")
+        Napier.v { "authorizationUrl: $it" }
         OpenUrlForAuthnRequest(it, state)
     }
 
@@ -485,7 +479,8 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
     ): HttpExchange<TokenIntrospectionResponse> = LazyExchange {
         val url = oauthMetadata.introspectionEndpoint
             ?: throw InvalidToken("No introspection endpoint found in Authorization Server metadata")
-        Napier.i("callTokenIntrospection: $url with $request")
+        Napier.i("callTokenIntrospection: $url")
+        Napier.v { "callTokenIntrospection: $request" }
         AuthenticatedExchange(
             client = this,
             authentication = Authentication.Client(oauthMetadata, popAudience, issuerMetadata),

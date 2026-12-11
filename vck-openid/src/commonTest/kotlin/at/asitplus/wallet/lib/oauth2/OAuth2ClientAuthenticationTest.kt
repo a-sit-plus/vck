@@ -720,7 +720,7 @@ val OAuth2ClientAuthenticationTest by matrixSuite {
                     it.authenticationFor(it.client, it.clientKey),
                 ).getOrThrow()
                 // assert on the reason, so this does not silently pass on a client binding mismatch
-            }.description.shouldNotBeNull() shouldContain "code verifier"
+            }.description.shouldNotBeNull() shouldContain "code_verifier missing"
         }
 
         test("advertise S256 as the only supported code_challenge_method") {

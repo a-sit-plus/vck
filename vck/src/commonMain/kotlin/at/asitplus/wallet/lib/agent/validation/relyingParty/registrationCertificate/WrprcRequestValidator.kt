@@ -4,16 +4,12 @@ import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.etsi.relyingParty.WrpClaimPathSegment
-import at.asitplus.etsi.relyingParty.WrpClaimPathSegment.AllElements
-import at.asitplus.etsi.relyingParty.WrpClaimPathSegment.Index
-import at.asitplus.etsi.relyingParty.WrpClaimPathSegment.Name
+import at.asitplus.etsi.relyingParty.WrpClaimPathSegment.*
 import at.asitplus.etsi.relyingParty.WrpCredential
 import at.asitplus.etsi.relyingParty.WrpCredentialMetaDomain
 import at.asitplus.etsi.relyingParty.WrpPayload
 import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment
-import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.IndexSegment
-import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.NameSegment
-import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.NullSegment
+import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.*
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -186,6 +182,4 @@ fun CredentialPresentationRequest.toWrpCredentialRequest() = when (this) {
     is CredentialPresentationRequest.IsoDeviceRetrieval -> this.deviceRequest.docRequests.map {
         WrpCredentialRequest.WrpDocRequest(it)
     }
-
-    else -> throw Throwable("Unsupported CredentialPresentationRequest $this")
 }

@@ -27,7 +27,7 @@ class EtsiRfc5646LanguageTagSerializer : KSerializer<Rfc5646LanguageTag> {
         decoder.decodeString().let { decodedLanguageTag ->
             decodedLanguageTag.lowercase().also { normalizedLanguageTag ->
                 if (normalizedLanguageTag != decodedLanguageTag) {
-                    Napier.w("Expected language tag to be lowercase for ETSI compliance, but was $decodedLanguageTag")
+                    Napier.d("Expected language tag to be lowercase for ETSI compliance, but was $decodedLanguageTag")
                 }
             }
         }

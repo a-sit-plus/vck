@@ -39,6 +39,8 @@ import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.data.toJsonElement
 import at.asitplus.wallet.lib.extensions.toView
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
@@ -85,7 +87,7 @@ val AgentRevocationTest by matrixSuite {
             it.issuerCredentialStore.revokeCredentialsWithIndexes(listOf(0U))
 
             val statusListAggregation = it.statusListIssuer.provideStatusListAggregation()
-            statusListAggregation.statusLists.size should { it >= 1 }
+            statusListAggregation.statusLists.size.shouldBeGreaterThanOrEqual(1)
         }
 
         "issued jwt should have same status list as provided token when asking for jwt" {

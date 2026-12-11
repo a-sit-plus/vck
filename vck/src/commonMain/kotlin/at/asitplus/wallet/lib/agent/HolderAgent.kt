@@ -32,6 +32,7 @@ import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.ValidityPeriod
 import at.asitplus.wallet.lib.validation.firstRejection
 import at.asitplus.wallet.lib.validation.validityPeriod
+import io.github.aakira.napier.Napier
 import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Clock
@@ -202,6 +203,8 @@ class HolderAgent private constructor(
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<PreparedCredentialStorage> = catching {
         validate(credential, policy, expectedHolderKeys).let {
+            Napier.i("prepareCredentialStorage: ${credential::class.simpleName}, decision=${it.report.decision}")
+            Napier.v(it.report.firstRejection()) { "prepareCredentialStorage: $credential, report=${it.report}" }
             PreparedCredentialStorage(credential, it, renewalInfo, it.boundKey())
         }
     }
@@ -230,6 +233,8 @@ class HolderAgent private constructor(
             policy = policy.boundToHolder(),
             context = CredentialValidationContext(scheme.credentialIdentifier(input), expectedHolderKeys)
         )
+        Napier.i("prepareCredentialStorage: ${input::class.simpleName}, decision=${validation.report.decision}")
+        Napier.v(validation.report.firstRejection()) { "prepareCredentialStorage: $input, report=${validation.report}" }
         PreparedCredentialStorage(
             credential = validation.unacceptedCredential?.let { input.toStoreCredentialInput(it, scheme) },
             validation = validation,
@@ -316,6 +321,8 @@ class HolderAgent private constructor(
     suspend fun storeAccepted(
         prepared: PreparedCredentialStorage,
     ): KmmResult<CredentialStorageResult> = catching {
+        Napier.i("storeAccepted: decision=${prepared.validation.report.decision}")
+        Napier.v(prepared.validation.report.firstRejection()) { "storeAccepted: ${prepared.validation.report}" }
         CredentialStorageResult(
             validation = prepared.validation,
             storedEntry = prepared.validation.credential?.let {
@@ -336,6 +343,8 @@ class HolderAgent private constructor(
     suspend fun storeAfterUserConsent(
         prepared: PreparedCredentialStorage,
     ): KmmResult<CredentialStorageResult> = catching {
+        Napier.i("storeAfterUserConsent: decision=${prepared.validation.report.decision}")
+        Napier.v(prepared.validation.report.firstRejection()) { "storeAfterUserConsent: ${prepared.validation.report}" }
         prepared.validation.unacceptedCredential
             ?: throw prepared.validation.report.firstRejection()
                 ?: IllegalArgumentException("The credential is not intact")
@@ -415,7 +424,8 @@ class HolderAgent private constructor(
         is CredentialValidationInput.VcJwt -> vcType
         is CredentialValidationInput.SdJwtVc -> sdJwtType
         is CredentialValidationInput.IsoMdoc -> isoDocType
-    } ?: throw IllegalArgumentException("Scheme $this does not support the representation of $input")
+    } ?: throw IllegalArgumentException("Scheme $this does not support the representation of ${input::class.simpleName}")
+        .also { Napier.v { "prepareCredentialStorage: scheme $this does not support $input" } }
 
     /** The credential of [input] to store, from what its validation decoded, see [prepareCredentialStorage]. */
     private fun CredentialValidationInput.toStoreCredentialInput(
@@ -500,6 +510,8 @@ class HolderAgent private constructor(
     override suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
     ): KmmResult<CredentialMatchingResult<StoreEntry>> = catching {
+        Napier.i("matchPresentationRequestAgainstCredentialStore: ${presentationRequest::class.simpleName}")
+        Napier.v { "matchPresentationRequestAgainstCredentialStore: $presentationRequest" }
         when (presentationRequest) {
             is CredentialPresentationRequest.DCQLRequest -> DCQLMatchingResult(
                 presentationRequest = presentationRequest,
@@ -523,7 +535,10 @@ class HolderAgent private constructor(
     ): KmmResult<PresentationResponseParameters> = presentationResponseCreator.create(
         request = request,
         credentialPresentation = credentialPresentation,
-    )
+    ).also {
+        Napier.i("createPresentation: ${credentialPresentation::class.simpleName}, success=${it.isSuccess}")
+        Napier.v(it.exceptionOrNull()) { "createPresentation: $request, $credentialPresentation" }
+    }
 
     suspend fun matchDeviceRetrievalAgainstCredentialStore(
         deviceRequest: DeviceRequest,

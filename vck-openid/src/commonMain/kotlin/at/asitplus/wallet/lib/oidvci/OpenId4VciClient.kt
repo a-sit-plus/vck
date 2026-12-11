@@ -54,6 +54,7 @@ import at.asitplus.wallet.lib.oidvci.OpenId4VciServer.CredentialResponse
 import at.asitplus.wallet.lib.openid.getUserSignatureCancellationException
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import com.benasher44.uuid.uuid4
+import io.github.aakira.napier.Napier
 import io.ktor.http.*
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -253,7 +254,7 @@ class OpenId4VciClient @JvmOverloads constructor(
     @Deprecated(
         "Moved to companion object",
         ReplaceWith(
-            "Companion.selectSupportedCredentialFormat(requestOptions, metadata)",
+            "OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, metadata)",
             "at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion"
         )
     )
@@ -548,11 +549,18 @@ class OpenId4VciClient @JvmOverloads constructor(
             "Holder binding is required, but no supported proof could be created"
         }
         val holderBindingRequired = bindingRequiredByIssuer || proof != null
+        val parameters = credentialRequestParameters.copy(
+            proofs = proof?.proofs,
+            credentialResponseEncryption = encryptionService.credentialResponseEncryption(metadata)
+        )
+        Napier.i(
+            "createCredential: credential_configuration_id=$credentialConfigurationId, " +
+                    "credential_identifier=${credentialRequestParameters.credentialIdentifier}, " +
+                    "proof=${proof != null}, response_encryption=${parameters.credentialResponseEncryption != null}"
+        )
+        Napier.v { "createCredential: $parameters" }
         return RequestWithProof(
-            parameters = credentialRequestParameters.copy(
-                proofs = proof?.proofs,
-                credentialResponseEncryption = encryptionService.credentialResponseEncryption(metadata)
-            ),
+            parameters = parameters,
             proofKeys = proof?.keys.orEmpty(),
             holderBindingRequired = holderBindingRequired,
         )
@@ -646,6 +654,13 @@ class OpenId4VciClient @JvmOverloads constructor(
                 onSuccess = { ReceivedCredential.Decoded(it, request.proofKeys, request.holderBindingRequired) },
                 onFailure = { ReceivedCredential.Undecodable(it) },
             )
+        }.also { credentials ->
+            Napier.i(
+                "decodeCredentialResponse: encrypted=${response is CredentialResponse.Encrypted}, " +
+                        "credentials=${credentials.size}, " +
+                        "undecodable=${credentials.count { it is ReceivedCredential.Undecodable }}"
+            )
+            Napier.v { "decodeCredentialResponse: $credentials" }
         }
     }
 

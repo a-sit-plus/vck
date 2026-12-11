@@ -173,7 +173,7 @@ class WalletEncryptionService @JvmOverloads constructor(
             throw InvalidEncryptionParameters("Issuer sent encrypted response, we can't decode it")
         val decrypted = decryptCredentialResponse(input).getOrElse {
             throw InvalidEncryptionParameters("Decryption of response failed", it)
-        }.also { Napier.d("decrypt got $it") }
+        }
         joseCompliantSerializer.decodeFromString<CredentialResponseParameters>(decrypted.payload)
     }
 

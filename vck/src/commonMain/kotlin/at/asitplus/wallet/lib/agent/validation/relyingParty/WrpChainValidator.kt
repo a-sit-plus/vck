@@ -21,7 +21,6 @@ internal fun requireChainToAnchor(
 ) {
     val now = timeScope.now
     val leeway = timeScope.timeLeeway
-    Napier.d("Received chain with ${chain.size} certificate(s).")
     require(chain.isNotEmpty()) { "Certificate chain is empty." }
 
     chain.forEach { certificate ->
@@ -51,5 +50,4 @@ internal fun requireChainToAnchor(
     if (trusted.none { it.encodeToDer().contentEquals(topDer) }) {
         top.isTrustedBy(trusted.toList(), now, leeway).getOrThrow()
     }
-    Napier.d("Chain validation completed (full chain validity enforced).")
 }

@@ -26,6 +26,7 @@ import at.asitplus.wallet.lib.validation.RelyingPartyValidationResult
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.ValidationReport
+import io.github.aakira.napier.Napier
 import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
 
@@ -71,6 +72,11 @@ class DcApiHolder @JvmOverloads constructor(
     suspend fun startAuthorizationResponsePreparation(
         request: DcApiRequest,
     ): KmmResult<DcApiPreparationState> = catching {
+        Napier.i(
+            "startAuthorizationResponsePreparation: protocol=${request.protocol.protocol}, " +
+                    "calling_origin=${request.callingOrigin}"
+        )
+        Napier.v { "startAuthorizationResponsePreparation: $request" }
         when (request) {
             is OpenId4VpDcApiSigned -> DcApiPreparationState.OpenId4Vp(
                 openId4VpHolder.startAuthorizationResponsePreparation(request).getOrThrow()
@@ -103,6 +109,11 @@ class DcApiHolder @JvmOverloads constructor(
         request: DcApiRequest,
         policy: ValidationPolicy,
     ): KmmResult<DcApiRequestValidation> = catching {
+        Napier.i(
+            "startAuthorizationResponsePreparation: protocol=${request.protocol.protocol}, " +
+                    "calling_origin=${request.callingOrigin}"
+        )
+        Napier.v { "startAuthorizationResponsePreparation: $request" }
         when (request) {
             is OpenId4VpDcApiSigned -> openId4VpHolder.startAuthorizationResponsePreparation(request, policy)
                 .getOrThrow().toDcApi()
@@ -168,6 +179,11 @@ class DcApiHolder @JvmOverloads constructor(
         state: DcApiPreparationState,
         credentialPresentation: CredentialPresentation? = null,
     ): KmmResult<DigitalCredentialInterface> = catching {
+        Napier.i(
+            "finalizeAuthorizationResponse: protocol=${state.request.protocol.protocol}, " +
+                    "selected=${credentialPresentation != null}"
+        )
+        Napier.v { "finalizeAuthorizationResponse: $credentialPresentation" }
         when (state) {
             is DcApiPreparationState.OpenId4Vp -> {
                 val presentation = credentialPresentation ?: defaultPresentation(state).getOrElse {

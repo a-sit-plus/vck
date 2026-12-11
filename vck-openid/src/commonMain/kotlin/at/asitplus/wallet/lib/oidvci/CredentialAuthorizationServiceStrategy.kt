@@ -66,15 +66,20 @@ class CredentialAuthorizationServiceStrategy @JvmOverloads constructor(
         }.joinToString(" ")
         .takeIf { it.isNotBlank() }
 
+    /**
+     * Rejects [authorizationDetails] if there are none, or if any of them is invalid: the AS "MUST abort processing
+     * [...] if any of the following are true of the objects in the authorization_details structure"
+     * ([RFC 9396, 5.](https://www.rfc-editor.org/rfc/rfc9396#section-5)).
+     */
     @Throws(InvalidAuthorizationDetails::class)
     override fun validateAuthorizationDetails(
         authorizationDetails: Collection<AuthorizationDetails>,
     ) {
-        authorizationDetails
-            .filter { it.validate() }
-            .ifEmpty {
-                throw InvalidAuthorizationDetails("Invalid authorization details")
-            }
+        if (authorizationDetails.isEmpty())
+            throw InvalidAuthorizationDetails("No authorization details")
+        authorizationDetails.firstOrNull { !it.validate() }?.let {
+            throw InvalidAuthorizationDetails("Invalid authorization details: $it")
+        }
     }
 
     /**

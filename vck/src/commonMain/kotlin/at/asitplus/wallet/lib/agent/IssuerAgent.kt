@@ -122,6 +122,8 @@ class IssuerAgent constructor(
     override suspend fun issueCredential(
         credential: CredentialToBeIssued,
     ): KmmResult<Issuer.IssuedCredential> = catching {
+        Napier.i("issueCredential: ${credential.logSummary()}")
+        Napier.v { "issueCredential: $credential" }
         val issuanceDate = clock.now().minus(issuanceOffset.absoluteValue).truncateToSeconds()
         when (credential) {
             is CredentialToBeIssued.Iso -> issueMdoc(credential, issuanceDate)
@@ -164,7 +166,6 @@ class IssuerAgent constructor(
                 serializer = MobileSecurityObject.serializer(),
             ).getOrThrow(),
         )
-        Napier.i("issueMdoc: $issuerSigned")
         return Issuer.IssuedCredential.Iso(
             issuerSigned = issuerSigned,
             scheme = credential.scheme,
@@ -198,7 +199,6 @@ class IssuerAgent constructor(
         ).getOrElse {
             throw IllegalStateException("Could not sign VC", it)
         }
-        Napier.i("issueVc: $vcInJws")
         return Issuer.IssuedCredential.VcJwt(
             vc = vc,
             signedVcJws = vcInJws,
@@ -247,7 +247,6 @@ class IssuerAgent constructor(
             throw IllegalStateException("Could not sign SD-JWT", it)
         }
         val sdJwtSigned = SdJwtSigned.issued(jws.jws, disclosures.toList())
-            .also { Napier.i("issueVcSd: $it") }
         return Issuer.IssuedCredential.VcSdJwt(
             sdJwtVc = vcSdJwt,
             signedSdJwtVc = sdJwtSigned,
@@ -268,3 +267,10 @@ class IssuerAgent constructor(
         jwtId = id
     )
 }
+
+/** Identifies the credential without logging its claims or the holder's key. */
+private fun CredentialToBeIssued.logSummary() = when (this) {
+    is CredentialToBeIssued.Iso -> "doctype=${scheme.isoDocType}"
+    is CredentialToBeIssued.VcJwt -> "type=${scheme.vcType}"
+    is CredentialToBeIssued.VcSd -> "vct=${scheme.sdJwtType}"
+} + ", expiration=$expiration"

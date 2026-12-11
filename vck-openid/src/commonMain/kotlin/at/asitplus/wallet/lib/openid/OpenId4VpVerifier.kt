@@ -27,6 +27,7 @@ import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import io.ktor.http.*
 import kotlin.jvm.JvmOverloads
@@ -127,6 +128,12 @@ class OpenId4VpVerifier @JvmOverloads constructor(
         requestOptions: OpenId4VpRequestOptions,
         creationOptions: CreationOptions,
     ): KmmResult<CreatedRequest> = catching {
+        Napier.i(
+            "createAuthnRequest: client_id=${clientIdScheme.clientId}, " +
+                    "response_mode=${requestOptions.responseMode.stringRepresentation}, " +
+                    "creation_options=${creationOptions::class.simpleName}"
+        )
+        Napier.v { "createAuthnRequest: $requestOptions, $creationOptions" }
         when (creationOptions) {
             is CreationOptions.Query -> {
                 require(clientIdScheme !is CertificateHash && clientIdScheme !is CertificateSanDns) {
@@ -210,11 +217,12 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     suspend fun validateAuthnResponse(
         input: ResponseParametersFrom,
     ): KmmResult<AuthnResponseResult> = catching {
-        Napier.d("validateAuthnResponse: $input")
         with(responseProcessor.consume(input, externalId = null)) {
             // the request has been consumed, so a response over the wrong transport ends it, too
             validateTransport(input)
             if (error != null) {
+                Napier.i("validateAuthnResponse: error=${error.error}")
+                Napier.v { "validateAuthnResponse: $error for $request" }
                 AuthnResponseResult.Error(error, request)
             } else {
                 val validation = vpTokenValidator.validateVpToken(
@@ -224,6 +232,8 @@ class OpenId4VpVerifier @JvmOverloads constructor(
                     expectedOrigin = CheckOutcome.NotApplicable,
                     session = session,
                 )
+                Napier.i("validateAuthnResponse: decision=${validation.report.decision}")
+                Napier.v(validation.report.firstRejection()) { "validateAuthnResponse: ${validation.report}" }
                 AuthnResponseResult.Success(
                     request = request,
                     validationReport = validation.report,

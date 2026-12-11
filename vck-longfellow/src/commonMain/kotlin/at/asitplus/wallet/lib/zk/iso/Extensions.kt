@@ -20,7 +20,6 @@ import at.asitplus.wallet.lib.agent.discloseIssuedItem
 import at.asitplus.wallet.lib.cbor.SignCoseDetachedFun
 import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.zk.iso.LongfellowBackend.Companion.CIRCUIT_HASH_KEY
-import io.github.aakira.napier.Napier
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import org.multipaz.cbor.Cbor
@@ -28,8 +27,8 @@ import org.multipaz.cbor.DataItem
 import org.multipaz.mdoc.response.MdocDocument
 import org.multipaz.mdoc.zkp.ZkSystemParamValue
 import org.multipaz.request.MdocRequestedClaim
-import org.multipaz.mdoc.zkp.ZkSystemSpec as MultipazZkSystemSpec
 import org.multipaz.mdoc.zkp.ZkDocument as MultipazZkDocument
+import org.multipaz.mdoc.zkp.ZkSystemSpec as MultipazZkSystemSpec
 
 internal fun MultipazZkDocument.toZkDocument(): ZkDocument =
     coseCompliantSerializer.decodeFromByteArray(Cbor.encode(toDataItem()))
@@ -53,6 +52,7 @@ internal fun MultipazZkSystemSpec.copyWithParameters(
         }
     }
 }
+
 fun SessionTranscript.toMultipazSessionTranscript(): DataItem {
     val serialized = coseCompliantSerializer.encodeToByteArray(this)
     return Cbor.decode(serialized)
@@ -102,11 +102,9 @@ internal suspend fun StoreEntry.Iso.discloseRequestedClaims(
     val deviceNameSpaceBytes = ByteStringWrapper(DeviceNameSpaces(emptyMap()))
     val input = IsoDeviceSignatureInput(schemeIdentifier, deviceNameSpaceBytes)
     val deviceSignature = calculateIsoDeviceAuthenticationBytes(input, sessionTranscript).transform {
-        Napier.d("Device authentication signature input is ${it.toHexString()}")
         calculateIsoDeviceSignature(it, signDeviceAuthDetached)
-    }.getOrElse { e ->
-        Napier.w("Could not create DeviceAuth for presentation", e)
-        throw PresentationException(e)
+    }.getOrElse {
+        throw PresentationException(it)
     }
 
     return Document(
@@ -137,24 +135,25 @@ internal fun MultipazZkSystemSpec.toZkSystemSpec() = ZkSystemSpec(
     }
 )
 
-internal fun ZkSystemSpec.toMultipazZkSystemSpec(): MultipazZkSystemSpec = MultipazZkSystemSpec(id, system).also { spec ->
-    params.forEach { (key, value) ->
-        when (value) {
-            is String -> spec.addParam(key, value)
-            is Boolean -> spec.addParam(key, value)
-            is Double -> spec.addParam(key, value)
-            is Float -> spec.addParam(key, value.toDouble())
-            is Long -> spec.addParam(key, value)
-            is Int -> spec.addParam(key, value.toLong())
-            is Short -> spec.addParam(key, value.toLong())
-            is Byte -> spec.addParam(key, value.toLong())
-            else -> throw IllegalArgumentException(
-                "Cannot convert to Multipaz ZkSystemSpec due to unsupported parameter value type: " +
-                        "${value::class.simpleName ?: value::class} for key '$key'"
-            )
+internal fun ZkSystemSpec.toMultipazZkSystemSpec(): MultipazZkSystemSpec =
+    MultipazZkSystemSpec(id, system).also { spec ->
+        params.forEach { (key, value) ->
+            when (value) {
+                is String -> spec.addParam(key, value)
+                is Boolean -> spec.addParam(key, value)
+                is Double -> spec.addParam(key, value)
+                is Float -> spec.addParam(key, value.toDouble())
+                is Long -> spec.addParam(key, value)
+                is Int -> spec.addParam(key, value.toLong())
+                is Short -> spec.addParam(key, value.toLong())
+                is Byte -> spec.addParam(key, value.toLong())
+                else -> throw IllegalArgumentException(
+                    "Cannot convert to Multipaz ZkSystemSpec due to unsupported parameter value type: " +
+                            "${value::class.simpleName ?: value::class} for key '$key'"
+                )
+            }
         }
     }
-}
 
 internal fun MdocClaimReference.toMdocRequestedClaim(
     docType: String,

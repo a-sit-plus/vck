@@ -95,7 +95,7 @@ class IssuerEncryptionService @JvmOverloads constructor(
             throw InvalidEncryptionParameters("Client sent encrypted request, we can't decode it")
         val decrypted = decryptCredentialRequest(input).getOrElse {
             throw InvalidEncryptionParameters("Decryption of request failed", it)
-        }.also { Napier.d("decrypt got $it") }
+        }
         joseCompliantSerializer.decodeFromString<CredentialRequestParameters>(decrypted.payload)
     }
 
@@ -125,7 +125,6 @@ class IssuerEncryptionService @JvmOverloads constructor(
                 ?: throw InvalidEncryptionParameters("Unsupported enc: ${it.jweEncryptionString}")
             if (jweEnc !in supportedJweEncryptionAlgorithms)
                 throw InvalidEncryptionParameters("Unsupported enc: ${jweEnc.identifier}")
-            Napier.d("encrypting response for $recipientKey")
             OpenId4VciServer.CredentialResponse.Encrypted(
                 encryptCredentialResponse(
                     header = JweHeader(
