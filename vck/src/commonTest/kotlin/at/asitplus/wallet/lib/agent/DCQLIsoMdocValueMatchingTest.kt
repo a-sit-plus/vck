@@ -158,6 +158,9 @@ private object CborOnlyValueSerializer : KSerializer<CborOnlyValue> {
         if (encoder is JsonEncoder) throw SerializationException("CBOR only")
         encoder.encodeInt(0)
     }
-    override fun deserialize(decoder: Decoder) = CborOnlyValue.also { decoder.decodeInt() }
+    override fun deserialize(decoder: Decoder): CborOnlyValue {
+        val _ = decoder.decodeInt() // consumes the encoded value
+        return CborOnlyValue
+    }
 }
 

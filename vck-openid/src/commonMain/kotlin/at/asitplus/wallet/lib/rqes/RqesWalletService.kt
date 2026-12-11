@@ -68,7 +68,7 @@ class RqesWalletService(
      */
     suspend fun getCscAuthenticationDetails(
         signingCredential: SigningCredential,
-        documentDigests: Collection<OAuthDocumentDigest>,
+        @Suppress("DEPRECATION") documentDigests: Collection<OAuthDocumentDigest>,
         hashAlgorithm: Digest,
         documentLocation: Collection<DocumentLocation>? = null,
         signatureProperties: SignatureProperties = SignatureProperties(),
@@ -81,7 +81,7 @@ class RqesWalletService(
     )
 
     suspend fun getCscDocumentDigests(
-        documentDigests: Collection<OAuthDocumentDigest>,
+        @Suppress("DEPRECATION") documentDigests: Collection<OAuthDocumentDigest>,
         signatureAlgorithm: X509SignatureAlgorithm,
         signatureProperties: SignatureProperties = SignatureProperties(),
     ): DocumentDigest = DocumentDigest(
@@ -116,7 +116,7 @@ class RqesWalletService(
      */
     suspend fun createCredentialAuthenticationRequest(
         signingCredential: SigningCredential,
-        documentDigests: Collection<OAuthDocumentDigest>,
+        @Suppress("DEPRECATION") documentDigests: Collection<OAuthDocumentDigest>,
         redirectUrl: String = this.redirectUrl,
         hashAlgorithm: Digest,
         optionalParameters: OAuth2RqesParameters.Optional? = null,

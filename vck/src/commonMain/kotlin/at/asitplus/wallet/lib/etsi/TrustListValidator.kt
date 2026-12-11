@@ -36,7 +36,7 @@ fun X509Certificate.isTrustedBy(
 
     val valid = trustStore.filter { it.isValidAt(date, leeway) }
     val authorities = valid.filter { it.isCertificateAuthority }
-    authorities
+    val _ = authorities
         .asSequence()
         .map { it.isIssuerOf(this) }
         .firstOrNull { it.isSuccess }

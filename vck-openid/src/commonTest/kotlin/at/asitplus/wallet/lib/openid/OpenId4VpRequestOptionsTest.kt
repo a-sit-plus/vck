@@ -51,7 +51,7 @@ val OpenId4VpRequestOptionsTest by matrixSuite {
         val create = { OpenId4VpRequestOptions(presentationRequest = request, transactionData = listOf(transactionData)) }
 
         // OpenID4VP 1.0, IETF SD-JWT VC, "Transaction Data": wallets reject such requests
-        if (requireBinding) shouldNotThrowAny { create() } else shouldThrowAny { create() }
+        if (requireBinding) shouldNotThrowAny { val _ = create() } else shouldThrowAny { create() }
     }
 
     test("transaction data checks holder binding only for referenced queries") {

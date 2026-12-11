@@ -80,9 +80,9 @@ val OidvciProofsTest by matrixSuite {
             )
             // Without holder binding, both metadata parameters must be omitted.
             val metadataWithoutBinding = it.issuer.metadata.withoutKeyBinding()
-            val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, metadataWithoutBinding)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, metadataWithoutBinding)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
             val clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce
@@ -105,9 +105,9 @@ val OidvciProofsTest by matrixSuite {
                 ConstantIndex.AtomicAttribute2023,
                 ConstantIndex.CredentialRepresentation.PLAIN_JWT
             )
-            val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
             val clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce
@@ -134,18 +134,22 @@ private fun IssuerMetadata.withoutKeyBinding(): IssuerMetadata = copy(
                 supportedBindingMethods = null,
                 supportedProofTypes = null,
             )
+
             is SupportedCredentialFormatSdJwt -> format.copy(
                 supportedBindingMethods = null,
                 supportedProofTypes = null,
             )
+
             is SupportedCredentialFormatW3cVcJsonLd -> format.copy(
                 supportedBindingMethods = null,
                 supportedProofTypes = null,
             )
+
             is SupportedCredentialFormatW3cVcJwt -> format.copy(
                 supportedBindingMethods = null,
                 supportedProofTypes = null,
             )
+
             is SupportedCredentialFormatW3cVcJwtJsonLd -> format.copy(
                 supportedBindingMethods = null,
                 supportedProofTypes = null,

@@ -80,7 +80,7 @@ data class CscAuthorizationDetails(
      * An array composed of entries for every document to be signed. This applies for
      * array both cases, where are document is signed or a digest is signed
      */
-    @SerialName("documentDigests")
+    @Suppress("DEPRECATION") @SerialName("documentDigests")
     val documentDigests: Collection<OAuthDocumentDigest>,
 
     /**

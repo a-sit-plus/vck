@@ -254,7 +254,7 @@ class OpenId4VciClient @JvmOverloads constructor(
     @Deprecated(
         "Moved to companion object",
         ReplaceWith(
-            "Companion.selectSupportedCredentialFormat(requestOptions, metadata)",
+            "OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, metadata)",
             "at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion"
         )
     )
