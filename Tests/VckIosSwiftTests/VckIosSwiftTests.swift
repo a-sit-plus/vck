@@ -310,6 +310,8 @@ struct VckIosSwiftTests {
         }
     }
 
+    // HttpExchange.run(as:) needs iOS 15, the package supports iOS 14
+    @available(iOS 15, *)
     @Test func protocolClientFactories() async throws {
         let oauth2 = OAuth2Client.create(clientId: "https://custom.example/wallet")
         #expect(oauth2.clientId == "https://custom.example/wallet")
@@ -361,6 +363,8 @@ struct VckIosSwiftTests {
         _ = try IssuerMetadataValidator.create(clock: ClockAdapter.system)
     }
 
+    // HttpExchange.run(as:) needs iOS 15, the package supports iOS 14
+    @available(iOS 15, *)
     @Test func httpExchangeRunner() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
