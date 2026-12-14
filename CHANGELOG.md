@@ -45,6 +45,8 @@ in Swift apps called `vck-ios`.
         - `OpenId4VciClientAdapter` has no `clientId` any more: pass it to `JwtProofCreator(keyMaterial:clientId:...)`,
           which now requires it, and to `protocolClient(clientId:...)`, which no longer takes an `oauth2Client` (use
           `OpenId4VciProtocolClient.create(vciClient:oauth2Client:...)` for that)
+        - Remove `OpenId4VciClientDefaults.keyMaterial` and `OpenId4VciProtocolClientDefaults.dpopKeyMaterial`, use
+          `KotlinDefaults.ephemeralKey`
         - The demo `BasicWallet`, `BasicWalletFactory` and `WalletProviderClient` are not part of VC-K
 - Removals:
     - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes

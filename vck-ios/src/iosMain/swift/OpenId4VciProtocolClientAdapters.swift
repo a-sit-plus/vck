@@ -10,8 +10,6 @@ public enum OpenId4VciProtocolClientDefaults {
     public static var stateToCodeStore: MapStore { shared.stateToCodeStore }
     /// Signs pushed authorization requests with a fresh, self-signed key on each access.
     public static var signPushedAuthorizationRequest: SignJwtFun { shared.signPushedAuthorizationRequest }
-    /// A fresh key on each access.
-    public static var dpopKeyMaterial: KeyMaterial { shared.dpopKeyMaterial }
     /// Without trust anchors, signed issuer metadata is not trusted; see `IssuerMetadataValidator.create`.
     public static var issuerMetadataValidator: IssuerMetadataValidator { shared.issuerMetadataValidator }
 }
@@ -37,7 +35,7 @@ public extension OAuth2Client {
 }
 
 public extension OAuth2ProtocolClient {
-    /// `dpopKeyMaterial` defaults to the key of `clientAttestation`, else to a fresh key.
+    /// `dpopKeyMaterial` defaults to the key of `clientAttestation`, else to a fresh `KotlinDefaults.ephemeralKey`.
     static func create(
         oAuth2Client: OAuth2Client = .create(),
         clientAttestation: ClientAttestation? = nil,
@@ -50,7 +48,7 @@ public extension OAuth2ProtocolClient {
             oAuth2Client: oAuth2Client,
             clientAttestation: clientAttestation,
             dpopKeyMaterial: dpopKeyMaterial ?? clientAttestation?.keyMaterial
-                ?? OpenId4VciProtocolClientDefaults.dpopKeyMaterial,
+                ?? KotlinDefaults.ephemeralKey,
             randomSource: randomSource,
             verifyTokenIntrospectionJwt: verifyTokenIntrospectionJwt,
             clock: clock

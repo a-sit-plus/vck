@@ -2,7 +2,6 @@ import Foundation
 
 public enum OpenId4VciClientDefaults {
     private static var shared: OpenId4VciClientDefaultsBridge { OpenId4VciClientDefaultsBridge.shared }
-    public static var keyMaterial: KeyMaterial { shared.keyMaterial }
     public static var encryptionService: WalletEncryptionService { shared.encryptionService }
     public static var selectProofJwtKeyBinding: KotlinSuspendFunction1 { shared.selectProofJwtKeyBinding }
 }
