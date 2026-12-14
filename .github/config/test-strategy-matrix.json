@@ -15,6 +15,11 @@
       "os": "macos-latest",
       "name": "iosRunner",
       "testCommand": "./gradlew iosArm64MainKlibrary iosSimulatorArm64MainKlibrary iosSimulatorArm64Test"
+    },
+    {
+      "os": "macos-latest",
+      "name": "swiftRunner",
+      "testCommand": "./.github/scripts/test-swift-package.sh"
     }
   ]
 }

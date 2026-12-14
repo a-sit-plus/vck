@@ -27,7 +27,8 @@ in Swift apps called `vck-ios`.
       `SecCertificate` and `NSData`, builders for `HolderAgent` and `OpenId4VpHolder`, factories with Swift default
       arguments, `HttpExchange.run(as:)`, `SwiftCredentialStore`, and Swift wrappers for suspend callbacks. The Kotlin
       package is now `at.asitplus.wallet.ios`, Swift names are unchanged. The product `VckIos` contains both
-      targets; `import VckIosSwift` imports the Swift adapters and re-exports `VckIos`
+      targets; `import VckIosSwift` imports the Swift adapters and re-exports `VckIos`. Tested in
+      `Tests/VckIosSwiftTests`, in CI by the `swiftRunner` of the test matrix
     - Add `JoseCodec` and `CoseCodec` to encode and decode any serializable type from Swift, and `JwsCompactCodec` to
       parse a compact JWS with any serializable payload
     - Add `KotlinDefaults` for Swift with Kotlin's defaults that Swift can not construct (`mapStore`, `ephemeralKey`,

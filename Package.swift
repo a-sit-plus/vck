@@ -41,5 +41,10 @@ let package = Package(
             name: "VckIosSwift",
             dependencies: ["VckIos"]
         ),
+        // Run on an iOS simulator, e.g. with .github/scripts/test-swift-package.sh
+        .testTarget(
+            name: "VckIosSwiftTests",
+            dependencies: ["VckIosSwift"]
+        ),
     ]
 )

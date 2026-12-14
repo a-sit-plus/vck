@@ -232,7 +232,8 @@ exact: "10.0.0-alpha.1")`. Swift Package Manager only resolves pre-releases for 
 GitHub runs a manually dispatched workflow only if it exists on the default branch too.
 
 The Swift adapters in `Sources/VckIosSwift` are the target `VckIosSwift` of `Package.swift`, compiled by Swift
-Package Manager against the XCFramework, so only building the package checks them. The XCFramework has no x86_64
-simulator slice, so build the package for a concrete simulator (Xcode's
+Package Manager against the XCFramework. `.github/scripts/test-swift-package.sh` builds the debug XCFramework and
+runs their tests in `Tests/VckIosSwiftTests` on an arm64 iPhone simulator, as the `swiftRunner` of the test matrix
+does in CI. The XCFramework has no x86_64 simulator slice, so build the package for a concrete simulator (Xcode's
 scheme is `vck`), not for "Any iOS Simulator Device". Linking frameworks and running iOS tests
 (`./gradlew :vck-ios:iosSimulatorArm64Test`) requires macOS with Xcode.
