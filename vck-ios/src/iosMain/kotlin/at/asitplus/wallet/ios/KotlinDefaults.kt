@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.seconds
  * Building blocks that several Kotlin constructors use as defaults, and that Swift can not create with Kotlin's
  * default values: their constructors take a `Duration` (raw `Int64` bits in Swift), a Signum `EphemeralKey`, or
  * random identifiers. Each access returns a new instance, as each Kotlin default does. Swift uses the enum
- * `KotlinDefaults`, bundled into the framework.
+ * `KotlinDefaults` of the target `VckIosSwift`.
  */
 @ObjCName(swiftName = "KotlinDefaultsBridge")
 object KotlinDefaults {

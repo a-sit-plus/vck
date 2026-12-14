@@ -23,10 +23,11 @@ in Swift apps called `vck-ios`.
       credentials, which are logged at level verbose instead
 - iOS:
     - Add module `vck-ios` and the root `Package.swift`, publishing `VckIos.xcframework` as Swift package from this
-      repository, moved from `a-sit-plus/vck-ios` with its Swift code bundled by SKIE: Adapters for `SecKey`,
+      repository, moved from `a-sit-plus/vck-ios`, with its Swift code as target `VckIosSwift`: Adapters for `SecKey`,
       `SecCertificate` and `NSData`, builders for `HolderAgent` and `OpenId4VpHolder`, factories with Swift default
       arguments, `HttpExchange.run(as:)`, `SwiftCredentialStore`, and Swift wrappers for suspend callbacks. The Kotlin
-      package is now `at.asitplus.wallet.ios`, Swift names are unchanged
+      package is now `at.asitplus.wallet.ios`, Swift names are unchanged. The product `VckIos` contains both
+      targets; `import VckIosSwift` imports the Swift adapters and re-exports `VckIos`
     - Add `JoseCodec` and `CoseCodec` to encode and decode any serializable type from Swift, and `JwsCompactCodec` to
       parse a compact JWS with any serializable payload
     - Add `KotlinDefaults` for Swift with Kotlin's defaults that Swift can not construct (`mapStore`, `ephemeralKey`,

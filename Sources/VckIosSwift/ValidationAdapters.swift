@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 // Kotlin's Duration parameters reach Swift as raw Int64 bits; these factories take seconds instead,
 // and supply the Kotlin defaults that the Objective-C export drops.

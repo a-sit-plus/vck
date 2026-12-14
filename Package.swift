@@ -19,9 +19,10 @@ let package = Package(
         .iOS(.v14)
     ],
     products: [
+        // `import VckIosSwift` for the Swift adapters, which re-export the Kotlin API of `VckIos`
         .library(
             name: "VckIos",
-            targets: ["VckIos"]
+            targets: ["VckIos", "VckIosSwift"]
         )
     ],
     targets: [
@@ -34,6 +35,11 @@ let package = Package(
                 name: "VckIos",
                 url: "https://github.com/a-sit-plus/vck/releases/download/\(releaseVersion)/VckIos.xcframework.zip",
                 checksum: releaseChecksum
-            )
+            ),
+        // Swift adapters for what the Objective-C export of Kotlin can not express, e.g. default arguments
+        .target(
+            name: "VckIosSwift",
+            dependencies: ["VckIos"]
+        ),
     ]
 )

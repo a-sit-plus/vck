@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 /// Building blocks that several Kotlin constructors use as defaults, with Kotlin's default values, which Swift can not
 /// construct itself. Each access returns a new instance, as each Kotlin default does.

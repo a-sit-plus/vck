@@ -231,6 +231,8 @@ and creates a pre-release on GitHub. Then depend on it with `.package(url: "http
 exact: "10.0.0-alpha.1")`. Swift Package Manager only resolves pre-releases for requirements that name one.
 GitHub runs a manually dispatched workflow only if it exists on the default branch too.
 
-Swift code in `vck-ios/src/iosMain/swift` is compiled into the framework by SKIE when linking it, so only an
-XCFramework build checks it. Linking frameworks and running iOS tests (`./gradlew :vck-ios:iosSimulatorArm64Test`)
-requires macOS with Xcode.
+The Swift adapters in `Sources/VckIosSwift` are the target `VckIosSwift` of `Package.swift`, compiled by Swift
+Package Manager against the XCFramework, so only building the package checks them. The XCFramework has no x86_64
+simulator slice, so build the package for a concrete simulator (Xcode's
+scheme is `vck`), not for "Any iOS Simulator Device". Linking frameworks and running iOS tests
+(`./gradlew :vck-ios:iosSimulatorArm64Test`) requires macOS with Xcode.

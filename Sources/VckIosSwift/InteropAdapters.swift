@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 public extension Data {
     /// Copies this data into Kotlin-owned memory.

@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 // Factories with Kotlin's defaults, which the Objective-C export drops, for VC-K's OID4VCI protocol client.
 // Each client holds the state of one flow (PKCE, DPoP nonces, attestation challenges): use the same instances from
@@ -64,7 +65,7 @@ public extension OpenId4VciProtocolClient {
         issuerMetadataValidator: IssuerMetadataValidator = OpenId4VciProtocolClientDefaults.issuerMetadataValidator
     ) -> OpenId4VciProtocolClient {
         OpenId4VciProtocolClient(
-            vciClient: vciClient, oauth2Client: oauth2Client, issuerMetadataValidator: issuerMetadataValidator
+            oauth2ProtocolClient: oauth2Client, openId4VciClient: vciClient, issuerMetadataValidator: issuerMetadataValidator
         )
     }
 }

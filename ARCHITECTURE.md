@@ -168,11 +168,12 @@ Important areas:
   `HttpExchangeBridge` to send the requests of `HttpExchange`s with `URLSession`, `SuspendFunctionBridge` to call
   Kotlin suspend lambdas from Swift, and `JoseCodec`, `CoseCodec` and `JwsCompactCodec` to encode and decode any
   serializable type, also as payload of a compact JWS.
-- `vck-ios/src/iosMain/swift`
-  Swift code that SKIE bundles into the framework, for what Kotlin can not export: initializers and factories with
-  Swift default arguments (`OpenId4VciClientAdapter`, `ValidationPolicy.create`, `OAuth2Client.create`, ...),
-  `HttpExchange.run(as:)` with `URLSessionTransport`, `SwiftCredentialStore` with its `SubjectCredentialStoreAdapter`,
-  `SwiftSuspendFunction0`-`2` for Kotlin suspend callbacks, and `kotlinValue`/`swiftResult` to unwrap `KmmResult`s.
+- `Sources/VckIosSwift`
+  The Swift target `VckIosSwift` of `Package.swift`, which re-exports `VckIos`, for what Kotlin can not export:
+  initializers and factories with Swift default arguments (`OpenId4VciClientAdapter`, `ValidationPolicy.create`,
+  `OAuth2Client.create`, ...), `HttpExchange.run(as:)` with `URLSessionTransport`, `SwiftCredentialStore` with its
+  `SubjectCredentialStoreAdapter`, `SwiftSuspendFunction0`-`2` for Kotlin suspend callbacks, and
+  `kotlinValue`/`swiftResult` to unwrap `KmmResult`s.
 
 Keep protocol and credential logic out of this module: it only adapts existing VC-K APIs for Swift callers. Add Apple
 framework adapters here rather than in the other modules.

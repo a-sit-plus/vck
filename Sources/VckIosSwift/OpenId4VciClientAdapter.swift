@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 public enum OpenId4VciClientDefaults {
     private static var shared: OpenId4VciClientDefaultsBridge { OpenId4VciClientDefaultsBridge.shared }
@@ -11,7 +12,7 @@ public enum ClockAdapter {
     public static var system: KotlinClock { shared.system }
 }
 
-/// Native Swift defaults for `OpenId4VciClient`, bundled into the framework by SKIE.
+/// Native Swift defaults for `OpenId4VciClient`.
 public struct OpenId4VciClientAdapter {
     public let client: OpenId4VciClient
 

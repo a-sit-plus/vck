@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 /// Implement this protocol in Swift; the adapter supplies Kotlin's ObjC requirements.
 @available(iOS 13, macOS 10.15, watchOS 6, tvOS 13, *)

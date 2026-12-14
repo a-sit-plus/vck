@@ -54,3 +54,6 @@ metrics/
 .nvmrc
 
 .gitnexus
+
+# Swift Package Manager
+/.build/

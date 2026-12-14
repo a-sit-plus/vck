@@ -629,8 +629,8 @@ targets: [
 ]
 ```
 
-It ships `VckIos.xcframework`, which exports all VC-K modules and Signum to Swift via `import VckIos`, and adds
-helpers for Swift callers, e.g. `KeyMaterialAdapter.fromSecKey` to sign with a key held in the Keychain or Secure
+It ships `VckIos.xcframework`, which exports all VC-K modules and Signum to Swift, and the Swift target
+`VckIosSwift` with helpers for Swift callers. `import VckIosSwift` imports both, which gives e.g. `KeyMaterialAdapter.fromSecKey` to sign with a key held in the Keychain or Secure
 Enclave, `HolderAgentBuilder` and `OpenId4VpHolderBuilder`, factories with Swift default arguments like
 `ValidationPolicy.create` and `OpenId4VciClientAdapter`, `SwiftCredentialStore` to implement a credential store in
 Swift, and `HttpExchange.run(as:)` to send the requests of the protocol clients with `URLSession`:

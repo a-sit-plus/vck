@@ -1,4 +1,5 @@
 import Foundation
+import VckIos
 
 public extension TokenResponseParameters {
     /// Matches Kotlin's defaults, with required arguments first. `expires` and `interval` are in seconds, unlike the
