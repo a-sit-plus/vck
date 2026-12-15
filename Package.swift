@@ -5,8 +5,8 @@ import PackageDescription
 
 // Swift package for iOS apps: the `vck-ios` Gradle module, built as `VckIos.xcframework`, bundling all VC-K modules.
 // The "Publish Swift Package" workflow uploads the XCFramework to the GitHub release and sets both values below.
-let releaseVersion = "0.0.0"
-let releaseChecksum = "0000000000000000000000000000000000000000000000000000000000000000"
+let releaseVersion = "10.0.0-RC1"
+let releaseChecksum = "7ac175a636a61335597f34b0af3aec52ca6ab34fe96617abbf369f399e1c9c6a"
 
 // Local development: after `./gradlew :vck-ios:assembleVckIosDebugXCFramework`, an app that adds this checkout as a
 // local package uses that build instead of the release. Packages resolved from Git never contain `build/`.
