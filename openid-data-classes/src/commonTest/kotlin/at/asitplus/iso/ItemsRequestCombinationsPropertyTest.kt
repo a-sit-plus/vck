@@ -2,14 +2,13 @@ package at.asitplus.iso
 
 import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.subsetOf
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.bind
-import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.list
-import io.kotest.property.arbitrary.set
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 
@@ -65,9 +64,9 @@ private class Combinations(
 private fun Set<String>.elements() = mapTo(linkedSetOf()) { ElementReference(NAMESPACE, it) }
 
 private val combinations = Arb.bind(
-    Arb.set(Arb.element(names), 0..2),
-    Arb.list(Arb.set(Arb.element(names), 0..3), 1..4),
-    Arb.set(Arb.element(names), 0..2),
+    subsetOf(names, 0..2),
+    Arb.list(subsetOf(names, 0..3), 1..4),
+    subsetOf(names, 0..2),
 ) { common, options, intentToRetain -> Combinations(common, options, intentToRetain) }
 
 /** The names of the data elements requested in the `NameSpaces` of this request. */

@@ -2,6 +2,7 @@ package at.asitplus.openid.dcql
 
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.openid.CredentialFormatEnum
+import at.asitplus.subsetOf
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.property.Arb
@@ -10,7 +11,6 @@ import io.kotest.property.arbitrary.boolean
 import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.int
 import io.kotest.property.arbitrary.list
-import io.kotest.property.arbitrary.set
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -71,7 +71,7 @@ private val heldCredentials = arbitrary {
     HeldCredential(
         format = Arb.element(formats).bind(),
         type = Arb.element(types).bind(),
-        claims = Arb.set(Arb.element(names), 2..names.size).bind().associateWith { JsonPrimitive(valueOf(it)) },
+        claims = subsetOf(names, 2..names.size).bind().associateWith { JsonPrimitive(valueOf(it)) },
     )
 }
 
@@ -103,9 +103,9 @@ private fun claimsQuery(format: CredentialFormatEnum, name: String, values: List
 private fun credentialQueries(id: String) = arbitrary {
     val format = Arb.element(formats).bind()
     val type = Arb.element(types).bind()
-    val claimNames = if (Arb.int(0..3).bind() == 0) null else Arb.set(Arb.element(names), 1..3).bind().toList()
+    val claimNames = if (Arb.int(0..3).bind() == 0) null else subsetOf(names, 1..3).bind().toList()
     val claimSets = if (claimNames != null && Arb.boolean().bind()) {
-        Arb.list(Arb.set(Arb.element(claimNames), 1..claimNames.size), 1..2).bind()
+        Arb.list(subsetOf(claimNames, 1..claimNames.size), 1..2).bind()
             .map { set -> set.map { DCQLClaimsQueryIdentifier(it) } }
     } else null
     DCQLCredentialQuery(
@@ -125,7 +125,7 @@ private fun credentialQueries(id: String) = arbitrary {
 /** A credential set query of one or two options of the credential queries [ids]. */
 private fun credentialSetQueries(ids: List<String>) = arbitrary {
     DCQLCredentialSetQuery(
-        options = Arb.list(Arb.set(Arb.element(ids), 1..ids.size), 1..2).bind()
+        options = Arb.list(subsetOf(ids, 1..ids.size), 1..2).bind()
             .map { set -> set.map { DCQLCredentialQueryIdentifier(it) } }
             .toNonEmptyList(),
         required = Arb.boolean().bind(),
