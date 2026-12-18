@@ -1,6 +1,6 @@
 # Changelog
 
-Release 10.0.0 (unreleased):
+Release 10.0.0:
 
 Removes JSONPath as a dependency, because OpenID4VP relies on DCQL paths only. Strengthens implementation of SD-JWT
 processing. Adds typed presentation requests (`RequestedCredential`, `RequestedPresentation`) with claims requested if
