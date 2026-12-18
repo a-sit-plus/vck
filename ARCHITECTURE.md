@@ -173,7 +173,7 @@ Important areas:
   initializers and factories with Swift default arguments (`OpenId4VciClientAdapter`, `ValidationPolicy.create`,
   `OAuth2Client.create`, ...), `HttpExchange.run(as:)` with `URLSessionTransport`, `SwiftCredentialStore` with its
   `SubjectCredentialStoreAdapter`, `SwiftSuspendFunction0`-`2` for Kotlin suspend callbacks, and
-  `kotlinValue`/`swiftResult` to unwrap `KmmResult`s.
+  `kotlinValue` to unwrap `KmmResult`s, next to `swiftResult(as:)` of KmmResult itself.
 
 Keep protocol and credential logic out of this module: it only adapts existing VC-K APIs for Swift callers. Add Apple
 framework adapters here rather than in the other modules.

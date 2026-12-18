@@ -1,7 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catching
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
@@ -23,7 +23,7 @@ data class SignatureVerification(
     /** The certificate chain transported with the signed object, for the trust check, whether or not it verified. */
     val certificateChain: CertificateChain?,
     /** The key the signature verified with, `null` if it did not verify. */
-    val key: CryptoPublicKey?,
+    val key: PublicKey?,
 )
 
 /**
@@ -51,7 +51,7 @@ class SignatureCheck @JvmOverloads constructor(
     @JvmOverloads
     suspend fun verify(
         jws: JwsCompact,
-        key: CryptoPublicKey? = null,
+        key: PublicKey? = null,
     ): SignatureVerification {
         val header = jws.jwsHeader
         val chain = header.certificateChain?.takeIf { it.isNotEmpty() }
@@ -61,7 +61,7 @@ class SignatureCheck @JvmOverloads constructor(
                 "Algorithm ${algorithm.identifier} is not an asymmetric signature algorithm"
             }
             val signer = key ?: listOfNotNull(
-                chain?.leaf?.decodedPublicKey?.getOrThrow(),
+                chain?.leaf?.publicKey,
                 header.jsonWebKey?.toCryptoPublicKey()?.getOrThrow(),
                 header.keyId?.toDidKey(),
             ).single() ?: throw IllegalArgumentException("No key to verify the signature with")
@@ -79,7 +79,7 @@ class SignatureCheck @JvmOverloads constructor(
         cose: CoseSigned<*>,
         externalAad: ByteArray = byteArrayOf(),
         detachedPayload: ByteArray? = null,
-        key: CryptoPublicKey? = null,
+        key: PublicKey? = null,
     ): SignatureVerification {
         val chain = catching { cose.certificateChain() }.getOrElse {
             return SignatureVerification(Failed(it), certificateChain = null, key = null)
@@ -90,7 +90,7 @@ class SignatureCheck @JvmOverloads constructor(
                 "Algorithm $algorithm is not an asymmetric signature algorithm"
             }
             val signer = key ?: listOfNotNull(
-                chain?.leaf?.decodedPublicKey?.getOrThrow(),
+                chain?.leaf?.publicKey,
                 cose.protectedHeader.kid?.decodeToString()?.toDidKey(),
                 cose.unprotectedHeader?.kid?.decodeToString()?.toDidKey(),
             ).single() ?: throw IllegalArgumentException("No key to verify the signature with")
@@ -102,20 +102,20 @@ class SignatureCheck @JvmOverloads constructor(
 
     private suspend fun verified(
         chain: CertificateChain?,
-        verification: suspend () -> CryptoPublicKey,
+        verification: suspend () -> PublicKey,
     ): SignatureVerification = catching { verification() }.fold(
         onSuccess = { SignatureVerification(Passed, chain, it) },
         onFailure = { SignatureVerification(Failed(it), chain, key = null) },
     )
 
     /** The one key all asserted keys agree on, `null` if none is asserted. */
-    private fun List<CryptoPublicKey>.single(): CryptoPublicKey? {
-        val distinct = distinctBy { it.encodeToDer().toList() }
+    private fun List<PublicKey>.single(): PublicKey? {
+        val distinct = distinctBy { it.asn1.toDer().toList() }
         require(distinct.size <= 1) { "The signed object asserts different keys" }
         return distinct.firstOrNull()
     }
 
     /** A `kid` is a key only if it is a `did:key`, otherwise it just names a key. */
-    private fun String.toDidKey(): CryptoPublicKey? =
-        takeIf { it.startsWith("did:key:") }?.let { CryptoPublicKey.fromDid(it) }
+    private fun String.toDidKey(): PublicKey? =
+        takeIf { it.startsWith("did:key:") }?.let { PublicKey.fromDid(it) }
 }

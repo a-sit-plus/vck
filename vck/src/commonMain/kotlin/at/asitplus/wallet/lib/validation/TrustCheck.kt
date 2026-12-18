@@ -1,8 +1,9 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catchingUnwrapped
+import at.asitplus.signum.indispensable.asn1
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.agent.validation.relyingParty.requireChainToAnchor
@@ -61,7 +62,7 @@ internal enum class TrustRule {
 //  revoked", RFC 5280, 6.1.3 (a)(3)), once CRL and OCSP are supported
 internal suspend fun checkTrust(
     chain: CertificateChain?,
-    anchors: Set<X509Certificate>?,
+    anchors: Set<Certificate>?,
     at: TimeScope,
     rule: TrustRule,
 ): CheckOutcome = authenticate(chain, anchors, at, rule).result
@@ -73,9 +74,9 @@ internal suspend fun checkTrust(
 internal class AuthenticatedPath<T>(val result: T, val path: CertificateChain? = null)
 
 /** See [checkTrust]. */
-private fun authenticate(
+private suspend fun authenticate(
     chain: CertificateChain?,
-    anchors: Set<X509Certificate>?,
+    anchors: Set<Certificate>?,
     at: TimeScope,
     rule: TrustRule,
 ): AuthenticatedPath<CheckOutcome> {
@@ -104,15 +105,15 @@ private fun authenticate(
  * Returns the authenticated path: the signing certificate alone if it is listed, otherwise [chain] without a
  * transported anchor.
  */
-private fun requireListedOrIssuedByAnchor(
+private suspend fun requireListedOrIssuedByAnchor(
     chain: CertificateChain,
-    anchors: Set<X509Certificate>,
+    anchors: Set<Certificate>,
     at: TimeScope,
 ): CertificateChain {
     // Compare the full certificate, not just its key: a listed signer does not confer trust on other certificates
     // sharing that key
-    fun isListed(certificate: X509Certificate) = anchors.any {
-        it.encodeToDer().contentEquals(certificate.encodeToDer())
+    fun isListed(certificate: Certificate) = anchors.any {
+        it.asn1.toDer().contentEquals(certificate.asn1.toDer())
     }
 
     // A listed signer is trusted itself, so the certificates transported with it, e.g. its issuer, confer nothing

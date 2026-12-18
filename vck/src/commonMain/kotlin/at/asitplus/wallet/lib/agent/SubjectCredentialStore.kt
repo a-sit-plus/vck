@@ -9,12 +9,13 @@ import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.SupportedCredentialFormat
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
@@ -62,7 +63,7 @@ interface SubjectCredentialStore {
     sealed interface StoreEntry {
         val credentialFormat: CredentialFormatEnum
         val renewalInfo: CredentialRenewalInfo?
-        val issuer: X509Certificate?
+        val issuer: Certificate?
         val schemeIdentifier: String
         suspend fun resolveScheme(): CredentialScheme
 
@@ -75,7 +76,7 @@ interface SubjectCredentialStore {
             @SerialName("credential-renewal-info")
             override val renewalInfo: CredentialRenewalInfo? = null,
             @Serializable(with = Base64X509CertificateSerializer::class)
-            override val issuer: X509Certificate? = null,
+            override val issuer: Certificate? = null,
             /** See [VcJwtCredentialScheme.vcType] or `vc.vc.type` */
             @SerialName("scheme-identifier")
             override val schemeIdentifier: String
@@ -116,7 +117,7 @@ interface SubjectCredentialStore {
             @SerialName("credential-renewal-info")
             override val renewalInfo: CredentialRenewalInfo? = null,
             @Serializable(with = Base64X509CertificateSerializer::class)
-            override val issuer: X509Certificate? = null,
+            override val issuer: Certificate? = null,
             /** See [SdJwtCredentialScheme.sdJwtType] or `sdJwt.verifiableCredentialType` */
             @SerialName("scheme-identifier")
             override val schemeIdentifier: String
@@ -163,7 +164,7 @@ interface SubjectCredentialStore {
             @SerialName("credential-renewal-info")
             override val renewalInfo: CredentialRenewalInfo? = null,
             @Serializable(with = Base64X509CertificateSerializer::class)
-            override val issuer: X509Certificate? = null,
+            override val issuer: Certificate? = null,
             /** See [IsoMdocCredentialScheme.isoDocType] or `issuerSigned.issuerAuth.payload.docType` */
             @SerialName("scheme-identifier")
             override val schemeIdentifier: String
@@ -212,15 +213,15 @@ interface SubjectCredentialStore {
          * `did:key` in the `sub` of a VC-JWT. `null` if it is not holder-bound, see [isHolderBound], or if its key can't
          * be read, e.g. a `cnf` with a `kid` instead of a `jwk`.
          */
-        fun holderKey(): CryptoPublicKey? = when (this) {
+        fun holderKey(): PublicKey? = when (this) {
             is Vc -> vc.holderKey()
             is SdJwt -> sdJwt.holderKey()
             is Iso -> issuerSigned.issuerAuth.payload?.holderKey()
         }
 
         @Deprecated("Has been renamed to calcDcApiId() and moved to DcApiHolder")
-        @Throws(IllegalArgumentException::class)
-        fun getDcApiId(): String = when (this) {
+        @Throws(IllegalArgumentException::class, CancellationException::class)
+        suspend fun getDcApiId(): String = when (this) {
             is Vc -> vc.jwtId
             is SdJwt -> sdJwt.jwtId
                 ?: joseCompliantSerializer.encodeToString(sdJwt).toByteArray().sha256().toHexString()
@@ -271,8 +272,8 @@ interface SubjectCredentialStore {
 }
 
 /** The issuer certificate of an ISO credential, the first one of the `x5chain` in [this] `issuerAuth`. */
-private fun CoseSigned<*>.issuerCertificate(): X509Certificate? =
-    unprotectedHeader?.certificateChain?.firstOrNull()?.let { X509Certificate.decodeFromDer(it) }
+private fun CoseSigned<*>.issuerCertificate(): Certificate? =
+    unprotectedHeader?.certificateChain?.firstOrNull()?.let { Certificate.fromAsn1(it) }
 
 /**
  * Holds all information needed to refresh a credential, pass it to `OpenId4VciClient.refreshCredentialReturningResult`.

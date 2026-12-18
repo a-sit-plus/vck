@@ -184,7 +184,7 @@ public class TestJavaApi {
         URL identifier = new URL("https://example.com");
         new IssuerAgent(identifier.toString());
 
-        KeyMaterial keyMaterial = new EphemeralKeyWithoutCert();
+        KeyMaterial keyMaterial = EphemeralKeyWithoutCert.createBlocking();
         InMemoryIssuerCredentialStore store = new InMemoryIssuerCredentialStore();
         new IssuerAgent(
                 identifier.toString(),

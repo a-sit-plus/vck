@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib.validation
 
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 
 /**
@@ -41,7 +41,7 @@ data class RelyingPartyTrustAnchors(
 /** The keys of relying parties known to the wallet in advance, by client identifier. */
 fun interface PreRegisteredClients {
     /** The keys registered for [clientId], `null` or empty for a client identifier that is not known. */
-    suspend fun keys(clientId: String): Set<CryptoPublicKey>?
+    suspend fun keys(clientId: String): Set<PublicKey>?
 }
 
 /**
@@ -52,7 +52,7 @@ data class VerifierAttesters(
     /** Anchors of the attesters: the signing certificate has to be issued by one of them, or be one of them. */
     val certificates: TrustedCertificates? = null,
     /** Keys of the attesters: the attestation has to be signed with one of them. */
-    val keys: (suspend () -> Set<CryptoPublicKey>)? = null,
+    val keys: (suspend () -> Set<PublicKey>)? = null,
 )
 
 /**
@@ -64,7 +64,7 @@ fun interface ClientIdentifierTrust {
      * The keys the client identifier of [request] establishes for verifying the signature of the request, which the
      * validator verifies itself. Throw to reject the relying party, stating why.
      */
-    suspend fun keys(request: RequestParametersFrom<AuthenticationRequestParameters>): Set<CryptoPublicKey>
+    suspend fun keys(request: RequestParametersFrom<AuthenticationRequestParameters>): Set<PublicKey>
 }
 
 /**
@@ -76,5 +76,5 @@ fun interface ClientIdentifierTrust {
  */
 data class ClientTrust(
     val trust: TrustValidation,
-    val keys: Set<CryptoPublicKey>? = null,
+    val keys: Set<PublicKey>? = null,
 )

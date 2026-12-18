@@ -455,7 +455,7 @@ data class OAuth2AuthorizationServerMetadata(
     @Transient
     val requestObjectEncryptionAlgValuesSupported: Set<JweAlgorithm>? =
         requestObjectEncryptionAlgValuesSupportedStrings
-            ?.mapNotNull { s -> JweAlgorithm.entries.firstOrNull { it.identifier == s } }?.toSet()
+            ?.mapNotNull { it.toJweAlgorithm() }?.toSet()
 
     /**
      * OIDC Discovery: OPTIONAL. JSON array containing a list of the JWE encryption algorithms (`enc` values) supported
@@ -464,7 +464,7 @@ data class OAuth2AuthorizationServerMetadata(
     @Transient
     val requestObjectEncryptionEncValuesSupported: Set<JweEncryption>? =
         requestObjectEncryptionEncValuesSupportedStrings
-            ?.mapNotNull { s -> JweEncryption.entries.firstOrNull { it.identifier == s } }?.toSet()
+            ?.mapNotNull { it.toJweEncryption() }?.toSet()
 
     /**
      * RFC 9449: A JSON array containing a list of the JWS alg values (from the `IANA.JOSE.ALGS` registry) supported
@@ -472,5 +472,5 @@ data class OAuth2AuthorizationServerMetadata(
      */
     @Transient
     val dpopSigningAlgValuesSupported: Set<JsonWebAlgorithm>? = dpopSigningAlgValuesSupportedStrings
-        ?.mapNotNull { s -> JsonWebAlgorithm.entries.firstOrNull { it.identifier == s } }?.toSet()
+        ?.mapNotNull { it.toJsonWebAlgorithm() }?.toSet()
 }

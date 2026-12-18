@@ -2,15 +2,16 @@
 
 package at.asitplus.wallet.ios
 
-import at.asitplus.signum.indispensable.SignatureAlgorithm
+import at.asitplus.signum.indispensable.sign.EcdsaAlgorithm
+import at.asitplus.signum.indispensable.sign.makeVerifier
+import at.asitplus.signum.indispensable.sign.sign
+import at.asitplus.signum.indispensable.sign.signature
+import at.asitplus.signum.indispensable.sign.verify
 import at.asitplus.signum.internals.corecall
 import at.asitplus.signum.internals.createCFDictionary
 import at.asitplus.signum.internals.manage
-import at.asitplus.signum.supreme.sign.makeVerifier
-import at.asitplus.signum.supreme.sign.verify
-import at.asitplus.signum.supreme.signature
 import at.asitplus.testballoon.matrix.matrixSuite
-import io.kotest.matchers.shouldBe
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import kotlinx.cinterop.memScoped
 import platform.Security.SecKeyCreateRandomKey
 import platform.Security.kSecAttrKeySizeInBits
@@ -29,11 +30,11 @@ val SecKeySignerTest by matrixSuite {
                 }, error)
             }.manage()
         }
-        val signer = SignerAdapter.fromSecKey(privateKey.value, SignatureAlgorithm.ECDSAwithSHA256).getOrThrow()
+        val signer = SignerAdapter.fromSecKey(privateKey.value, EcdsaAlgorithm.withSHA256).getOrThrow()
         val message = "SecKey-backed Signum signer".encodeToByteArray()
 
         val signature = signer.sign(message).signature
 
-        signer.makeVerifier().getOrThrow().verify(message, signature).isSuccess shouldBe true
+        shouldNotThrowAny { signer.makeVerifier().verify(message, signature) }
     }
 }

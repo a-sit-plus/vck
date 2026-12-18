@@ -157,7 +157,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
      * authorization server, i.e. the default ephemeral key is only good for tests.
      */
     private val signIntrospectionJwt: SignJwtFun<TokenIntrospectionJwtPayload> =
-        SignJwt(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk()),
+        SignJwt(EphemeralKeyWithoutCert.createBlocking(), JwsHeaderCertOrJwk()),
     /** Used to create and verify `issuer_state` values of credential offers. */
     private val issuerStateService: CodeService = DefaultCodeService(),
     /** Used to create and verify pre-authorized codes, see [providePreAuthorizedCode]. */
@@ -655,7 +655,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
         ResponseWithDpopNonce(response, tokenService.dpopNonce(), clientAuthenticationService.getAttestationChallenge())
     }
 
-    private fun validateCodeChallenge(codeVerifier: String?, codeChallenge: String) {
+    private suspend fun validateCodeChallenge(codeVerifier: String?, codeChallenge: String) {
         if (codeVerifier == null) {
             throw InvalidGrant("code_verifier missing")
         }

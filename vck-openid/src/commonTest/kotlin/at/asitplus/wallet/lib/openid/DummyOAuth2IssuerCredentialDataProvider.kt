@@ -17,7 +17,7 @@ import at.asitplus.catching
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
-import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupid.EuPidCredential
 import at.asitplus.wallet.eupid.EuPidDataElements
@@ -77,7 +77,7 @@ object DummyOAuth2IssuerCredentialDataProvider : CredentialDataProviderFun {
 
     private fun getAtomic(
         userInfo: OidcUserInfoExtended,
-        subjectPublicKey: CryptoPublicKey,
+        subjectPublicKey: PublicKey,
         representation: CredentialRepresentation,
         credentialScheme: CredentialScheme,
     ): CredentialToBeIssued {
@@ -132,7 +132,7 @@ object DummyOAuth2IssuerCredentialDataProvider : CredentialDataProviderFun {
 
     private fun getMdl(
         userInfo: OidcUserInfoExtended,
-        subjectPublicKey: CryptoPublicKey,
+        subjectPublicKey: PublicKey,
         credentialScheme: CredentialScheme,
     ): CredentialToBeIssued.Iso {
         val issuance = clock.now()
@@ -158,7 +158,7 @@ object DummyOAuth2IssuerCredentialDataProvider : CredentialDataProviderFun {
 
     private fun getEuPid(
         userInfo: OidcUserInfoExtended,
-        subjectPublicKey: CryptoPublicKey,
+        subjectPublicKey: PublicKey,
         representation: CredentialRepresentation,
         credentialScheme: CredentialScheme,
     ): CredentialToBeIssued {

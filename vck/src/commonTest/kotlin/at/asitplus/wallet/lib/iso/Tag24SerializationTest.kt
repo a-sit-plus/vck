@@ -20,8 +20,7 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.stripCborTag
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.CryptoSignature
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.Signature
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
 import at.asitplus.signum.indispensable.cosef.CoseHeader
@@ -33,6 +32,8 @@ import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapperSerializer
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.sign.RsaSignature
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueIsoMdoc
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
@@ -52,6 +53,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.base16.Base16
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
@@ -84,7 +86,7 @@ val Tag24SerializationTest by matrixSuite {
                     protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
                     unprotectedHeader = null,
                     payload = null,
-                    signature = CryptoSignature.RSA(byteArrayOf()),
+                    signature = RsaSignature(byteArrayOf()),
                     payloadSerializer = ByteArraySerializer()
                 )
             )
@@ -129,6 +131,7 @@ val Tag24SerializationTest by matrixSuite {
     "IssuerSigned from IssuerAgent" {
         val holderKeyMaterial = EphemeralKeyWithSelfSignedCert()
         val issuer = IssuerAgent(
+            keyMaterial = EphemeralKeyWithSelfSignedCert(),
             identifier = "https://issuer.example.com/".toUri(),
             randomSource = RandomSource.Default
         )
@@ -164,7 +167,7 @@ val Tag24SerializationTest by matrixSuite {
             protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
             unprotectedHeader = null,
             payload = mso,
-            signature = CryptoSignature.RSA(byteArrayOf()),
+            signature = RsaSignature(byteArrayOf()),
             payloadSerializer = MobileSecurityObject.serializer(),
         )
 
@@ -215,7 +218,7 @@ private fun issuerAuth() = CoseSigned.create(
     protectedHeader = CoseHeader(algorithm = CoseAlgorithm.Signature.RS256),
     unprotectedHeader = null,
     payload = null,
-    signature = CryptoSignature.RSA(byteArrayOf()),
+    signature = RsaSignature(byteArrayOf()),
     payloadSerializer = MobileSecurityObject.serializer(),
 )
 

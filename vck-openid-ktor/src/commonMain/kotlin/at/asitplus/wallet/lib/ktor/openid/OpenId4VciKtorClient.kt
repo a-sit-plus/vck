@@ -94,10 +94,10 @@ class OpenId4VciKtorClient private constructor(
         httpClient: HttpClient,
         oauth2Client: OAuth2Client,
         vciClient: OpenId4VciClient = OpenId4VciClient(
-            proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+            proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert.createBlocking(), oauth2Client.clientId))
         ),
         clientAttestation: ClientAttestation? = null,
-        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
+        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert.createBlocking(),
         issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
     ) : this(
         oauth2KtorClient = OAuth2KtorClient(

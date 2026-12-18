@@ -54,9 +54,10 @@ val VerifierAttestationTest by matrixSuite {
             val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial)
             }
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 val holderAgent = holderAgent
-                val verifierKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
+                val verifierKeyMaterial: KeyMaterial = verifierKey
                 val clientId: String = "${uuid4()}"
                 val redirectUrl: String = "https://example.com/rp/${uuid4()}"
                 val walletUrl: String = "https://example.com/wallet/${uuid4()}"

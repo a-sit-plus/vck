@@ -10,8 +10,8 @@ import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.signum.indispensable.pki.CertificateChain
-import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.agent.validation.TimeScope
@@ -102,14 +102,14 @@ internal suspend fun evaluateAccessCertificate(
 
 /** Every certificate of the chain is valid within [timeScope], as for the trust in the chain. */
 private fun CertificateChain.timeliness(timeScope: TimeScope): CheckOutcome =
-    map { ValidityPeriod(it.tbsCertificate.validFrom.instant, it.tbsCertificate.validUntil.instant) }
+    map { ValidityPeriod(it.tbsCertificate.validFrom, it.tbsCertificate.validUntil) }
         .firstNotNullOfOrNull { validity ->
             validity.check(timeScope, "certificate of the chain").takeIf { it != Passed }
         } ?: Passed
 
-private fun X509Certificate.x509HashBinding(clientId: String): CheckOutcome = catchingUnwrapped {
+private suspend fun Certificate.x509HashBinding(clientId: String): CheckOutcome = catchingUnwrapped {
     require(clientId.startsWith(X509_HASH)) { "The client identifier does not use the prefix x509_hash" }
-    val hash = encodeToDer().sha256().encodeToString(Base64UrlStrict)
+    val hash = asn1.toDer().sha256().encodeToString(Base64UrlStrict)
     require(clientId.removePrefix(X509_HASH) == hash) { "The client identifier is not the hash of the certificate" }
 }.toOutcome()
 

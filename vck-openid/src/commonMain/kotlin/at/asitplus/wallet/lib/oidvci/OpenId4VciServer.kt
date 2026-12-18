@@ -11,10 +11,10 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.JwtVcIssuerMetadata
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenIdConstants
-import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
 import at.asitplus.wallet.lib.BodyContentTypes
 import at.asitplus.wallet.lib.HttpBody
 import at.asitplus.wallet.lib.PreparedHttpResponse
@@ -83,7 +83,8 @@ class OpenId4VciServer @JvmOverloads constructor(
         keyAttestationValidator = KeyAttestationValidator(statusValidator = StatusValidator(statusListTokenResolver)),
     ),
     /** Used to provide signed metadata in [signedMetadata]. */
-    private val signMetadata: SignJwtFun<IssuerMetadata> = SignJwt(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk()),
+    private val signMetadata: SignJwtFun<IssuerMetadata> =
+        SignJwt(EphemeralKeyWithoutCert.createBlocking(), JwsHeaderCertOrJwk()),
     /** Handles credential request decryption and credential response encryption. */
     private val encryptionService: IssuerEncryptionService = IssuerEncryptionService(),
     /** Maps from/to strings in metadata from/to credential schemes. */

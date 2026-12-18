@@ -7,7 +7,7 @@ import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ofCombinations
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.JsonClaimReference
@@ -55,7 +55,7 @@ sealed interface RequestedCredential {
      * own trust validation: "Verifiers must verify that the issuer of a received presentation is trusted on their
      * own" (OpenID4VP 1.0, 6.1).
      */
-    val trustedAuthorities: Set<X509Certificate>
+    val trustedAuthorities: Set<Certificate>
 
     /**
      * An SD-JWT VC (format `dc+sd-jwt`) of the type [vct] (OpenID4VP 1.0, B.3.5). The paths of [claims] start at the
@@ -66,7 +66,7 @@ sealed interface RequestedCredential {
         val claims: ClaimSelection<JsonClaimReference> = ClaimSelection.All(),
         override val id: String = uuid4().toString(),
         override val multiple: Boolean = false,
-        override val trustedAuthorities: Set<X509Certificate> = setOf(),
+        override val trustedAuthorities: Set<Certificate> = setOf(),
     ) : RequestedCredential {
         init {
             requireCredentialQueryId(id)
@@ -80,7 +80,7 @@ sealed interface RequestedCredential {
             vararg claims: JsonClaimReference,
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             vct = vct,
             claims = ClaimSelection.All(claims.toSet()),
@@ -96,7 +96,7 @@ sealed interface RequestedCredential {
             claims: ClaimSelection<JsonClaimReference> = ClaimSelection.All(),
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             vct = scheme.sdJwtType,
             claims = claims,
@@ -112,7 +112,7 @@ sealed interface RequestedCredential {
             vararg claims: JsonClaimReference,
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             vct = scheme.sdJwtType,
             claims = ClaimSelection.All(claims.toSet()),
@@ -134,7 +134,7 @@ sealed interface RequestedCredential {
         val claims: ClaimSelection<JsonClaimReference> = ClaimSelection.All(),
         override val id: String = uuid4().toString(),
         override val multiple: Boolean = false,
-        override val trustedAuthorities: Set<X509Certificate> = setOf(),
+        override val trustedAuthorities: Set<Certificate> = setOf(),
     ) : RequestedCredential {
         init {
             requireCredentialQueryId(id)
@@ -148,7 +148,7 @@ sealed interface RequestedCredential {
             vararg claims: JsonClaimReference,
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             type = type,
             claims = ClaimSelection.All(claims.toSet()),
@@ -164,7 +164,7 @@ sealed interface RequestedCredential {
             claims: ClaimSelection<JsonClaimReference> = ClaimSelection.All(),
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             type = scheme.vcType,
             claims = claims,
@@ -180,7 +180,7 @@ sealed interface RequestedCredential {
             vararg claims: JsonClaimReference,
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             type = scheme.vcType,
             claims = ClaimSelection.All(claims.toSet()),
@@ -202,7 +202,7 @@ sealed interface RequestedCredential {
         val intentToRetain: Set<MdocClaimReference> = setOf(),
         override val id: String = uuid4().toString(),
         override val multiple: Boolean = false,
-        override val trustedAuthorities: Set<X509Certificate> = setOf(),
+        override val trustedAuthorities: Set<Certificate> = setOf(),
     ) : RequestedCredential {
 
         /** Requests every data element of [claims]. */
@@ -213,7 +213,7 @@ sealed interface RequestedCredential {
             intentToRetain: Set<MdocClaimReference> = setOf(),
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             docType = docType,
             claims = ClaimSelection.All(claims.toSet()),
@@ -231,7 +231,7 @@ sealed interface RequestedCredential {
             intentToRetain: Set<MdocClaimReference> = setOf(),
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             docType = scheme.isoDocType,
             claims = claims,
@@ -249,7 +249,7 @@ sealed interface RequestedCredential {
             intentToRetain: Set<MdocClaimReference> = setOf(),
             id: String = uuid4().toString(),
             multiple: Boolean = false,
-            trustedAuthorities: Set<X509Certificate> = setOf(),
+            trustedAuthorities: Set<Certificate> = setOf(),
         ) : this(
             docType = scheme.isoDocType,
             claims = ClaimSelection.All(claims.toSet()),
@@ -317,7 +317,7 @@ private fun RequestedCredential.trustedAuthorityKeyIdentifiers(): List<ByteArray
     trustedAuthorities.map { requireNotNull(it.subjectKeyIdentifier) { "A trusted authority has no key identifier" } }
 
 /** Requires a subject key identifier of each of [trustedAuthorities], see [RequestedCredential.trustedAuthorities]. */
-private fun requireSubjectKeyIdentifiers(trustedAuthorities: Set<X509Certificate>) {
+private fun requireSubjectKeyIdentifiers(trustedAuthorities: Set<Certificate>) {
     val without = trustedAuthorities.filter { it.subjectKeyIdentifier == null }
     require(without.isEmpty()) {
         "Trusted authorities are requested by their subject key identifiers, but ${without.size} have none"

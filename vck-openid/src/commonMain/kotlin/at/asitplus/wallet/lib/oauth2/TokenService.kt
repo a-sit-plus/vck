@@ -55,7 +55,7 @@ interface TokenService {
             nonceService: NonceService = DefaultNonceService(),
             refreshTokenNonceService: NonceService = DefaultNonceService(lifetime = 30.days),
             dpopNonceService: NonceService = DefaultNonceService(),
-            keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
+            keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
             issueRefreshTokens: Boolean = false,
             verificationAlgorithms: Collection<Signature> = setOf(Signature.ES256), // per OID4VC HAIP
         ) = JwtTokenService(

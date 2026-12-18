@@ -20,9 +20,6 @@ object SuspendFunctionBridge {
 object SwiftErrorBridge {
     fun fromError(error: NSError): Throwable = CoreFoundationException(error)
 
-    @Throws(Throwable::class)
-    fun rethrow(cause: Throwable) { throw cause }
-
     @Throws(CancellationException::class)
     fun cancellation() { throw CancellationException("Swift callback cancelled") }
 }

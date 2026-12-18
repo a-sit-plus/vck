@@ -73,7 +73,7 @@ class OAuth2KtorClient private constructor(
         httpClient: HttpClient,
         oAuth2Client: OAuth2Client,
         clientAttestation: ClientAttestation? = null,
-        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
+        dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert.createBlocking(),
         randomSource: RandomSource = RandomSource.Secure,
         verifyTokenIntrospectionJwt: VerifyJwsObjectFun? = null,
     ) : this(

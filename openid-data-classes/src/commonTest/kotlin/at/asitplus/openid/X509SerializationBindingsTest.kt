@@ -6,7 +6,7 @@ import at.asitplus.csc.bindings.X509PresentationResponse
 import at.asitplus.csc.datamodel.basic.Hash
 import at.asitplus.openid.dcql.DCQLCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.X509MetadataQuery
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json

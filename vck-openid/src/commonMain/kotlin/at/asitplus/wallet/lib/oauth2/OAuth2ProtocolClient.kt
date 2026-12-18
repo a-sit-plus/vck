@@ -95,7 +95,8 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
      * ([EUDI TS3 Wallet Unit Attestation](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/blob/main/docs/technical-specifications/ts3-wallet-unit-attestation.md)),
      * which also keeps refresh tokens usable with that persistent key; without client attestation, to an ephemeral key.
      */
-    private val dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
+    private val dpopKeyMaterial: KeyMaterial =
+        clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert.createBlocking(),
     /** Source for random bytes, i.e., nonces for proof-of-possession of key material for sender-constrained tokens. */
     private val randomSource: RandomSource = RandomSource.Secure,
     /**
@@ -576,7 +577,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             )
         ).getOrThrow().apply {
             payload.confirmationClaim?.jsonWebKey.let { cnfKey ->
-                val cryptoPublicKey = cnfKey?.toCryptoPublicKey()?.getOrNull()
+                val cryptoPublicKey = cnfKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
                 require(cryptoPublicKey != null) {
                     "Instance attestation has no cnf.jwk — PoP key cannot be verified"
                 }

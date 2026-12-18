@@ -4,6 +4,65 @@ Release 11.0.0 (unreleased):
 
 Updates to Signum 4.
 
+- Signum 4, general API changes:
+    - BREAKING: Update to Signum 4.0.0-alpha, Supreme 1.0.0-alpha and KmmResult 2.0.0. Every module now depends on
+      `indispensable-pkix`, and on awesn1 0.11.1 (`core`, `crypto`, `oids`) and kotlinx-datetime directly, which the old
+      _Indispensable_ exported
+    - Add `LibraryInitializer.installSignum()`, which installs every Signum provider VC-K needs (Supreme, PKIX, JOSE,
+      COSE). Applications must call it at startup, before the first Signum operation and before decoding stored
+      credentials: a key decoded before its provider is installed keeps an unknown algorithm, and without PKIX, X.509
+      extensions, subject alternative names and attributes do not decode to typed values
+    - BREAKING: VC-K's API uses the renamed Signum types, without deprecated aliases: `PublicKey` (was
+      `CryptoPublicKey`), `EcdsaPublicKey` and `RsaPublicKey` (was `CryptoPublicKey.EC` and `.RSA`), `PrivateKey`,
+      `Signature`, `Certificate` (was `X509Certificate`), `SignatureAlgorithm`, `EcdsaAlgorithm` and `Signer` in
+      `at.asitplus.signum.indispensable.sign`, `ECDSASigner` (was `Signer.ECDSA`), `Digest` and `WellKnownDigest` in
+      `…indispensable.digest`. ASN.1 types such as `ObjectIdentifier` and `Asn1Element` come from `at.asitplus.awesn1`
+    - BREAKING: `X509SignatureAlgorithm` is gone: `RqesWalletService.SigningCredential.supportedSigningAlgorithms`,
+      `getCscDocumentDigests` and `createSignHashRequestParameters` use `SignatureAlgorithm`, and supported algorithms
+      are compared with `equalsCryptographically`, as ECDSA equality now includes the curve
+    - Signum 4 has no `entries` for algorithm types, as providers add algorithms at any time: VC-K decodes the
+      algorithm identifiers of metadata, e.g. `dpop_signing_alg_values_supported`, and the digest OIDs of CSC hashes
+      and QES approval requests through Signum's providers, and still drops unknown ones. Add
+      `SUPPORTED_JWE_ENCRYPTION_ALGORITHMS` (`at.asitplus.wallet.lib.jws`), the default
+      `supportedJweEncryptionAlgorithms` of `OpenId4VpHolder`, `OpenId4VpVerifier`, `DcApiVerifier` and
+      `OpenId4VpKtorHolder`
+    - BREAKING: Functions computing digests, MACs or verifying signatures suspend, as Signum's operations do:
+      `ByteArray.sha256()`, `ValueDigest.fromIssuerSignedItem`, `SelectiveDisclosureItem.hashDisclosure`,
+      `TransactionData.digest`, `TransactionDataBase64Url.digest`, `JweUtils.concatKdf`, and `isIssuerOf` and
+      `isTrustedBy` of `Certificate`
+    - BREAKING: `EphemeralKeyWithoutCert` and `EphemeralKeyWithSelfSignedCert` are created with a suspending
+      `invoke(configure)`, taking a Signum `EphemeralSignerConfiguration` (P-256 with SHA-256 by default), with
+      `invoke(signer)`, or with `createBlocking(configure)`, which blocks the calling thread while the key is created,
+      e.g. from Java. Their `EphemeralKey` parameter and their `key` property are removed, as Signum removed
+      `EphemeralKey`
+    - Parameters that default to an ephemeral key keep their defaults, created with `createBlocking()`: constructing
+      e.g. an `IssuerAgent`, `OpenId4VpVerifier` or `OAuth2ProtocolClient` without key material blocks while the key
+      is created. Pass key material to avoid this
+    - BREAKING: `KeyWithSelfSignedCert` and `EphemeralKeyWithSelfSignedCert` take `CertificateExtension`s, and
+      `X509Certificate.Companion.generateSelfSignedCertificate` is replaced by
+      `Certificate.Companion.generateSelfSignedCertificate`, taking a `SignatureAlgorithm` and `CertificateExtension`s
+    - `vck-ios`: Swift apps call `LibraryInitializer.shared.installSignum()` at startup too. Signers of `SignerAdapter`
+      and `KeyMaterialAdapter` return `SignatureResult.Failure` for a cancelled or failed unlock only, and throw every
+      other error, as `SignatureResult.Error` is gone. They no longer have an `exportPrivateKey`, which always failed
+    - BREAKING: Remove `at.asitplus.wallet.lib.procedures.dcql.AuthorityKeyIdentifier`, use
+      `at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier` of _Indispensable PKIX_
+    - BREAKING: Remove the data class `at.asitplus.wallet.lib.etsi.BasicConstraints`: `Certificate.basicConstraints`
+      returns `at.asitplus.signum.indispensable.pki.extn.BasicConstraints` of _Indispensable PKIX_, with `ca` and
+      `pathLenConstraint: UInt?`. It still throws for a duplicate extension, and for one that could not be decoded
+    - Subject and authority key identifiers, `BasicConstraints`, the subject alternative names of `x509_san_dns` client
+      identifiers and the organization of trust list entries are read from the typed extensions and attributes of
+      _Indispensable PKIX_ instead of being decoded by hand
+    - Signum's Base64 decoding is strict now: Base64 input with whitespace or line breaks, e.g. in certificates of CSC
+      or ETSI data classes, is rejected, and so is base64url input with padding or with trailing bits that are not zero,
+      e.g. in a compact JWS or the `lst` of a status list
+    - BREAKING: Functions computing digests with the ones above suspend as well: `StoreEntry.SdJwt.fromString`,
+      `StoreEntry.getDcApiId()`, `calcDcApiId()` of `vck-openid`, `SdJwtCreator.toSdJsonObject` and `toIntSdJsonObject`,
+      `CredentialToJsonConverter.toJsonElement`, `IsoMdocDcapiResponseBuilder.sessionTranscriptFor`, and
+      `DcApiVerifier.createDcApiSessionTranscriptAnnexC`. `SdJwtDecoded(sdJwtSigned)` and
+      `ClientIdScheme.CertificateHash(chain, redirectUri)` are suspending `invoke` functions of their companions; the
+      constructor of `CertificateHash` is private. `StoreEntry.SdJwt.decoded` is a suspending function `decoded()`,
+      which keeps its result
+
 
 Release 10.0.0:
 

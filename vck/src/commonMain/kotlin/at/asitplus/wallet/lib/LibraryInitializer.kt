@@ -3,6 +3,11 @@
 package at.asitplus.wallet.lib
 
 import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.signum.Signum
+import at.asitplus.signum.indispensable.cosef.installCosef
+import at.asitplus.signum.indispensable.josef.installJosef
+import at.asitplus.signum.indispensable.pki.installPkix
+import at.asitplus.signum.supreme.installSupreme
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.CredentialMetadataRegistry
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -14,6 +19,25 @@ import kotlinx.serialization.json.JsonElement
  * Called by other libraries to register credential schemes with this library.
  */
 object LibraryInitializer {
+
+    /**
+     * Installs every [Signum] provider VC-K needs: _Supreme_ for the cryptographic operations,
+     * _Indispensable PKIX_ for typed X.509 extensions, names and attributes, and _Indispensable Josef_ and
+     * _Indispensable Cosef_ for the JOSE and COSE algorithms and key formats.
+     *
+     * Call this once at application startup, before the first Signum operation and **before decoding stored
+     * credentials**: a key decoded before its provider is installed keeps an unknown algorithm for good, and
+     * without _Indispensable PKIX_, X.509 extensions, subject alternative names and attributes stay generic values,
+     * which changes client identifier and trust decisions.
+     *
+     * Calling it more than once does no harm.
+     */
+    fun installSignum() {
+        Signum.installSupreme()
+        Signum.installPkix()
+        Signum.installJosef()
+        Signum.installCosef()
+    }
 
     fun registerCredentialMetadataRegistry(
         credentialMetadataRegistry: CredentialMetadataRegistry

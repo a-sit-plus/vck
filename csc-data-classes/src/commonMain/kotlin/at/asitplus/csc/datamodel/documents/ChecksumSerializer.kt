@@ -1,7 +1,8 @@
 package at.asitplus.csc.datamodel.documents
 
 import at.asitplus.csc.datamodel.basic.Hash
-import at.asitplus.signum.indispensable.Digest
+import at.asitplus.signum.indispensable.digest.Digest
+import at.asitplus.signum.indispensable.digest.WellKnownDigest
 import at.asitplus.signum.indispensable.io.Base64Strict
 import io.ktor.util.*
 import io.matthewnelson.encoding.base64.Base64
@@ -45,7 +46,7 @@ object ChecksumSerializer : KSerializer<Hash> {
             .also { require(it.size == 2) { "Invalid hash format: $it" } }
         return Hash(
             valueString.decodeToByteArray(Base64Strict),
-            Digest.entries.first { it.name.toLowerCasePreservingASCIIRules() == digestName }.oid
+            WellKnownDigest.entries.first { it.name.toLowerCasePreservingASCIIRules() == digestName }.oid
         )
     }
 

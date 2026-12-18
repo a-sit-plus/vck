@@ -1,7 +1,7 @@
 package at.asitplus.etsi
 
 import at.asitplus.signum.indispensable.io.X509CertificateBase64Serializer
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -11,7 +11,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 
-class EtsiX509CertificateSerializer : KSerializer<X509Certificate?> {
+class EtsiX509CertificateSerializer : KSerializer<Certificate?> {
     /** Serializer for the JSON surrogate wrapping a Base64-encoded X.509 certificate. */
     private val delegate = EtsiX509CertificateSerializationSurrogate.serializer()
     /** Serialization descriptor for the JSON certificate surrogate. */
@@ -23,7 +23,7 @@ class EtsiX509CertificateSerializer : KSerializer<X509Certificate?> {
 
     override fun serialize(
         encoder: Encoder,
-        value: X509Certificate?
+        value: Certificate?
     ) {
         if (value == null) return encoder.encodeNull()
 
@@ -40,7 +40,7 @@ class EtsiX509CertificateSerializer : KSerializer<X509Certificate?> {
      * parsing these "in-the-wild" certificates can throw exceptions. This catch block ensures
      * a single malformed certificate does not crash the deserialization of the entire trusted list.
      */
-    override fun deserialize(decoder: Decoder): X509Certificate? = try {
+    override fun deserialize(decoder: Decoder): Certificate? = try {
         if (decoder is JsonDecoder) {
             val element = decoder.decodeJsonElement()
             decoder.json.decodeFromJsonElement(delegate, element).value
@@ -57,7 +57,7 @@ class EtsiX509CertificateSerializer : KSerializer<X509Certificate?> {
         /** X.509 certificate represented as a Base64 string in the JSON surrogate (TS 119 602, 6.6.3.1). */
         @SerialName(SerialNames.VALUE)
         @Serializable(with = X509CertificateBase64Serializer::class)
-        val value: X509Certificate
+        val value: Certificate
     ) {
         object SerialNames {
             /** Wire member name `val`. */

@@ -3,7 +3,6 @@ import at.asitplus.gradle.VcLibVersions
 import at.asitplus.gradle.envExtra
 import at.asitplus.gradle.kotest
 import at.asitplus.gradle.napier
-import co.touchlab.skie.configuration.EnumInterop
 import co.touchlab.skie.configuration.SealedInterop
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 
@@ -39,6 +38,7 @@ if ("true" != disableAppleTargets) {
         "at.asitplus.signum:indispensable:${VcLibVersions.signum}",
         "at.asitplus.signum:indispensable-josef:${VcLibVersions.signum}",
         "at.asitplus.signum:indispensable-cosef:${VcLibVersions.signum}",
+        "at.asitplus.signum:indispensable-pkix:${VcLibVersions.signum}",
         "at.asitplus.signum:supreme:${VcLibVersions.supreme}",
         "at.asitplus:kmmresult:${AspVersions.kmmresult}",
         napier(),
@@ -78,9 +78,6 @@ if ("true" != disableAppleTargets) {
             defaultArgumentsInExternalLibraries.set(false)
             group {
                 SealedInterop.ExportEntireHierarchy(true)
-            }
-            group("at.asitplus.signum.indispensable.HMAC") {
-                EnumInterop.Enabled(false)
             }
         }
     }

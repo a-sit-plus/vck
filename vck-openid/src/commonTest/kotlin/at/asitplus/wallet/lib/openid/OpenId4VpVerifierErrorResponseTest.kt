@@ -43,6 +43,7 @@ val OpenId4VpVerifierErrorResponseTest by matrixSuite {
             val holderAgent = HolderAgent(
                 holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
             ).also { issueAndStoreSdJwt(it, holderKeyMaterial) }
+            val verifierKey = EphemeralKeyWithoutCert()
             object {
                 val clientId = "https://example.com/rp/${uuid4()}"
                 val requests = DefaultMapStore<String, AuthenticationRequestParameters>()
@@ -50,6 +51,7 @@ val OpenId4VpVerifierErrorResponseTest by matrixSuite {
                 val keys = DefaultMapStore<String, String>()
                 val holder = OpenId4VpHolder(holder = holderAgent, randomSource = RandomSource.Default)
                 val verifier = OpenId4VpVerifier(
+                    keyMaterial = verifierKey,
                     clientIdScheme = ClientIdScheme.RedirectUri(clientId),
                     ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(keys),
                     nonceService = nonces,
@@ -154,6 +156,7 @@ val OpenId4VpVerifierErrorResponseTest by matrixSuite {
         test("an error the holder can't encrypt for direct_post.jwt is sent without encryption (8.3.1)") {
             // a pre-registered client conveys no key in the request, and the holder knows none out-of-band
             val verifier = OpenId4VpVerifier(
+                keyMaterial = EphemeralKeyWithoutCert(),
                 clientIdScheme = ClientIdScheme.PreRegistered("client-${uuid4()}", "https://example.com/cb"),
             )
             val state = uuid4().toString()

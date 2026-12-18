@@ -7,10 +7,8 @@ import at.asitplus.etsi.ListOfTrustedEntities
 import at.asitplus.etsi.MultilingualCharacterString
 import at.asitplus.etsi.TEName
 import at.asitplus.rfc3986uri.Rfc3986UniformResourceIdentifier
-import at.asitplus.signum.indispensable.asn1.Asn1Primitive
-import at.asitplus.signum.indispensable.asn1.Asn1String
-import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
-import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.signum.indispensable.pki.Certificate
+import at.asitplus.signum.indispensable.pki.attributes.Organization
 import kotlinx.serialization.Serializable
 
 enum class ServiceKind { ISSUANCE, REVOCATION }
@@ -110,32 +108,28 @@ class LoTEFilterService {
      * Checks if the Organization (O) attribute within the certificate's Subject Name equals the value of any of
      * [names], ignoring case.
      */
-    private fun X509Certificate.hasMatchingOrganization(names: List<MultilingualCharacterString>): Boolean {
+    private fun Certificate.hasMatchingOrganization(names: List<MultilingualCharacterString>): Boolean {
         val orgName = organizationName
             ?: return false
         return names.any { it.value.equals(orgName, ignoreCase = true) }
     }
 }
 
-/** The first Organization (O) attribute of the Subject Name of this certificate, or `null` if it has none. */
-internal val X509Certificate.organizationName: String?
-    get() = tbsCertificate.subjectName
-        .flatMap { it.attrsAndValues }
-        .filterIsInstance<AttributeTypeAndValue.Organization>()
-        .firstOrNull()
-        ?.asStringOrNull()
-
 /**
- * Unwraps the Organization value wrapper into a standard String,
+ * The first Organization (O) attribute of the Subject Name of this certificate, or `null` if it has none.
+ *
+ * Requires `Signum.installPkix()`, see [at.asitplus.wallet.lib.LibraryInitializer.installSignum].
  */
-private fun AttributeTypeAndValue.Organization.asStringOrNull(): String? = when (val element = value) {
-    is Asn1Primitive -> runCatching { Asn1String.decodeFromTlv(element).value }.getOrNull()
-    else -> element.toString()
-}
+internal val Certificate.organizationName: String?
+    get() = tbsCertificate.subjectName.relativeDistinguishedNames
+        .flatMap { it.attrsAndValues }
+        .filterIsInstance<Organization>()
+        .firstOrNull()
+        ?.text
 
 /** `serviceType` property should be removed in future */
 data class TrustedCertificate(
-    val certificate: @Serializable(with = EtsiX509CertificateSerializer::class) X509Certificate?,
+    val certificate: @Serializable(with = EtsiX509CertificateSerializer::class) Certificate?,
     val providerName: TEName,
     val serviceTypeIdentifier: String
 )
