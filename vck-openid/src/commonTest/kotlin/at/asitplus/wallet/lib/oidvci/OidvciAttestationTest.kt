@@ -60,6 +60,7 @@ import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.jws.KeyAttestationJwt
@@ -695,6 +696,50 @@ val OidvciAttestationTest by matrixSuite {
                 strictPolicy,
             ).proofs.single().report.checks.shouldBeInstanceOf<JwtProofChecks>()
                 .parsing.shouldBeInstanceOf<CheckOutcome.Failed>()
+        }
+
+        test("a JWT proof whose aud lists the credential issuer among others passes (RFC 7519, 4.1.3)") {
+            val validator = ProofValidator()
+            val nonce = validator.nonce().clientNonce
+            val proof = SignJwt<JwtPayloadLegacy>(it.clientKeyMaterial, JwsHeaderJwk())(
+                OpenIdConstants.PROOF_JWT_TYPE,
+                JwtPayloadLegacy(
+                    audience = listOf("https://other.example", PUBLIC_CONTEXT),
+                    issuedAt = System.now(),
+                    nonce = nonce,
+                ),
+                JwtPayloadLegacy.serializer(),
+            ).getOrThrow()
+
+            val validation = validator.validateProofs(
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(proof.raw))),
+                strictPolicy,
+            )
+
+            validation.proofs.single().report.checks.shouldBeInstanceOf<JwtProofChecks>()
+                .audience shouldBe CheckOutcome.Passed
+        }
+
+        test("a JWT proof whose aud does not list the credential issuer fails the audience check") {
+            val validator = ProofValidator()
+            val nonce = validator.nonce().clientNonce
+            val proof = SignJwt<JwtPayloadLegacy>(it.clientKeyMaterial, JwsHeaderJwk())(
+                OpenIdConstants.PROOF_JWT_TYPE,
+                JwtPayloadLegacy(
+                    audience = listOf("https://other.example"),
+                    issuedAt = System.now(),
+                    nonce = nonce,
+                ),
+                JwtPayloadLegacy.serializer(),
+            ).getOrThrow()
+
+            val validation = validator.validateProofs(
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(jwt = setOf(proof.raw))),
+                strictPolicy,
+            )
+
+            validation.proofs.single().report.checks.shouldBeInstanceOf<JwtProofChecks>()
+                .audience.shouldBeInstanceOf<CheckOutcome.Failed>()
         }
 
         test("reject key attestation with algorithm not in custom supportedAlgorithms") {
