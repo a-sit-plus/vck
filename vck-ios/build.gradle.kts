@@ -40,7 +40,7 @@ if ("true" != disableAppleTargets) {
         "at.asitplus.signum:indispensable-josef:${VcLibVersions.signum}",
         "at.asitplus.signum:indispensable-cosef:${VcLibVersions.signum}",
         "at.asitplus.signum:supreme:${VcLibVersions.supreme}",
-        "at.asitplus:kmmresult:${AspVersions.versions["kmmresult"]}",
+        "at.asitplus:kmmresult:${AspVersions.kmmresult}",
         napier(),
     )
     val xcf = XCFramework(xcframeworkName)
