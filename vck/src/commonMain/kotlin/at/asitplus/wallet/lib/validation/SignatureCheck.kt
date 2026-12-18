@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.catching
 import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.PublicKey
@@ -15,7 +16,6 @@ import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.agent.VerifySignature
 import at.asitplus.wallet.lib.agent.VerifySignatureFun
 import at.asitplus.wallet.lib.cbor.certificateChain
-import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.wallet.lib.jws.requireCriticalProcessed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed

@@ -15,7 +15,6 @@ import at.asitplus.openid.IssuerInfo
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OpenIdConstants.IssuerInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.fromAsn1
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.AttributeTypeAndValue
@@ -36,6 +35,7 @@ import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.MediaTypes
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsKeyReference
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
@@ -227,10 +227,7 @@ private class SigningIssuer private constructor(
         issuer = IssuerAgent(keyMaterial = issuerKey, identifier = ISSUER.toUri()),
         credentialSchemes = AttributeIndex.schemeSet,
         publicContext = ISSUER,
-        signMetadata = SignJwt(
-            accessKey,
-            { header, _ -> header.copy(certificateChain = listOf(accessCertificate.asn1.toDer())) },
-        ),
+        signMetadata = SignJwt(accessKey, { JwsKeyReference.X5c(listOf(accessCertificate)) }),
         issuerInfo = listOf(
             IssuerInfo(
                 format = REGISTRATION_CERT_FORMAT,

@@ -41,9 +41,9 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.MediaTypes.Application.TOKEN_INTROSPECTION_JWT
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.wallet.lib.oauth2.OAuth2Client.AuthorizationForToken
@@ -467,7 +467,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
      * [DEFAULT_SIGNATURE_ALGORITHM] for a signer of another type.
      */
     private val jarAlgorithm: JwsAlgorithm by lazy {
-        ((oAuth2Client.signPushedAuthorizationRequest as? SignJwt<*>)?.keyMaterial?.signatureAlgorithm
+        ((oAuth2Client.signPushedAuthorizationRequest as? SignJwt<*, *>)?.keyMaterial?.signatureAlgorithm
             ?: DEFAULT_SIGNATURE_ALGORITHM).toJwsAlgorithm()
     }
 
@@ -566,7 +566,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
      */
     internal suspend fun loadInstanceAttestation(
         authentication: Authentication.Client,
-    ): JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>? {
+    ): JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>? {
         val clientAttestation = clientAttestation ?: return null
         val oauthMetadata = authentication.oauthMetadata
         if (!oauthMetadata.supportsClientAuth()) return null
@@ -586,7 +586,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
                 preferredClientStatusPeriod = authentication.issuerMetadata?.preferredClientStatusPeriod,
             )
         ).getOrThrow().apply {
-            payload.confirmationClaim?.jsonWebKey.let { cnfKey ->
+            payload.confirmationClaim.jsonWebKey.let { cnfKey ->
                 val cryptoPublicKey = cnfKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
                 require(cryptoPublicKey != null) {
                     "Instance attestation has no cnf.jwk — PoP key cannot be verified"
@@ -607,7 +607,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
     internal fun attestationChallengeRequest(
         authentication: Authentication.Client,
         resourceUrl: String,
-        instanceAttestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>?,
+        instanceAttestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>?,
     ): PreparedHttpRequest? {
         val oauthMetadata = authentication.oauthMetadata
         val challengeEndpoint = oauthMetadata.challengeEndpoint ?: return null
@@ -635,7 +635,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
         authentication: Authentication.Client,
         resourceUrl: String,
         httpMethod: HttpMethod,
-        instanceAttestation: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>?,
+        instanceAttestation: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestation>?,
         fetchedChallenge: String?,
     ): Headers {
         val oauthMetadata = authentication.oauthMetadata
@@ -723,7 +723,7 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             require(contentType != null && ContentType.parse(contentType).match(TOKEN_INTROSPECTION_JWT)) {
                 "Content-Type is not $TOKEN_INTROSPECTION_JWT: $contentType"
             }
-            val jwt = JwsCompact<JwsHeaderLegacy, TokenIntrospectionJwtPayload>(response.body)
+            val jwt = JwsCompact<JwsHeaderRfc7515, TokenIntrospectionJwtPayload>(response.body)
             // RFC 7515 4.1.9: a typ without "/" has the prefix "application/"
             val type = jwt.header.type?.lowercase()?.removePrefix("application/")
             require(type == JwsContentTypeConstants.TOKEN_INTROSPECTION_JWT) { "Invalid typ: $type" }

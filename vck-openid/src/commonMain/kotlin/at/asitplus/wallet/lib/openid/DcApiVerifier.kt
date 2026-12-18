@@ -53,6 +53,7 @@ import at.asitplus.wallet.lib.cbor.SignCoseDetachedFun
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.IsoDeviceRetrieval
 import at.asitplus.wallet.lib.jws.DecryptJweWithEphemeralKey
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SUPPORTED_JWE_ENCRYPTION_ALGORITHMS
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
@@ -102,8 +103,8 @@ class DcApiVerifier @JvmOverloads constructor(
     /** Creates one ephemeral encryption key per authentication request (Annex C and OpenID4VP) */
     private val ephemeralEncryptionKeyService: EphemeralEncryptionKeyService = EphemeralEncryptionKeyService(),
     /** Signs authentication requests for signed DC API requests. */
-    private val signAuthnRequest: SignJwtFun<AuthenticationRequestParameters> =
-        SignJwt(keyMaterial, JwsHeaderClientIdScheme(clientIdScheme)),
+    private val signAuthnRequest: SignJwtFun<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters> =
+        SignJwt(keyMaterial, JwsHeaderClientIdScheme(clientIdScheme), JwsHeaderOpenId4VpRequest),
     /** Validates signed responses from holders. */
     private val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
     /** Advertised in [metadata]. */

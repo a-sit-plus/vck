@@ -45,6 +45,7 @@ import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.MediaTypes.Application.TOKEN_INTROSPECTION_JWT
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.CodeService
@@ -159,7 +160,7 @@ class SimpleAuthorizationService @JvmOverloads constructor(
      * Used to sign JWT introspection responses (RFC 9701), which resource servers verify with the key of this
      * authorization server, i.e. the default ephemeral key is only good for tests.
      */
-    private val signIntrospectionJwt: SignJwtFun<TokenIntrospectionJwtPayload> =
+    private val signIntrospectionJwt: SignJwtFun<JwsHeaderRfc7515, TokenIntrospectionJwtPayload> =
         SignJwt(EphemeralKeyWithoutCert.createBlocking(), JwsHeaderCertOrJwk()),
     /** Used to create and verify `issuer_state` values of credential offers. */
     private val issuerStateService: CodeService = DefaultCodeService(),
@@ -912,9 +913,10 @@ class SimpleAuthorizationService @JvmOverloads constructor(
 
     override suspend fun getDpopNonce() = tokenService.dpopNonce()
 
-    /** Extracts and validated the DPoP proof, if there is any */
+    /** Extracts and validated the DPoP proof, if there is any, failing for one that does not decode */
     private suspend fun RequestInfo?.validatedClientKey(): JsonWebKey? =
-        this?.dpop?.let { tokenService.verification.extractValidatedClientKey(this).getOrThrow() }
+        this?.takeIf { it.headers?.contains(HttpHeaders.DPoP) == true }
+            ?.let { tokenService.verification.extractValidatedClientKey(it).getOrThrow() }
 }
 
 /**

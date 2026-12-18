@@ -18,7 +18,8 @@ import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.cbor.LegacyCoseHeaderAlgorithmExtractor
 import at.asitplus.wallet.lib.cbor.publicKey
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.validation.acceptsCose
 import at.asitplus.wallet.lib.validation.acceptsJws
 
@@ -117,7 +118,7 @@ private fun jwsAlgorithmOf(compact: String): JwsAlgorithm? =
     catchingUnwrapped { JwsCompact.Raw(compact) }.getOrNull()?.let { jwsAlgorithmOf(it) }
 
 private fun jwsAlgorithmOf(jws: JwsCompact.Raw): JwsAlgorithm? =
-    catchingUnwrapped { jws.jwsHeader.algorithm }.getOrNull()
+    catchingUnwrapped { jws.decodeProtectedHeader<JwsHeaderRfc7515>().algorithm }.getOrNull()
 
 private suspend fun Collection<JsonWebAlgorithm>?.acceptsJwsOf(holderKey: suspend () -> KeyMaterial?): Boolean =
     this == null || holderKey()?.let { key ->

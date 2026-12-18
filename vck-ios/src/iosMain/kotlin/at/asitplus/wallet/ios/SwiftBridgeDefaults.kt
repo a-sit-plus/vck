@@ -6,6 +6,7 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.oidvci.WalletEncryptionService
@@ -32,7 +33,7 @@ object OpenId4VciClientDefaults {
 @ObjCName(swiftName = "OpenId4VciProtocolClientDefaultsBridge")
 object OpenId4VciProtocolClientDefaults {
     val stateToCodeStore: MapStore<String, String> get() = DefaultMapStore()
-    val signPushedAuthorizationRequest: SignJwtFun<AuthenticationRequestParameters>
+    val signPushedAuthorizationRequest: SignJwtFun<JwsHeaderRfc7515, AuthenticationRequestParameters>
         get() = SignJwt(KotlinDefaults.ephemeralKeyWithSelfSignedCert, JwsHeaderCertOrJwk())
     val issuerMetadataValidator: IssuerMetadataValidator get() = IssuerMetadataValidator()
 }

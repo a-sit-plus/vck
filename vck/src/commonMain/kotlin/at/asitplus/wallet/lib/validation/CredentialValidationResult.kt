@@ -10,7 +10,7 @@ import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import kotlinx.serialization.json.JsonObject
 import kotlin.jvm.JvmOverloads
@@ -31,7 +31,7 @@ sealed interface ValidatedCredential {
 
     data class VcJwt @JvmOverloads constructor(
         /** The VC-JWT as received, with its JWS header, e.g. the `x5c` its signature was verified with. */
-        val signed: JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>,
+        val signed: JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>,
         override val issuerChain: CertificateChain? = null,
     ) : ValidatedCredential {
         /** The payload of [signed]. */

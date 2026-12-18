@@ -22,8 +22,8 @@ import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
+import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
 import at.asitplus.wallet.lib.jws.SignJwtExt
 import at.asitplus.wallet.lib.jws.SignJwtExtFun
 import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
@@ -64,13 +64,15 @@ val AgentSdJwtArrayElementDcqlTest by matrixSuite {
             val verifierId = "urn:${uuid4()}"
             val verifier = NonceChallengeVerifier(verifierId = verifierId)
 
-            fun issuer(signIssuedSdJwt: SignJwtExtFun<JsonObject> = SignJwtExt(issuerKeyMaterial, JwsHeaderCertOrJwk())) =
-                IssuerAgent(
-                    keyMaterial = issuerKeyMaterial,
-                    identifier = "https://issuer.example.com/".toUri(),
-                    randomSource = RandomSource.Default,
-                    signIssuedSdJwt = signIssuedSdJwt,
-                )
+            fun issuer(
+                signIssuedSdJwt: SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> =
+                    SignJwtExt(issuerKeyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
+            ) = IssuerAgent(
+                keyMaterial = issuerKeyMaterial,
+                identifier = "https://issuer.example.com/".toUri(),
+                randomSource = RandomSource.Default,
+                signIssuedSdJwt = signIssuedSdJwt,
+            )
 
             /** The accepted [presentation] answering [request]. */
             suspend fun validate(presentation: CreatePresentationResult, request: PresentationRequestParameters) =
@@ -180,15 +182,19 @@ private fun nationalityAt(index: UInt, value: String) = DCQLJsonClaimsQuery(
 private class SignWithLeadingArrayDecoy(
     keyMaterial: KeyMaterial,
     private val claimName: String,
-) : SignJwtExtFun<JsonObject> {
-    private val delegate = SignJwtExt<JsonObject>(keyMaterial, JwsHeaderCertOrJwk())
+) : SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> {
+    private val delegate = SignJwtExt<JwsHeaderSdJwtVc, JsonObject>(
+        keyMaterial,
+        JwsHeaderCertOrJwk(),
+        JwsHeaderSdJwtVc,
+    )
 
     override suspend fun invoke(
         type: String?,
         payload: JsonObject,
         serializer: KSerializer<JsonObject>,
-        additionalHeaderModifier: JwsHeaderModifierFun,
-    ): KmmResult<JwsCompact<JwsHeaderLegacy, JsonObject>> {
+        additionalHeaderModifier: JwsHeaderModifierFun<JwsHeaderSdJwtVc>,
+    ): KmmResult<JwsCompact<JwsHeaderSdJwtVc, JsonObject>> {
         val decoy = buildJsonObject {
             put("...", JsonPrimitive(Random.nextBytes(32).encodeToString(Base64UrlStrict)))
         }

@@ -3,7 +3,7 @@ package at.asitplus.wallet.lib.ktor.openid
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.validation.ClientAttestationValidator
 
@@ -15,7 +15,7 @@ class TestWalletProvider private constructor(
     private val authority: TestCertificateAuthority,
     private val keyMaterial: KeyMaterial,
 ) {
-    val signJwt = SignJwt<JwtPayloadLegacy>(keyMaterial, JwsHeaderCertOrJwk())
+    val signJwt = SignJwt<JwtPayloadClientAttestation>(keyMaterial, JwsHeaderCertOrJwk())
 
     val clientAttestationValidator = ClientAttestationValidator(
         walletProviderAnchors = { setOf(authority.certificate) },

@@ -7,7 +7,7 @@ import at.asitplus.csc.api.contentHashCode
 import at.asitplus.csc.api.serializers.HashesSerializer
 import at.asitplus.csc.datamodel.basic.SignatureQualifier
 import at.asitplus.signum.indispensable.io.ByteArrayBase64UrlSerializer
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadCscAccountToken
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -101,7 +101,7 @@ sealed class OAuth2RqesParameters {
          * user’s application account
          */
         @SerialName("account_token")
-        val accountToken: JwtPayloadLegacy? = null,
+        val accountToken: JwtPayloadCscAccountToken? = null,
 
         /**
          * CSC: OPTIONAL

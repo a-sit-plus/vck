@@ -20,7 +20,7 @@ import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.MediaTypes
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
 import at.asitplus.wallet.lib.oauth2.formParameters
@@ -94,7 +94,7 @@ val OpenId4VpProtocolClientTest by matrixSuite {
 
     /** The parameters of the request object of this request, as served for a GET. */
     suspend fun CreatedRequest.requestObjectParameters(): AuthenticationRequestParameters =
-        JwsCompact<JwsHeaderLegacy, AuthenticationRequestParameters>(
+        JwsCompact<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters>(
             loadRequestObject.shouldNotBeNull().invoke(null).getOrThrow()
         ).payload
 

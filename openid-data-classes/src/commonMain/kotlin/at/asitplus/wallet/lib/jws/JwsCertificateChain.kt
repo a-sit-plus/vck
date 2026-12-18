@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.jws
 
+import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.josef.JwsHeader
 import at.asitplus.signum.indispensable.pki.CertificateChain
 
@@ -13,6 +14,9 @@ import at.asitplus.signum.indispensable.pki.CertificateChain
  * @throws Throwable if the chain is empty or a certificate can not be decoded
  */
 fun JwsHeader.parseCertificateChain(): CertificateChain? = certificateChain?.let { CertificateChain(it) }
+
+/** The DER encodings of this chain, leaf first, as `x5c` carries them. */
+internal fun CertificateChain.toDerList(): List<ByteArray> = map { it.asn1.toDer() }
 
 /** Content equality of two `x5c` members. */
 internal fun List<ByteArray>?.x5cEquals(other: List<ByteArray>?): Boolean =

@@ -2,7 +2,7 @@ package at.asitplus.openid
 
 import at.asitplus.dcapi.OpenId4VpResponse
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import io.ktor.http.*
 
 /**
@@ -15,7 +15,7 @@ sealed class ResponseParametersFrom {
     abstract val hasBeenEncrypted: Boolean
 
     data class JwsSigned(
-        val jwsSigned: JwsCompact<JwsHeaderLegacy, AuthenticationResponseParameters>,
+        val jwsSigned: JwsCompact<JwsHeaderRfc7515, AuthenticationResponseParameters>,
         val parent: ResponseParametersFrom,
         override val parameters: AuthenticationResponseParameters,
         override val clientIdRequired: Boolean,

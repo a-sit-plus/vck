@@ -13,6 +13,7 @@ import at.asitplus.wallet.lib.data.KeyBindingJws
 import at.asitplus.wallet.lib.data.VerifiablePresentationJws
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.validation.CredentialValidator
@@ -27,9 +28,9 @@ class HolderAgentBuilder(
     constructor() : this(EphemeralKeyWithoutCert.createBlocking(), InMemorySubjectCredentialStore())
 
     // Used for the default verifiablePresentationFactory only.
-    var signVerifiablePresentation: SignJwtFun<VerifiablePresentationJws> =
+    var signVerifiablePresentation: SignJwtFun<JwsHeaderRfc7515, VerifiablePresentationJws> =
         SignJwt(keyMaterial, JwsHeaderCertOrJwk())
-    var signKeyBinding: SignJwtFun<KeyBindingJws> = SignJwt(keyMaterial, JwsHeaderNone())
+    var signKeyBinding: SignJwtFun<JwsHeaderRfc7515, KeyBindingJws> = SignJwt(keyMaterial, JwsHeaderNone())
     /** Signs the session transcript for mDoc responses. */
     var signDeviceAuthDetached: SignCoseDetachedFun<ByteArray> =
         SignCoseDetached(keyMaterial, CoseHeaderNone(), CoseHeaderNone())

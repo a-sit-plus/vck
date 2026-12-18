@@ -14,8 +14,9 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.DefaultNonceService
 import at.asitplus.wallet.lib.NonceService
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestationPop
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithCnf
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithCnfFun
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService.Companion.DEFAULT_WALLET_ATTESTATION_ALGORITHMS
@@ -130,7 +131,8 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
      * whose key is [validatedClientKey] (6). The challenge is consumed only if the client attestation is accepted, so
      * it is not usable again. The clock is read once, all checks use that time.
      *
-     * Fails if [httpRequest] contains no client attestation, or the challenge has been used concurrently.
+     * Fails if [httpRequest] contains no client attestation, one that does not decode, e.g. as it lacks a REQUIRED
+     * claim, or the challenge has been used concurrently.
      */
     @Throws(OAuth2Exception::class, CancellationException::class)
     suspend fun validate(
@@ -140,10 +142,15 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
         policy: ValidationPolicy,
     ): ClientAttestationValidation {
         val evaluatedAt = clock.now()
-        val attestation = httpRequest?.clientAttestation
+        val attestation = httpRequest?.decodeClientAttestation()
+            ?.getOrElse { throw InvalidClient("client attestation could not be decoded", it) }
             ?: throw InvalidClient("client attestation header missing")
-        val pop = httpRequest.clientAttestationPop
-        val possession = possession(pop, attestation.payload, validatedClientKey, policy, evaluatedAt)
+        val decodedPop = httpRequest.decodeClientAttestationPop()
+        val pop = decodedPop.getOrNull()
+        val possession = decodedPop.fold(
+            onSuccess = { possession(it, attestation.payload, validatedClientKey, policy, evaluatedAt) },
+            onFailure = { undecodablePossession(InvalidClient("client attestation PoP could not be decoded", it)) },
+        )
         val result = clientAttestationValidator.validate(
             attestation = attestation,
             clientId = clientId,
@@ -159,7 +166,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
                 throw useAttestationChallenge("client attestation PoP challenge invalid")
             }
         }
-        val client = AuthenticatedClient(clientId = attestation.payload.subject!!, publicKey = confirmationKey)
+        val client = AuthenticatedClient(clientId = attestation.payload.subject, publicKey = confirmationKey)
         return ClientAttestationValidation(result.report, client)
     }
 
@@ -167,8 +174,8 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
      * The checks of the proof of possession: a client attestation PoP JWT, or the DPoP proof in [DpopCombined].
      */
     private suspend fun possession(
-        pop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>?,
-        attestation: JwtPayloadLegacy,
+        pop: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestationPop>?,
+        attestation: JwtPayloadClientAttestation,
         validatedClientKey: JsonWebKey?,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
@@ -189,24 +196,28 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     }
 
     /** "The public key from the DPoP proof's jwk header [...] MUST match the cnf key" (6) */
-    private fun dpopKeyMatches(validatedClientKey: JsonWebKey?, attestation: JwtPayloadLegacy): CheckOutcome {
+    private fun dpopKeyMatches(
+        validatedClientKey: JsonWebKey?,
+        attestation: JwtPayloadClientAttestation,
+    ): CheckOutcome {
         val dpopPublicKey = validatedClientKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?: return Failed(InvalidClient("DPoP header missing"))
-        val cnfPublicKey = attestation.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
+        val cnfPublicKey = attestation.confirmationClaim.jsonWebKey
+            ?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?: return Blocked()
         return if (dpopPublicKey == cnfPublicKey) Passed
         else Failed(InvalidClient("DPoP key does not match client attestation key"))
     }
 
     /**
-     * A client attestation PoP JWT (draft-ietf-oauth-attestation-based-client-auth-10, 5.2): `typ`, `alg`, `aud`,
-     * `jti`, and `iat` present, signed with the `cnf` key of the attestation, created recently, for this server, with
-     * a challenge of this server. `iss` and `exp` are no longer defined, but checked if present, and the challenge is
-     * also accepted as `nonce`, as in earlier drafts.
+     * A client attestation PoP JWT (draft-ietf-oauth-attestation-based-client-auth-10, 5.2): `typ` and `alg`, as
+     * `aud`, `jti`, and `iat` are present when it decodes, signed with the `cnf` key of the attestation, created
+     * recently, for this server, with a challenge of this server. `iss` and `exp` are no longer defined, but checked if
+     * present, and the challenge is also accepted as `nonce`, as in earlier drafts.
      */
     private suspend fun popJwtPossession(
-        pop: JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>,
-        attestation: JwtPayloadLegacy,
+        pop: JwsCompact<JwsHeaderRfc7515, JwtPayloadClientAttestationPop>,
+        attestation: JwtPayloadClientAttestation,
         policy: ValidationPolicy,
         evaluatedAt: Instant,
     ): ClientAttestationPossession {
@@ -222,16 +233,12 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
                 ) {
                     throw InvalidClient("unsupported client attestation PoP alg: ${pop.header.algorithm}")
                 }
-                if (payload.audience == null) throw InvalidClient("client attestation PoP has no aud")
-                if (payload.jwtId == null) throw InvalidClient("client attestation PoP has no jti")
-                if (payload.issuedAt == null) throw InvalidClient("client attestation PoP has no iat")
             }.toOutcome(),
             signature = when {
-                cnf == null -> Blocked()
                 !verifyJwsSignatureWithCnf(pop, cnf) ->
                     Failed(InvalidClient("client attestation PoP JWT not verified"))
 
-                payload.issuer != null && attestation.subject != null && payload.issuer != attestation.subject ->
+                payload.issuer != null && payload.issuer != attestation.subject ->
                     Failed(InvalidClient("client attestation PoP issuer not equal to attestation subject"))
 
                 else -> Passed
@@ -239,7 +246,7 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
             time = popTime(payload, policy, evaluatedAt),
             audience = when {
                 issuerIdentifier == null -> NotApplicable
-                payload.audience?.contains(issuerIdentifier) == true -> Passed
+                issuerIdentifier in payload.audience -> Passed
                 else -> Failed(
                     InvalidClient(
                         "client attestation PoP aud '${payload.audience}' does not contain issuer '$issuerIdentifier'"
@@ -255,8 +262,12 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     }
 
     /** "the creation time of the JWT [...] is within an acceptable window" (5.2), never relaxed by [policy]. */
-    private fun popTime(payload: JwtPayloadLegacy, policy: ValidationPolicy, evaluatedAt: Instant): CheckOutcome {
-        val issuedAt = payload.issuedAt ?: return Blocked()
+    private fun popTime(
+        payload: JwtPayloadClientAttestationPop,
+        policy: ValidationPolicy,
+        evaluatedAt: Instant,
+    ): CheckOutcome {
+        val issuedAt = payload.issuedAt
         val expiration = payload.expiration
         return when {
             issuedAt > evaluatedAt + policy.timeLeeway ->
@@ -279,8 +290,11 @@ class AttestationBasedClientAuthenticationService @JvmOverloads constructor(
     private fun missingPossession(cause: OAuth2Exception) =
         ClientAttestationPossession(Passed, Failed(cause), Blocked(), Blocked(), Blocked())
 
+    private fun undecodablePossession(cause: OAuth2Exception) =
+        ClientAttestationPossession(Failed(cause), Blocked(), Blocked(), Blocked(), Blocked())
+
     /** The challenge in `challenge`, or in `nonce` as in earlier drafts. */
-    private val JwtPayloadLegacy.attestationChallenge: String?
+    private val JwtPayloadClientAttestationPop.attestationChallenge: String?
         get() = challenge ?: nonce
 }
 

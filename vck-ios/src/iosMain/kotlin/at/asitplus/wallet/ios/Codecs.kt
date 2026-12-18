@@ -8,7 +8,7 @@ import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.signum.internals.toByteArray
 import at.asitplus.signum.internals.toNSData
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import platform.Foundation.NSData
@@ -51,16 +51,18 @@ class CoseCodec<T : Any>(private val serializer: KSerializer<T>) {
 
 /**
  * Parses a compact JWS and decodes its payload as JSON, e.g. a key attestation for `JwtProofCreator`'s
- * `loadKeyAttestation` with `JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())`,
- * or a Wallet Instance Attestation with `JwsCompactCodec<JwtPayloadLegacy>`. Swift can not call the reified factory of
- * [JwsCompact]. Does not verify the signature. Throws like [JoseCodec].
+ * `loadKeyAttestation` with
+ * `JwsCompactCodec<JwtPayloadKeyAttestation>(serializer: JwtPayloadKeyAttestation.companion.serializer())`, or a Wallet
+ * Instance Attestation with `JwsCompactCodec<JwtPayloadClientAttestation>`. Reads the header as [JwsHeaderRfc7515], as
+ * both have no other members. Swift can not call the reified factory of [JwsCompact]. Does not verify the signature.
+ * Throws like [JoseCodec].
  */
 class JwsCompactCodec<P : Any>(private val serializer: KSerializer<P>) {
 
     @Throws(IllegalArgumentException::class)
-    fun decodeFromString(string: String): JwsCompact<JwsHeaderLegacy, P> =
-        JwsCompact.Raw(string).typed(serializer, JwsHeaderLegacy.serializer())
+    fun decodeFromString(string: String): JwsCompact<JwsHeaderRfc7515, P> =
+        JwsCompact.Raw(string).typed(serializer, JwsHeaderRfc7515.serializer())
 
     /** The compact serialization, as it was signed. */
-    fun encodeToString(value: JwsCompact<JwsHeaderLegacy, P>): String = value.raw.toString()
+    fun encodeToString(value: JwsCompact<JwsHeaderRfc7515, P>): String = value.raw.toString()
 }

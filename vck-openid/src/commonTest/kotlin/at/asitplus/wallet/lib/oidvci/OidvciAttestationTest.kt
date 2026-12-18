@@ -30,7 +30,6 @@ import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParameters
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.asn1
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
@@ -63,13 +62,18 @@ import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderIdentifierFun
 import at.asitplus.wallet.lib.jws.JwsHeaderJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
-import at.asitplus.wallet.lib.jws.KeyAttestationJwt
+import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VciProof
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
+import at.asitplus.wallet.lib.jws.JwsKeyReference
+import at.asitplus.wallet.lib.jws.JwtPayloadKeyAttestation
+import at.asitplus.wallet.lib.jws.JwtPayloadOpenId4VciProof
 import at.asitplus.wallet.lib.jws.KeyStorageStatus
 import at.asitplus.wallet.lib.jws.SignJwt
-import at.asitplus.wallet.lib.jws.jwsHeader
+import at.asitplus.wallet.lib.jws.SignJwtExt
+import at.asitplus.wallet.lib.jws.decodeProtectedHeader
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient.KeyAttestationInput
@@ -168,12 +172,12 @@ val OidvciAttestationTest by matrixSuite {
 
                 val loadKeyAttestation: suspend (
                     KeyAttestationInput,
-                ) -> KmmResult<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>> =
+                ) -> KmmResult<JwsCompact<JwsHeaderRfc7515, JwtPayloadKeyAttestation>> =
                     { input ->
                         catching {
-                            SignJwt<KeyAttestationJwt>(walletProviderKeyMaterial, JwsHeaderCertOrJwk())(
+                            SignJwt<JwtPayloadKeyAttestation>(walletProviderKeyMaterial, JwsHeaderCertOrJwk())(
                                 type = OpenIdConstants.KEY_ATTESTATION_JWT_TYPE,
-                                payload = KeyAttestationJwt(
+                                payload = JwtPayloadKeyAttestation(
                                     issuedAt = System.now(),
                                     expiration = System.now() + 1.days,
                                     attestedKeys = setOf(clientKeyMaterial.jsonWebKey),
@@ -191,7 +195,7 @@ val OidvciAttestationTest by matrixSuite {
                                         expiration = System.now() + 31.days,
                                     ),
                                 ),
-                                serializer = KeyAttestationJwt.serializer(),
+                                serializer = JwtPayloadKeyAttestation.serializer(),
                             ).getOrThrow()
                         }
                     }
@@ -232,7 +236,7 @@ val OidvciAttestationTest by matrixSuite {
                         .shouldBeInstanceOf<OpenId4VciServer.CredentialResponse.Plain>()
                         .response
 
-                    JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+                    JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
                         credential.credentials.shouldNotBeEmpty().first().credentialString.shouldNotBeNull(),
                     ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                         shouldNotThrowAny {
@@ -658,7 +662,7 @@ val OidvciAttestationTest by matrixSuite {
                         .shouldBeInstanceOf<OpenId4VciServer.CredentialResponse.Plain>()
                         .response
 
-                    JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+                    JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>(
                         credential.credentials.shouldNotBeEmpty().first().credentialString.shouldNotBeNull(),
                     ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                         shouldNotThrowAny {
@@ -756,16 +760,19 @@ val OidvciAttestationTest by matrixSuite {
                 val validator = ProofValidator()
                 val nonce = validator.nonce().clientNonce
                 val holderKey = EphemeralKeyWithSelfSignedCert()
-                val proof = SignJwt<JwtPayloadLegacy>(holderKey) { header: JwsHeaderLegacy, key: KeyMaterial ->
-                    header.copy(jsonWebKey = key.jsonWebKey, certificateChain = listOf(key.getCertificate()!!.asn1.toDer()))
-                }(
+                val proof = SignJwtExt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                    holderKey,
+                    JwsHeaderIdentifierFun { key -> JwsKeyReference.X5c(listOf(key.getCertificate()!!)) },
+                    JwsHeaderOpenId4VciProof,
+                )(
                     OpenIdConstants.PROOF_JWT_TYPE,
-                    JwtPayloadLegacy(
+                    JwtPayloadOpenId4VciProof(
                         audience = listOf(PUBLIC_CONTEXT),
                         issuedAt = System.now(),
                         nonce = nonce,
                     ),
-                    JwtPayloadLegacy.serializer(),
+                    JwtPayloadOpenId4VciProof.serializer(),
+                    JwsHeaderModifierFun { header -> header.copy(jsonWebKey = holderKey.jsonWebKey) },
                 ).getOrThrow()
 
                 validator.validateProofs(
@@ -778,14 +785,18 @@ val OidvciAttestationTest by matrixSuite {
             test("a JWT proof whose aud lists the credential issuer among others passes (RFC 7519, 4.1.3)") {
                 val validator = ProofValidator()
                 val nonce = validator.nonce().clientNonce
-                val proof = SignJwt<JwtPayloadLegacy>(it.clientKeyMaterial, JwsHeaderJwk())(
+                val proof = SignJwt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                    it.clientKeyMaterial,
+                    JwsHeaderJwk(),
+                    JwsHeaderOpenId4VciProof,
+                )(
                     OpenIdConstants.PROOF_JWT_TYPE,
-                    JwtPayloadLegacy(
+                    JwtPayloadOpenId4VciProof(
                         audience = listOf("https://other.example", PUBLIC_CONTEXT),
                         issuedAt = System.now(),
                         nonce = nonce,
                     ),
-                    JwtPayloadLegacy.serializer(),
+                    JwtPayloadOpenId4VciProof.serializer(),
                 ).getOrThrow()
 
                 val validation = validator.validateProofs(
@@ -800,14 +811,18 @@ val OidvciAttestationTest by matrixSuite {
             test("a JWT proof whose aud does not list the credential issuer fails the audience check") {
                 val validator = ProofValidator()
                 val nonce = validator.nonce().clientNonce
-                val proof = SignJwt<JwtPayloadLegacy>(it.clientKeyMaterial, JwsHeaderJwk())(
+                val proof = SignJwt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                    it.clientKeyMaterial,
+                    JwsHeaderJwk(),
+                    JwsHeaderOpenId4VciProof,
+                )(
                     OpenIdConstants.PROOF_JWT_TYPE,
-                    JwtPayloadLegacy(
+                    JwtPayloadOpenId4VciProof(
                         audience = listOf("https://other.example"),
                         issuedAt = System.now(),
                         nonce = nonce,
                     ),
-                    JwtPayloadLegacy.serializer(),
+                    JwtPayloadOpenId4VciProof.serializer(),
                 ).getOrThrow()
 
                 val validation = validator.validateProofs(
@@ -835,18 +850,19 @@ val OidvciAttestationTest by matrixSuite {
                     nonce = nonce,
                 ).raw.withHeaderAlg(JwsAlgorithm.Signature.RS256)
 
-                val jwtProof = SignJwt<JwtPayloadLegacy>(
-                    it.clientKeyMaterial
-                ) { header: JwsHeaderLegacy, key: KeyMaterial ->
-                    header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
-                }.invoke(
+                val jwtProof = SignJwtExt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                    it.clientKeyMaterial,
+                    JwsHeaderJwk(),
+                    JwsHeaderOpenId4VciProof,
+                ).invoke(
                     OpenIdConstants.PROOF_JWT_TYPE,
-                    JwtPayloadLegacy(
+                    JwtPayloadOpenId4VciProof(
                         audience = listOf("https://wallet.a-sit.at/credential-issuer"),
                         issuedAt = System.now(),
                         nonce = nonce,
                     ),
-                    JwtPayloadLegacy.serializer(),
+                    JwtPayloadOpenId4VciProof.serializer(),
+                    JwsHeaderModifierFun { header -> header.copy(keyAttestation = keyAttestation) },
                 ).getOrThrow()
 
                 val params = CredentialRequestParameters(
@@ -1022,9 +1038,9 @@ private suspend fun OpenId4VciClient.loadTestKeyAttestation(
 ) = catching {
     val walletProviderKeyMaterial = EphemeralKeyWithoutCert()
     val clientKeyMaterial = EphemeralKeyWithoutCert()
-    SignJwt<KeyAttestationJwt>(walletProviderKeyMaterial, JwsHeaderCertOrJwk())(
+    SignJwt<JwtPayloadKeyAttestation>(walletProviderKeyMaterial, JwsHeaderCertOrJwk())(
         type = OpenIdConstants.KEY_ATTESTATION_JWT_TYPE,
-        payload = KeyAttestationJwt(
+        payload = JwtPayloadKeyAttestation(
             issuedAt = System.now(),
             expiration = System.now() + 1.days,
             attestedKeys = setOf(clientKeyMaterial.jsonWebKey),
@@ -1042,7 +1058,7 @@ private suspend fun OpenId4VciClient.loadTestKeyAttestation(
                 expiration = System.now() + 31.days,
             ),
         ),
-        serializer = KeyAttestationJwt.serializer(),
+        serializer = JwtPayloadKeyAttestation.serializer(),
     ).getOrThrow()
 }
 
@@ -1094,12 +1110,15 @@ private val strictPolicy = ValidationPolicy(
 private suspend fun KeyMaterial.jwtProof(nonce: String, keyAttestation: JwsCompact.Raw) = CredentialRequestParameters(
     proofs = CredentialRequestProofContainer(
         jwt = setOf(
-            SignJwt<JwtPayloadLegacy>(this) { header: JwsHeaderLegacy, key: KeyMaterial ->
-                header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
-            }(
+            SignJwtExt<JwsHeaderOpenId4VciProof, JwtPayloadOpenId4VciProof>(
+                this,
+                JwsHeaderJwk(),
+                JwsHeaderOpenId4VciProof,
+            )(
                 OpenIdConstants.PROOF_JWT_TYPE,
-                JwtPayloadLegacy(audience = listOf(PUBLIC_CONTEXT), issuedAt = System.now(), nonce = nonce),
-                JwtPayloadLegacy.serializer(),
+                JwtPayloadOpenId4VciProof(audience = listOf(PUBLIC_CONTEXT), issuedAt = System.now(), nonce = nonce),
+                JwtPayloadOpenId4VciProof.serializer(),
+                JwsHeaderModifierFun { header -> header.copy(keyAttestation = keyAttestation) },
             ).getOrThrow().raw
         )
     )
@@ -1109,10 +1128,10 @@ private suspend fun buildValidKeyAttestation(
     signerKeyMaterial: KeyMaterial,
     attestedKey: KeyMaterial,
     nonce: String,
-    alter: KeyAttestationJwt.() -> KeyAttestationJwt = { this },
-) = SignJwt<KeyAttestationJwt>(signerKeyMaterial, JwsHeaderCertOrJwk())(
+    alter: JwtPayloadKeyAttestation.() -> JwtPayloadKeyAttestation = { this },
+) = SignJwt<JwtPayloadKeyAttestation>(signerKeyMaterial, JwsHeaderCertOrJwk())(
     type = OpenIdConstants.KEY_ATTESTATION_JWT_TYPE,
-    payload = KeyAttestationJwt(
+    payload = JwtPayloadKeyAttestation(
         issuedAt = System.now(),
         expiration = System.now() + 1.days,
         attestedKeys = setOf(attestedKey.jsonWebKey),
@@ -1130,14 +1149,19 @@ private suspend fun buildValidKeyAttestation(
             expiration = System.now() + 31.days,
         ),
     ).alter(),
-    serializer = KeyAttestationJwt.serializer(),
+    serializer = JwtPayloadKeyAttestation.serializer(),
 ).getOrThrow()
 
-/** Replaces the `alg` in the protected header, keeping the payload, with an empty signature. */
+/**
+ * Replaces the `alg` in the protected header, keeping the payload, with an empty signature. Decodes the header as
+ * [JwsHeaderOpenId4VciProof], so a `key_attestation` of a JWT proof is kept.
+ */
 private fun JwsCompact.Raw.withHeaderAlg(alg: JwsAlgorithm.Signature): JwsCompact.Raw = JwsCompact.Raw(
     listOf(
-        joseCompliantSerializer.encodeToString(JwsHeaderLegacy.serializer(), jwsHeader.copy(algorithm = alg))
-            .encodeToByteArray(),
+        joseCompliantSerializer.encodeToString(
+            JwsHeaderOpenId4VciProof.serializer(),
+            decodeProtectedHeader<JwsHeaderOpenId4VciProof>().copy(algorithm = alg),
+        ).encodeToByteArray(),
         plainPayload,
         byteArrayOf(),
     ).joinToString(".") { it.encodeToString(Base64UrlStrict) }

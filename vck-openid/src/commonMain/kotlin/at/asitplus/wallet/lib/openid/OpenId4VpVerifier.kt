@@ -18,6 +18,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.NonceChallengeVerifier
 import at.asitplus.wallet.lib.jws.DecryptJweWithEphemeralKey
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SUPPORTED_JWE_ENCRYPTION_ALGORITHMS
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
@@ -57,8 +58,8 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     /** Creates one ephemeral encryption key per authentication request, see OpenID4VP 1.0, Section 8.3. */
     private val ephemeralEncryptionKeyService: EphemeralEncryptionKeyService = EphemeralEncryptionKeyService(),
     /** Signs authentication requests in [OpenId4VpRequestFactory]. */
-    private val signAuthnRequest: SignJwtFun<AuthenticationRequestParameters> =
-        SignJwt(keyMaterial, JwsHeaderClientIdScheme(clientIdScheme)),
+    private val signAuthnRequest: SignJwtFun<JwsHeaderOpenId4VpRequest, AuthenticationRequestParameters> =
+        SignJwt(keyMaterial, JwsHeaderClientIdScheme(clientIdScheme), JwsHeaderOpenId4VpRequest),
     /** Validates signed responses from holders. */
     private val verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
     /** Advertised in [metadata]. */

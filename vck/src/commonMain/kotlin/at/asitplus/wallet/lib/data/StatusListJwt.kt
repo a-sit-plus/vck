@@ -5,13 +5,13 @@ import at.asitplus.catching
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import kotlin.time.Instant
 
 data class StatusListJwt(
-    val value: JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>,
+    val value: JwsCompact<JwsHeaderRfc7515, StatusListTokenPayload>,
     override val resolvedAt: Instant?,
 ) : StatusListToken() {
 

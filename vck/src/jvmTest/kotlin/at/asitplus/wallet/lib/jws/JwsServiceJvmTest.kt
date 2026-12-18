@@ -128,7 +128,7 @@ val JwsServiceJvmTest by matrixSuite {
                     val extLibObject = JWSObject(extLibHeader, Payload(it.payload.content))
                         .apply { sign(nimbusSigner(it.signer)) }
 
-                    val parsed = JwsCompact<JwsHeaderLegacy, JsonElement>(extLibObject.serialize())
+                    val parsed = JwsCompact<JwsHeaderRfc7515, JsonElement>(extLibObject.serialize())
                     val verified = it.verifyJwsObject(parsed)
 
                     extLibObject.verify(nimbusVerifier(publicKey)) shouldBe true

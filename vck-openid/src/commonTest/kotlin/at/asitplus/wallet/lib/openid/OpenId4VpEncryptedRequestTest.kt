@@ -21,6 +21,7 @@ import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
+import at.asitplus.wallet.lib.jws.JwsHeaderOpenId4VpRequest
 import at.asitplus.wallet.lib.jws.SUPPORTED_JWE_ENCRYPTION_ALGORITHMS
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
@@ -69,7 +70,11 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
                     clientIdScheme = clientIdScheme,
                     ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(),
                     decryptionKeyMaterial = null,
-                    signAuthnRequest = SignJwt(verifierKeyMaterial, JwsHeaderClientIdScheme(clientIdScheme)),
+                    signAuthnRequest = SignJwt(
+                        verifierKeyMaterial,
+                        JwsHeaderClientIdScheme(clientIdScheme),
+                        JwsHeaderOpenId4VpRequest,
+                    ),
                     nonceService = DefaultNonceService(),
                     supportedAlgorithms = setOf(EcdsaAlgorithm.withSHA256),
                     stateToAuthnRequestStore = DefaultMapStore(),

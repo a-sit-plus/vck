@@ -1,33 +1,37 @@
 package at.asitplus.wallet.ios
 
+import at.asitplus.openid.truncateToSeconds
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadClientAttestation
 import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 val JwsCompactCodecTest by matrixSuite {
 
-    val codec = JwsCompactCodec(JwtPayloadLegacy.serializer())
+    val codec = JwsCompactCodec(JwtPayloadClientAttestation.serializer())
 
     test("parses a compact JWT with its payload") {
         val key = EphemeralKeyWithoutCert()
-        val jwt = SignJwt<JwtPayloadLegacy>(key, JwsHeaderNone())(
+        val jwt = SignJwt<JwtPayloadClientAttestation>(key, JwsHeaderNone())(
             type = "oauth-client-attestation+jwt",
-            payload = JwtPayloadLegacy(
-                issuer = "https://wallet-provider.example",
+            payload = JwtPayloadClientAttestation(
+                subject = "https://wallet.example",
+                expiration = Clock.System.now().truncateToSeconds() + 1.minutes,
                 confirmationClaim = ConfirmationClaim(jsonWebKey = key.jsonWebKey),
             ),
-            serializer = JwtPayloadLegacy.serializer(),
+            serializer = JwtPayloadClientAttestation.serializer(),
         ).getOrThrow()
 
         val parsed = codec.decodeFromString(jwt.raw.toString())
 
-        parsed.payload.issuer shouldBe "https://wallet-provider.example"
-        parsed.payload.confirmationClaim?.jsonWebKey?.jwkThumbprint shouldBe key.jsonWebKey.jwkThumbprint
+        parsed.payload.subject shouldBe "https://wallet.example"
+        parsed.payload.confirmationClaim.jsonWebKey?.jwkThumbprint shouldBe key.jsonWebKey.jwkThumbprint
         codec.encodeToString(parsed) shouldBe jwt.raw.toString()
     }
 

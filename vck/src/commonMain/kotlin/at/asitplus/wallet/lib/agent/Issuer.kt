@@ -14,7 +14,7 @@ import at.asitplus.wallet.lib.data.VerifiableCredential
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.agents.ReferencedTokenIssuer
-import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 
 
@@ -38,7 +38,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
          */
         data class VcJwt(
             val vc: VerifiableCredential,
-            val signedVcJws: JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>,
+            val signedVcJws: JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>,
             override val scheme: VcJwtCredentialScheme,
             override val subjectPublicKey: PublicKey,
             override val userInfo: OidcUserInfoExtended,
