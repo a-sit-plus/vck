@@ -20,6 +20,7 @@ import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
@@ -68,16 +69,17 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
                 ),
             )
             val state = uuid4().toString()
+
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(holderKey)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
                     requestResponseEncryption = true, // this is important
                     requireRequestEncryption = true, // this is important
                     fallbackJweEncryptionAlgorithm = walletEnc
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
             val oauth2Client = OAuth2Client()
             val integrityOnly = ValidationPolicy(
@@ -112,7 +114,8 @@ val OidvciEncryptionAlgorithmsTest by matrixSuite {
     } - {
         test("wallet encrypts credential request and decrypts credential response") {
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)

@@ -33,22 +33,48 @@ import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.data.toJsonElement
 import at.asitplus.wallet.lib.extensions.supportedSdAlgorithms
+import at.asitplus.wallet.lib.validation.StatusPolicy
+import at.asitplus.wallet.lib.validation.TrustPolicy
+import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import kotlinx.datetime.LocalDate
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Test helper: stores [credential] bound to [key], see [HolderAgent.storeCredentialBoundTo], and fails with the cause of
+ * the first check that rejects it. For tests that store credentials only as setup, it checks what the deprecated
+ * [Holder.storeCredential] checks for a validator without trust anchors: integrity only, neither status nor time.
+ */
+internal suspend fun HolderAgent.storeForTest(
+    credential: Holder.StoreCredentialInput,
+    key: KeyMaterial,
+): KmmResult<SubjectCredentialStore.StoreEntry> = catching {
+    val policy = ValidationPolicy(
+        trust = TrustPolicy.IntegrityOnly,
+        status = StatusPolicy.Skip,
+        timeLeeway = 300.seconds,
+        requireTimeliness = false,
+    )
+    val result = storeCredentialBoundTo(credential, policy, setOf(key.publicKey)).getOrThrow()
+    result.storedEntry ?: throw result.validation.report.firstRejection()
+        ?: IllegalStateException("The credential has not been stored")
+}
 
 object DummyCredentialDataProvider {
 
     private val defaultLifetime = 1.minutes
 
     suspend fun issueAndStoreSdJwt(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
-        issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput()
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
+        issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueSdJwt(
@@ -63,12 +89,13 @@ object DummyCredentialDataProvider {
     ).getOrThrow()
 
     suspend fun issueAndStoreIsoMdoc(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer,
         revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
-        issueIsoMdoc(issuer, holderKeyMaterial, revocationKind).toStoreCredentialInput()
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
+        issueIsoMdoc(issuer, holderKeyMaterial, revocationKind).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueIsoMdoc(
@@ -85,11 +112,12 @@ object DummyCredentialDataProvider {
     ).getOrThrow()
 
     suspend fun issueAndStorePlainJwt(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
-        issuePlainJwt(issuer, holderKeyMaterial).toStoreCredentialInput()
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
+        issuePlainJwt(issuer, holderKeyMaterial).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issuePlainJwt(

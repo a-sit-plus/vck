@@ -3,25 +3,27 @@ package at.asitplus.wallet.lib.openid
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.AuthenticationResponseParameters
 import at.asitplus.openid.ResponseParametersFrom
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
 import at.asitplus.wallet.eupidsdjwt.EuPidSdJwtDataElements
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.ClaimSelection
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
+import at.asitplus.wallet.lib.data.JsonClaimReference
+import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreSdJwt
 import at.asitplus.wallet.lib.utils.DefaultMapStore
+import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeIn
-import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -33,8 +35,9 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
     fixture {
         runBlocking {
             val euPidSdJwtScheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)
+                .shouldBeInstanceOf<SdJwtCredentialScheme>()
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStoreSdJwt(it, holderKeyMaterial)
                 issueAndStoreSdJwt(it, holderKeyMaterial, euPidSdJwtScheme)
             }
@@ -64,11 +67,7 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = AtomicAttribute2023,
-                            representation = SD_JWT,
-                            attributePaths = setOf(DCQLClaimsPathPointer(requestedClaim))
-                        )
+                        RequestedCredential.SdJwt(AtomicAttribute2023, JsonClaimReference(requestedClaim))
                     ).toDCQLRequest(),
                 ),
                 CreationOptions.Query(it.walletUrl)
@@ -80,25 +79,15 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values
-                .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.SuccessSdJwt>().apply {
-                    verifiableCredentialSdJwt.shouldNotBeNull()
-                    reconstructedJsonObject[requestedClaim].shouldNotBeNull()
-                }
+                .singleAcceptedPresentation().sdJwtVc
+                .decoded.reconstructedJsonObject[requestedClaim].shouldNotBeNull()
         }
 
         "authn response nonce cannot be replayed" {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = AtomicAttribute2023,
-                            representation = SD_JWT,
-                            attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME))
-                        )
+                        RequestedCredential.SdJwt(AtomicAttribute2023, JsonClaimReference(CLAIM_GIVEN_NAME))
                     ).toDCQLRequest(),
                 ),
                 CreationOptions.Query(it.walletUrl)
@@ -116,11 +105,7 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = AtomicAttribute2023,
-                            representation = SD_JWT,
-                            attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME))
-                        )
+                        RequestedCredential.SdJwt(AtomicAttribute2023, JsonClaimReference(CLAIM_GIVEN_NAME))
                     ).toDCQLRequest(),
                     state = state,
                 ),
@@ -134,7 +119,7 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
             // but it burns the request, as authentication responses are never retryable
             it.verifierOid4vp.validateAuthnResponse(
                 ResponseParametersFrom.Post(AuthenticationResponseParameters(state = state))
-            ).getOrThrow().shouldBeInstanceOf<AuthnResponseResult.Success>().vpTokenResult.isFailure shouldBe true
+            ).getOrThrow().shouldBeInstanceOf<AuthnResponseResult.Success>().validationReport.decision shouldBe REJECTED
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).isFailure shouldBe true
         }
@@ -144,11 +129,7 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = AtomicAttribute2023,
-                            representation = SD_JWT,
-                            attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME))
-                        )
+                        RequestedCredential.SdJwt(AtomicAttribute2023, JsonClaimReference(CLAIM_GIVEN_NAME))
                     ).toDCQLRequest(),
                     state = state,
                 ),
@@ -161,7 +142,7 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
 
             it.verifierOid4vp.validateAuthnResponse(
                 ResponseParametersFrom.Post(AuthenticationResponseParameters(state = state))
-            ).getOrThrow().shouldBeInstanceOf<AuthnResponseResult.Success>().vpTokenResult.isFailure shouldBe true
+            ).getOrThrow().shouldBeInstanceOf<AuthnResponseResult.Success>().validationReport.decision shouldBe REJECTED
 
             // restore the stored request, so only the consumed challenge can reject the genuine response
             it.stateToAuthnRequestStore.put(state, storedRequest)
@@ -179,10 +160,9 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = it.euPidSdJwtScheme,
-                            representation = SD_JWT,
-                            attributePaths = requestedClaims.map { DCQLClaimsPathPointer(it) }.toSet()
+                        RequestedCredential.SdJwt(
+                            it.euPidSdJwtScheme,
+                            ClaimSelection.All(requestedClaims.map { JsonClaimReference(it) }.toSet()),
                         )
                     ).toDCQLRequest(),
                 ),
@@ -193,16 +173,10 @@ val OpenId4VpSdJwtProtocolTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values
-                .shouldBeSingleton().first()
-                .shouldBeSingleton().first().getOrThrow()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.SuccessSdJwt>().apply {
-                    verifiableCredentialSdJwt.shouldNotBeNull()
+                .singleAcceptedPresentation().sdJwtVc.apply {
                     requestedClaims.forEach {
-                        it.shouldBeIn(reconstructedJsonObject.keys)
-                        reconstructedJsonObject[it].shouldNotBeNull()
+                        it.shouldBeIn(decoded.reconstructedJsonObject.keys)
+                        decoded.reconstructedJsonObject[it].shouldNotBeNull()
                     }
                 }
 

@@ -3,6 +3,7 @@ package at.asitplus.openid.dcql
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
 
 val DCQLCredentialQueryIdentifierTest by matrixSuite {
     "success" - {
@@ -15,7 +16,7 @@ val DCQLCredentialQueryIdentifierTest by matrixSuite {
                 "dash-underscore_test",
             ).asData() test {
             shouldNotThrowAny {
-                DCQLClaimsQueryIdentifier(it)
+                DCQLCredentialQueryIdentifier(it)
             }
         }
     }
@@ -27,10 +28,20 @@ val DCQLCredentialQueryIdentifierTest by matrixSuite {
                 "invalid_character!exclamationMark",
                 "invalid_character\"doubleQuote",
                 "invalid_character'singleQuote",
+                "non_ascii_letter_\u00e4",
+                "non_ascii_letter_\u0434",
+                "non_ascii_digit_\u0663",
             ).asData() test {
             shouldThrow<IllegalArgumentException> {
-                DCQLClaimsQueryIdentifier(it)
+                DCQLCredentialQueryIdentifier(it)
             }
         }
+    }
+    test("is shown as its string") {
+        val identifier = DCQLCredentialQueryIdentifier("pid-mdoc")
+
+        val shown = "$identifier"
+
+        shown shouldBe "pid-mdoc"
     }
 }

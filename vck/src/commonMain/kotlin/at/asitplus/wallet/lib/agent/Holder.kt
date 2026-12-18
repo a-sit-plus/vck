@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
+import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.data.CredentialPresentation
@@ -21,7 +22,13 @@ interface Holder {
     /**
      * The public key for this agent, i.e. the "holder key" that the credentials get bound to.
      */
+    @Deprecated("A holder may use a different key for every credential, use holderKeyResolver")
     val keyMaterial: KeyMaterial
+
+    /** Finds the key a credential of this holder is bound to. */
+    @Suppress("DEPRECATION")
+    val holderKeyResolver: HolderKeyResolver
+        get() = HolderKeyResolver.single(keyMaterial)
 
     sealed class StoreCredentialInput {
         data class Vc(
@@ -46,6 +53,10 @@ interface Holder {
      * Stores the verifiable credential in [credential] if it parses and validates,
      * and returns it for future reference.
      */
+    @Deprecated(
+        "Only a holder built with one key can expect its key: use HolderAgent.storeCredentialBoundTo with the " +
+                "expected holder keys"
+    )
     suspend fun storeCredential(
         credential: StoreCredentialInput,
         renewalInfo: CredentialRenewalInfo? = null
@@ -59,7 +70,7 @@ interface Holder {
     /**
      * Creates [PresentationResponseParameters] as specified using the parameter [credentialPresentation]
      *
-     * Fails in case the submission is not a valid submission.
+     * Fails in case the submission in [credentialPresentation] is not a valid submission.
      */
     suspend fun createPresentation(
         request: PresentationRequestParameters,
@@ -76,10 +87,30 @@ interface Holder {
         credentialPresentationRequest: CredentialPresentationRequest,
     ): KmmResult<PresentationResponseParameters>
 
+    /**
+     * Matches like the overload without [filterByIds], for the credentials whose DC API identifier is in
+     * [filterByIds] only, or for all of them without [filterByIds].
+     */
+    @Deprecated(
+        "Filter by the identifiers the platform selected in DcApiHolder.getMatchingCredentials, or use the overload " +
+                "without filterByIds and filterCredentials",
+        ReplaceWith("matchPresentationRequestAgainstCredentialStore(presentationRequest)")
+    )
+    suspend fun matchPresentationRequestAgainstCredentialStore(
+        presentationRequest: CredentialPresentationRequest,
+        filterByIds: Collection<String>?,
+    ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>> =
+        matchPresentationRequestAgainstCredentialStore(presentationRequest).map { matching ->
+            if (filterByIds == null) matching
+            else matching.filterCredentials { entry ->
+                @Suppress("DEPRECATION")
+                catchingUnwrapped { entry.getDcApiId() in filterByIds }.getOrDefault(false)
+            }
+        }
+
     /** Matches any supported presentation request while preserving its request-specific result type. */
     suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
-        filterByIds: Collection<String>? = null,
     ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>>
 
 }

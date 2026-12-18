@@ -289,7 +289,6 @@ object CoseUtils {
             payloadSerializer = serializer
         ).let { signatureInput ->
             val serialized = coseCompliantSerializer.encodeToByteArray(signatureInput)
-            Napier.d("COSE Signature input is ${serialized.encodeToString(Base16())}")
             keyMaterial.sign(serialized).asKmmResult().getOrElse {
                 throw IllegalStateException("No signature from native code", it)
             }
@@ -312,7 +311,6 @@ object CoseUtils {
             payloadSerializer = serializer
         ).let { macInput ->
             val serialized = coseCompliantSerializer.encodeToByteArray(macInput)
-            Napier.d("COSE Mac input is ${serialized.encodeToString(Base16())}")
             val key = (keyMaterial.keyParams as CoseKeyParams.SymmKeyParams).k
             (keyMaterial.algorithm as CoseAlgorithm.MAC).algorithm.mac(key, serialized).getOrThrow()
         }
@@ -343,9 +341,7 @@ class VerifyCoseSignature<P : Any> @JvmOverloads constructor(
         externalAad: ByteArray,
         detachedPayload: ByteArray?,
     ) = catching {
-        coseSigned.loadPublicKeys().also {
-            Napier.d("Public keys available: ${it.size}")
-        }.firstNotNullOf { coseKey ->
+        coseSigned.loadPublicKeys().firstNotNullOf { coseKey ->
             verifyCoseSignature(coseSigned, coseKey, externalAad, detachedPayload).getOrThrow()
         }
     }

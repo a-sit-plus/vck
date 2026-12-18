@@ -14,13 +14,13 @@ import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.ItemsRequest
+import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.signum.indispensable.CryptoPrivateKey
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
@@ -29,13 +29,17 @@ import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.supreme.asymmetric.HPKE
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.ClaimSelection
+import at.asitplus.wallet.lib.RequestedCredential
+import at.asitplus.wallet.lib.RequestedCredentialSet
+import at.asitplus.wallet.lib.RequestedPresentation
 import at.asitplus.wallet.lib.agent.CreatePresentationResult
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
@@ -45,7 +49,8 @@ import at.asitplus.wallet.lib.agent.validation.relyingParty.ReaderAuthentication
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
-import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
+import at.asitplus.wallet.lib.data.CredentialPresentationRequest
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreIsoMdoc
 import at.asitplus.wallet.lib.utils.DefaultMapStore
@@ -59,6 +64,9 @@ import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.ValidationDecision
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.mdl.MDL_DOCTYPE
+import at.asitplus.wallet.mdl.MDL_NAMESPACE
+import at.asitplus.wallet.mdl.MobileDrivingLicenceDataElements.AGE_OVER_18
 import com.benasher44.uuid.uuid4
 import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.collections.shouldBeSingleton
@@ -68,10 +76,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.encodeToByteArray
-import kotlin.time.Duration.Companion.minutes
 
 /**
  * Tests [DcApiVerifier] against a simulated wallet performing an ISO/IEC 18013-7 Annex C
@@ -81,15 +89,30 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
 
     val callingOrigin = "https://example.com"
 
-    val requestedCredential = RequestOptionsCredential(
-        credentialScheme = AtomicAttribute2023,
-        representation = ISO_MDOC,
-        attributePaths = setOf(
-            DCQLClaimsPathPointer(CLAIM_GIVEN_NAME),
-            DCQLClaimsPathPointer(CLAIM_DATE_OF_BIRTH),
-        ),
+    val requestedCredential = RequestedCredential.Mdoc(
+        AtomicAttribute2023,
+        MdocClaimReference(AtomicAttribute2023, CLAIM_GIVEN_NAME),
+        MdocClaimReference(AtomicAttribute2023, CLAIM_DATE_OF_BIRTH),
     )
     val deviceRequest = CredentialPresentationRequestBuilder(requestedCredential).toIsoDeviceRetrievalRequest()
+
+    // date_of_birth instead of age_over_18, which the mdoc lacks, and an mDL, which the holder lacks, only if available
+    val typedPresentation = RequestedPresentation(
+        RequestedCredentialSet.oneOf(
+            setOf(
+                RequestedCredential.Mdoc(
+                    AtomicAttribute2023,
+                    ClaimSelection.Alternatives(
+                        setOf(MdocClaimReference(AtomicAttribute2023, AGE_OVER_18)),
+                        setOf(MdocClaimReference(AtomicAttribute2023, CLAIM_DATE_OF_BIRTH)),
+                    ),
+                )
+            )
+        ),
+        RequestedCredentialSet.optional(
+            setOf(RequestedCredential.Mdoc(MDL_DOCTYPE, MdocClaimReference(MDL_NAMESPACE, AGE_OVER_18)))
+        ),
+    )
 
     fixture {
         runBlocking {
@@ -100,10 +123,16 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 identifier = "https://issuer.example.com/".toUri(),
                 randomSource = RandomSource.Default,
             )
-            val holderAgent = HolderAgent(holderKeyMaterial).also { agent ->
+            val holderAgent = HolderAgent(
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+            ).also { agent ->
                 issueAndStoreIsoMdoc(agent, holderKeyMaterial, issuer)
             }
+            val storedCredentials = holderAgent.getCredentials().shouldNotBeNull()
             object {
+                /** The identifier of the stored mdoc, as the platform passes it back when the user selects it. */
+                val mdocCredentialId = storedCredentials.single().calcDcApiId()
+                val dcApiHolder = DcApiHolder(holder = holderAgent)
                 val ephemeralKeyStore = DefaultMapStore<String, String>()
                 val stateToIsoMdocRequestStore = DefaultMapStore<String, IsoMdocRequest>()
                 val verifier = DcApiVerifier(
@@ -135,8 +164,8 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 /** Extracts the Annex C request from the browser-facing [CredentialRequestOptions]. */
                 suspend fun createIsoMdocRequest(transactionId: String): IsoMdocRequest = verifier
                     .createAuthnRequest(
-                        OpenId4VpRequestOptions(
-                            presentationRequest = deviceRequest,
+                        DcApiRequestOptions(
+                            presentationRequest = DcApiPresentationRequest.Raw(deviceRequest),
                             responseMode = OpenIdConstants.ResponseMode.DcApi,
                             expectedOrigins = listOf(callingOrigin),
                             state = transactionId,
@@ -146,6 +175,29 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                     .digital.requests.shouldBeSingleton().first()
                     .shouldBeInstanceOf<DigitalCredentialGetRequest.IsoMdoc>()
                     .data
+
+                /** Extracts the Annex C request of [options] from the browser-facing [CredentialRequestOptions]. */
+                suspend fun createIsoMdocRequest(options: DcApiRequestOptions): IsoMdocRequest = verifier
+                    .createAuthnRequest(options, DcApiCreationOptions.Iso180137AnnexC).getOrThrow()
+                    .digital.requests.shouldBeSingleton().first()
+                    .shouldBeInstanceOf<DigitalCredentialGetRequest.IsoMdoc>()
+                    .data
+
+                /** The wallet's encrypted response to the `DeviceRequest` of [isoMdocRequest] itself. */
+                suspend fun walletResponseToDeviceRequest(isoMdocRequest: IsoMdocRequest): DCAPIResponse {
+                    val deviceResponse = holderAgent.createDefaultPresentation(
+                        request = PresentationRequestParameters(
+                            nonce = uuid4().toString(), // not relevant for mdoc device authentication
+                            audience = callingOrigin,
+                            calcIsoSessionTranscript = { sessionTranscriptFor(isoMdocRequest, callingOrigin) },
+                        ),
+                        credentialPresentationRequest = CredentialPresentationRequest.IsoDeviceRetrieval(
+                            isoMdocRequest.deviceRequest
+                        ),
+                    ).getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DeviceRetrievalParameters>()
+                        .deviceResponse
+                    return sealDeviceResponse(isoMdocRequest, callingOrigin, deviceResponse)
+                }
 
                 /** The ephemeral encryption key the verifier created for the request identified by [state]. */
                 suspend fun storedEphemeralKey(state: String): CryptoPrivateKey.EC.WithPublicKey =
@@ -203,16 +255,40 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 expectedOrigin = callingOrigin,
             ).getOrThrow()
 
-            result.shouldBeInstanceOf<Iso180137AnnexCWrapper>().documents.shouldBeSingleton().first().apply {
-                validItems.firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
-                    .shouldNotBeNull().elementValue shouldBe "Susanne"
-                validItems.firstOrNull { it.elementIdentifier == CLAIM_DATE_OF_BIRTH }
-                    .shouldNotBeNull().elementValue shouldBe LocalDate(1990, 1, 1)
-            }
+            result.shouldBeInstanceOf<Iso180137AnnexCWrapper>().acceptedDocuments().shouldBeSingleton().first()
+                .issuerSignedItems.apply {
+                    firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
+                        .shouldNotBeNull().elementValue shouldBe "Susanne"
+                    firstOrNull { it.elementIdentifier == CLAIM_DATE_OF_BIRTH }
+                        .shouldNotBeNull().elementValue shouldBe LocalDate(1990, 1, 1)
+                }
             result.validationReport.decision shouldBe ValidationDecision.ACCEPTED
             result.presentationValidations.shouldBeSingleton().first().presentation
                 .shouldBeInstanceOf<ValidatedPresentation.MdocDocument>()
                 .document.docType shouldBe AtomicAttribute2023.isoDocType
+        }
+
+        test("DC API holder presents by default the mdoc the platform selected") { f ->
+            val transactionId = uuid4().toString()
+            val isoMdocRequest = f.createIsoMdocRequest(transactionId)
+            val state = f.dcApiHolder.startAuthorizationResponsePreparation(
+                RequestParametersFrom.IsoMdocDcApi(
+                    parameters = RequestParametersFrom.IsoMdocDcApi.IsoMdocRequestWrapper(isoMdocRequest),
+                    jsonString = "",
+                    credentialIds = listOf(f.mdocCredentialId),
+                    callingOrigin = callingOrigin,
+                )
+            ).getOrThrow()
+
+            val response = f.dcApiHolder.finalizeAuthorizationResponse(state).getOrThrow()
+
+            f.verifier.validateAuthnResponse(response, transactionId, callingOrigin).getOrThrow()
+                .shouldBeInstanceOf<Iso180137AnnexCWrapper>().apply {
+                    validationReport.decision shouldBe ValidationDecision.ACCEPTED
+                    acceptedDocuments().shouldBeSingleton().first().issuerSignedItems
+                        .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
+                        .shouldNotBeNull().elementValue shouldBe "Susanne"
+                }
         }
 
         test("the report rejects a response without a requested document") { f ->
@@ -243,7 +319,7 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 receivedData = dcApiResponse,
                 externalId = transactionId,
                 expectedOrigin = callingOrigin,
-            ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>().documents.shouldBeSingleton()
+            ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>().acceptedDocuments().shouldBeSingleton()
 
             // there is no nonce to consume in this flow, so the stored request is what makes it single-use:
             // resubmitting the very same encrypted device response must not validate again
@@ -391,7 +467,18 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                     deviceRequest = DeviceRequest(
                         parsedVersion = Version(1, 0),
                         docRequests = arrayOf(
-                            DocRequest(ByteStringWrapper(ItemsRequest("org.iso.18013.5.1.mDL", emptyMap())))
+                            DocRequest(
+                                ByteStringWrapper(
+                                    ItemsRequest(
+                                        docType = "org.iso.18013.5.1.mDL",
+                                        namespaces = mapOf(
+                                            "org.iso.18013.5.1" to ItemsRequestList(
+                                                listOf(SingleItemsRequest("family_name", false))
+                                            )
+                                        ),
+                                    )
+                                )
+                            )
                         ),
                     )
                 )
@@ -442,11 +529,61 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
             ).isFailure shouldBe true
         }
 
+        test("a typed request with an alternative and an optional set: the wallet's response validates") { f ->
+            val transactionId = uuid4().toString()
+            val isoMdocRequest = f.createIsoMdocRequest(
+                DcApiRequestOptions(
+                    typedPresentation,
+                    state = transactionId,
+                    expectedOrigins = listOf(callingOrigin),
+                    responseMode = OpenIdConstants.ResponseMode.DcApi,
+                )
+            )
+            val dcApiResponse = f.walletResponseToDeviceRequest(isoMdocRequest)
+
+            val result = f.verifier.validateIsoResponse(
+                receivedData = dcApiResponse,
+                externalId = transactionId,
+                expectedOrigin = callingOrigin,
+            ).getOrThrow()
+
+            result.shouldBeInstanceOf<Iso180137AnnexCWrapper>().apply {
+                validationReport.decision shouldBe ValidationDecision.ACCEPTED
+                acceptedDocuments().shouldBeSingleton().first().issuerSignedItems
+                    .map { it.elementIdentifier } shouldBe listOf(CLAIM_DATE_OF_BIRTH)
+            }
+        }
+
         test("without a certificate in the key material, document requests carry no readerAuth") { f ->
             f.createIsoMdocRequest(uuid4().toString()).deviceRequest.docRequests.forEach {
                 it.readerAuth.shouldBeNull()
             }
         }
+    }
+
+    test("a typed request with use cases is signed with readerAuthAll, which authenticates them for the wallet") {
+        val wrpac = EphemeralKeyWithSelfSignedCert()
+        val verifier = DcApiVerifier(
+            clientIdScheme = ClientIdScheme.CertificateHash(
+                chain = listOf(wrpac.getCertificate()!!),
+                redirectUri = "https://example.com/callback",
+            ),
+            keyMaterial = wrpac,
+        )
+        val options = DcApiRequestOptions(
+            typedPresentation,
+            expectedOrigins = listOf(callingOrigin),
+            responseMode = OpenIdConstants.ResponseMode.DcApi,
+        )
+        val isoMdocRequest = verifier.createAuthnRequest(options, DcApiCreationOptions.Iso180137AnnexC).getOrThrow()
+            .digital.requests.shouldBeSingleton().first()
+            .shouldBeInstanceOf<DigitalCredentialGetRequest.IsoMdoc>().data
+
+        val reader = ReaderAuthenticationVerifier()
+            .authenticate(isoMdocRequest.deviceRequest, sessionTranscriptFor(isoMdocRequest, callingOrigin))
+
+        reader.getOrThrow().deviceRequestInfoAuthenticated shouldBe true
+        isoMdocRequest.deviceRequest.docRequests.forEach { it.readerAuth.shouldNotBeNull() }
     }
 
     test("readerAuth binds the WRPAC and the WRPRC to the calling origin, as verified by the wallet") {
@@ -460,11 +597,11 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
         )
         val euWrprc = byteArrayOf(0xD2.toByte(), 0x84.toByte(), 0x40, 0xA0.toByte(), 0xF6.toByte(), 0x40)
         val requestOptions = verifier.createAuthnRequest(
-            OpenId4VpRequestOptions(
-                presentationRequest = deviceRequest,
+            DcApiRequestOptions(
+                presentationRequest = DcApiPresentationRequest.Raw(deviceRequest),
                 responseMode = OpenIdConstants.ResponseMode.DcApi,
                 expectedOrigins = listOf(callingOrigin),
-                euWrprc = euWrprc,
+                registrationCertificate = RelyingPartyRegistrationCertificate(cwt = euWrprc),
             ),
             DcApiCreationOptions.Iso180137AnnexC,
         ).getOrThrow()
@@ -484,9 +621,11 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 callingOrigin = origin,
             )
         )
-        ReaderAuthenticationVerifier()(isoMdocRequest.deviceRequest, transcriptFor(callingOrigin)).getOrThrow()
-            .first().encodeToDer() shouldBe wrpac.getCertificate()!!.encodeToDer()
-        ReaderAuthenticationVerifier()(isoMdocRequest.deviceRequest, transcriptFor("https://other.example.com"))
+        ReaderAuthenticationVerifier().authenticate(isoMdocRequest.deviceRequest, transcriptFor(callingOrigin))
+            .getOrThrow().chains.shouldBeSingleton().first().first().encodeToDer() shouldBe
+                wrpac.getCertificate()!!.encodeToDer()
+        ReaderAuthenticationVerifier()
+            .authenticate(isoMdocRequest.deviceRequest, transcriptFor("https://other.example.com"))
             .isFailure shouldBe true
     }
 }
@@ -500,7 +639,7 @@ private suspend fun createWalletResponse(
     holder: Holder,
     isoMdocRequest: IsoMdocRequest,
     origin: String,
-    requestedCredential: RequestOptionsCredential,
+    requestedCredential: RequestedCredential,
 ): DCAPIResponse = sealDeviceResponse(
     isoMdocRequest,
     origin,
@@ -520,7 +659,7 @@ private suspend fun createDeviceResponse(
     holder: Holder,
     isoMdocRequest: IsoMdocRequest,
     origin: String,
-    requestedCredential: RequestOptionsCredential,
+    requestedCredential: RequestedCredential,
 ): DeviceResponse {
     val sessionTranscript = sessionTranscriptFor(isoMdocRequest, origin)
     val calcIsoSessionTranscript = { sessionTranscript }
@@ -530,7 +669,7 @@ private suspend fun createDeviceResponse(
             audience = origin,
             calcIsoSessionTranscript = calcIsoSessionTranscript
         ),
-        credentialPresentationRequest = CredentialPresentationRequestBuilder(requestedCredential).toDCQLRequest()!!,
+        credentialPresentationRequest = CredentialPresentationRequestBuilder(requestedCredential).toDCQLRequest(),
     ).getOrThrow()
         .shouldBeInstanceOf<PresentationResponseParameters.DCQLParameters>()
         .verifiablePresentations.values.shouldBeSingleton().first().shouldBeSingleton().first()

@@ -2,34 +2,24 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.dcql.DCQLQuery
+import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
-import at.asitplus.wallet.lib.cbor.CoseHeaderNone
-import at.asitplus.wallet.lib.cbor.SignCoseDetached
-import at.asitplus.wallet.lib.cbor.SignCoseDetachedFun
+import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
-import at.asitplus.wallet.lib.data.KeyBindingJws
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
-import at.asitplus.wallet.lib.data.VerifiablePresentationJws
-import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
-import at.asitplus.wallet.lib.jws.JwsHeaderNone
-import at.asitplus.wallet.lib.jws.SignJwt
-import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
-import at.asitplus.wallet.lib.procedures.iso.DeviceRetrievalProcedure
+import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.validation.CheckOutcome
-import at.asitplus.wallet.lib.validation.CredentialChecks
 import at.asitplus.wallet.lib.validation.CredentialStorageResult
-import at.asitplus.wallet.lib.validation.CredentialTrustAnchors
 import at.asitplus.wallet.lib.validation.CredentialValidationContext
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
@@ -39,76 +29,93 @@ import at.asitplus.wallet.lib.validation.StatusPolicy
 import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.ValidityPeriod
 import at.asitplus.wallet.lib.validation.firstRejection
-import at.asitplus.wallet.lib.validation.sameForAllTypes
-import at.asitplus.wallet.lib.zk.iso.IsoMdocZkEngine
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import at.asitplus.wallet.lib.validation.validityPeriod
+import io.github.aakira.napier.Napier
 import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
+import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * An agent that only implements [Holder], i.e. it can receive credentials from other agents
  * and present credentials to other agents.
+ *
+ * With one [KeyMaterial], all credentials are bound to that key. With a [HolderKeyResolver], each credential may have
+ * its own key, which is resolved when presenting it.
  */
-class HolderAgent @JvmOverloads constructor(
-    override val keyMaterial: KeyMaterial,
-    private val subjectCredentialStore: SubjectCredentialStore = InMemorySubjectCredentialStore(),
-    private val verifiablePresentationFactory: VerifiablePresentationFactory =
-        VerifiablePresentationFactory(keyMaterial = keyMaterial),
-    /**
-     * Validates credentials before they are stored, see [storeCredentialWithReport], and orders stored credentials by
-     * their time and status, see [getValidCredentialsByPriority], unless [orderingValidator] is set. Configure it with
-     * the trust anchors per credential type and the status list token resolver; without trust anchors,
-     * [storeCredential] checks integrity only.
-     */
-    private val credentialValidator: CredentialValidator = CredentialValidator(),
-    /**
-     * Orders stored credentials by their time and status when matching them against a presentation request, see
-     * [getValidCredentialsByPriority]: e.g. with a status list token resolver that returns cached tokens only, so
-     * that matching, and creating a presentation, never waits for the network. A status that can not be resolved
-     * does not demote a credential. By default [credentialValidator].
-     */
-    private val orderingValidator: CredentialValidator = credentialValidator,
+class HolderAgent private constructor(
+    /** `null` for a holder with a [HolderKeyResolver]. */
+    private val singleKey: KeyMaterial?,
+    override val holderKeyResolver: HolderKeyResolver,
+    private val subjectCredentialStore: SubjectCredentialStore,
+    private val verifiablePresentationFactory: VerifiablePresentationFactory,
+    private val credentialValidator: CredentialValidator,
 ) : Holder {
 
+    /**
+     * A holder whose credentials are all bound to [keyMaterial].
+     *
+     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialBoundTo].
+     * Configure it with the trust anchors per credential type and the status list token resolver;
+     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
+     * to [storeCredentialBoundTo].
+     */
+    @Suppress("UNUSED_PARAMETER")
     @Deprecated(
-        "The validator parameters no longer take effect, and trustedIssuers trusts every issuer for every credential" +
-                " type: pass a credentialValidator with trust anchors per credential type instead"
+        "Use the constructor taking a holderKeyResolver, e.g. HolderKeyResolver.single(keyMaterial)," +
+                "and without orderingValidator"
     )
-    @Suppress("DEPRECATION")
+    @JvmOverloads
     constructor(
         keyMaterial: KeyMaterial,
         subjectCredentialStore: SubjectCredentialStore = InMemorySubjectCredentialStore(),
-        @Suppress("UNUSED_PARAMETER") validator: Validator? = null,
-        trustedIssuers: TrustedCertificates? = null,
-        @Suppress("UNUSED_PARAMETER") validatorVcJws: ValidatorVcJws? = null,
-        @Suppress("UNUSED_PARAMETER") validatorSdJwt: ValidatorSdJwt? = null,
-        @Suppress("UNUSED_PARAMETER") validatorMdoc: ValidatorMdoc? = null,
-        signVerifiablePresentation: SignJwtFun<VerifiablePresentationJws> = SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
-        signKeyBinding: SignJwtFun<KeyBindingJws> = SignJwt(keyMaterial, JwsHeaderNone()),
-        signDeviceAuthDetached: SignCoseDetachedFun<ByteArray> = SignCoseDetached(
-            keyMaterial = keyMaterial,
-            protectedHeaderModifier = CoseHeaderNone(),
-            unprotectedHeaderModifier = CoseHeaderNone()
-        ),
-        mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine(),
-        verifiablePresentationFactory: VerifiablePresentationFactory = VerifiablePresentationFactory(
-            keyMaterial = keyMaterial,
-            signVerifiablePresentation = signVerifiablePresentation,
-            signKeyBinding = signKeyBinding,
-            mdocZkEngine = mdocZkEngine,
-            signDeviceAuthDetached = signDeviceAuthDetached
-        ),
-        credentialValidator: CredentialValidator? = null,
+        verifiablePresentationFactory: VerifiablePresentationFactory =
+            VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(keyMaterial)),
+        credentialValidator: CredentialValidator = CredentialValidator(),
+        orderingValidator: CredentialValidator = credentialValidator,
     ) : this(
-        keyMaterial = keyMaterial,
+        singleKey = keyMaterial,
+        holderKeyResolver = HolderKeyResolver.single(keyMaterial),
         subjectCredentialStore = subjectCredentialStore,
         verifiablePresentationFactory = verifiablePresentationFactory,
-        credentialValidator = credentialValidator(trustedIssuers, credentialValidator),
+        credentialValidator = credentialValidator,
     )
+
+    /**
+     * A holder whose credentials may each have their own key, found by [holderKeyResolver]. Pass the resolver by name,
+     * as a trailing lambda would also match this constructor. Storing a credential needs its expected keys, see
+     * [prepareCredentialStorageBoundTo] and [storeCredentialBoundTo].
+     *
+     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialBoundTo].
+     * Configure it with the trust anchors per credential type and the status list token resolver;
+     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
+     * to [storeCredentialBoundTo].
+     */
+    @JvmOverloads
+    constructor(
+        holderKeyResolver: HolderKeyResolver,
+        subjectCredentialStore: SubjectCredentialStore = InMemorySubjectCredentialStore(),
+        verifiablePresentationFactory: VerifiablePresentationFactory =
+            VerifiablePresentationFactory(holderKeyResolver = holderKeyResolver),
+        credentialValidator: CredentialValidator = CredentialValidator(),
+    ) : this(
+        singleKey = null,
+        holderKeyResolver = holderKeyResolver,
+        subjectCredentialStore = subjectCredentialStore,
+        verifiablePresentationFactory = verifiablePresentationFactory,
+        credentialValidator = credentialValidator,
+    )
+
+    /** The one key of this holder. Fails for a holder with a [HolderKeyResolver]. */
+    @Deprecated("A holder may use a different key for every credential, use holderKeyResolver")
+    override val keyMaterial: KeyMaterial
+        get() = singleKey ?: throw UnsupportedOperationException(
+            "This holder has been constructed with a HolderKeyResolver, use holderKeyResolver"
+        )
 
     private val presentationResponseCreator = PresentationResponseCreator(verifiablePresentationFactory)
 
@@ -128,57 +135,157 @@ class HolderAgent @JvmOverloads constructor(
      * Stores the verifiable credential in [credential] if it parses and validates,
      * and returns it for future reference.
      *
-     * Validates with [storeCredentialWithReport] under the checks this has always made, see [compatibilityPolicy], and
+     * Validates with [storeCredentialBoundTo] under the checks this has always made, see [compatibilityPolicy], and
      * fails with the cause of the first check that rejects the credential.
+     *
+     * This expects the key of a holder with one key. It takes no expected keys, as it is part of [Holder], so it fails
+     * for a holder with a [HolderKeyResolver]. Use [storeCredentialBoundTo] instead, with the proof keys of the
+     * credential's request as the expected holder keys, and the policy of the checks this makes:
+     * [TrustPolicy.IntegrityOnly], or [TrustPolicy.RequireAuthorizedSigner] if the [credentialValidator] has trust
+     * anchors, [StatusPolicy.Skip], a `timeLeeway` of 5 minutes, and `requireTimeliness = false`. Unlike this, it does
+     * not fail for a rejected credential: the result is successful, without [CredentialStorageResult.storedEntry].
      */
+    @Deprecated(
+        "Only a holder built with one key can expect its key: use HolderAgent.storeCredentialBoundTo with the " +
+                "expected holder keys"
+    )
     override suspend fun storeCredential(
         credential: Holder.StoreCredentialInput,
         renewalInfo: CredentialRenewalInfo?
     ) = catching {
-        val result = storeCredentialWithReport(credential, compatibilityPolicy, renewalInfo).getOrThrow()
+        val result = storeCredentialBoundTo(
+            credential = credential,
+            policy = compatibilityPolicy,
+            expectedHolderKeys = defaultExpectedHolderKeys(compatibilityPolicy),
+            renewalInfo = renewalInfo,
+        ).getOrThrow()
         result.storedEntry ?: throw result.validation.report.firstRejection()
             ?: IllegalStateException("The credential has not been stored")
     }
 
     /**
-     * Validates [credential] under [policy], bound to the key of this holder whatever [ValidationPolicy.holderBinding]
-     * says, and of the type of its scheme, and stores it only if it is accepted, see [CredentialStorageResult].
+     * Validates [credential] under [policy], bound to one of [expectedHolderKeys] whatever
+     * [ValidationPolicy.holderBinding] says, unless it is [HolderBindingPolicy.RequireNoKey], and of the type of its
+     * scheme, and stores it only if it is accepted, see [CredentialStorageResult].
      * A rejected credential is a successful result with its report; only persisting fails.
      *
-     * To let the user decide about a rejected credential, use [prepareCredentialStorage] instead.
+     * [expectedHolderKeys] are the keys the credential may be bound to, e.g. the proof keys of its request (OpenID4VCI
+     * 1.0, 8.2; ARF ISSU_06). Without any, the holder binding check is blocked.
+     *
+     * To let the user decide about a rejected credential, use [prepareCredentialStorageBoundTo] instead.
      */
+    @JvmOverloads
+    suspend fun storeCredentialBoundTo(
+        credential: Holder.StoreCredentialInput,
+        policy: ValidationPolicy,
+        expectedHolderKeys: Set<CryptoPublicKey>,
+        renewalInfo: CredentialRenewalInfo? = null,
+    ): KmmResult<CredentialStorageResult> = catching {
+        storeAccepted(
+            prepareCredentialStorageBoundTo(credential, policy, expectedHolderKeys, renewalInfo).getOrThrow()
+        ).getOrThrow()
+    }
+
+    /**
+     * Validates [credential] under [policy] like [storeCredentialBoundTo], but stores nothing yet, e.g. as the last
+     * step of issuance, so that the wallet can show the report to the user, e.g. an untrusted issuer or missing
+     * required claims (see [ValidationPolicy.requiredClaims]). Then store it with [storeAccepted], or, if the user
+     * accepts a rejected report, with [storeAfterUserConsent]. Fails only if the credential can not be validated at
+     * all.
+     *
+     * The credential has to be bound to one of [expectedHolderKeys], see [storeCredentialBoundTo].
+     */
+    @JvmOverloads
+    suspend fun prepareCredentialStorageBoundTo(
+        credential: Holder.StoreCredentialInput,
+        policy: ValidationPolicy,
+        expectedHolderKeys: Set<CryptoPublicKey>,
+        renewalInfo: CredentialRenewalInfo? = null,
+    ): KmmResult<PreparedCredentialStorage> = catching {
+        validate(credential, policy, expectedHolderKeys).let {
+            Napier.i("prepareCredentialStorage: ${credential::class.simpleName}, decision=${it.report.decision}")
+            Napier.v(it.report.firstRejection()) { "prepareCredentialStorage: $credential, report=${it.report}" }
+            PreparedCredentialStorage(credential, it, renewalInfo, it.boundKey())
+        }
+    }
+
+    /**
+     * Validates the encoded credential [input] of the type of [scheme], e.g. as received from a credential issuer, like
+     * [prepareCredentialStorageBoundTo], and decodes it only once: the credential to store is the one that has been
+     * validated, e.g. an mdoc with exactly the bytes the issuer signed. Its [PreparedCredentialStorage.credential] is
+     * `null` if it is not intact, as it can never be stored then.
+     *
+     * The credential has to be bound to one of [expectedHolderKeys], usually the proof keys of its request (OpenID4VCI
+     * 1.0, 8.2; ARF ISSU_06), see [storeCredentialBoundTo].
+     *
+     * Fails if [scheme] does not support the representation of [input].
+     */
+    @JvmOverloads
+    suspend fun prepareCredentialStorageBoundTo(
+        input: CredentialValidationInput,
+        scheme: CredentialScheme,
+        policy: ValidationPolicy,
+        expectedHolderKeys: Set<CryptoPublicKey>,
+        renewalInfo: CredentialRenewalInfo? = null,
+    ): KmmResult<PreparedCredentialStorage> = catching {
+        val validation = credentialValidator.validate(
+            input = input,
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(scheme.credentialIdentifier(input), expectedHolderKeys)
+        )
+        Napier.i("prepareCredentialStorage: ${input::class.simpleName}, decision=${validation.report.decision}")
+        Napier.v(validation.report.firstRejection()) { "prepareCredentialStorage: $input, report=${validation.report}" }
+        PreparedCredentialStorage(
+            credential = validation.unacceptedCredential?.let { input.toStoreCredentialInput(it, scheme) },
+            validation = validation,
+            renewalInfo = renewalInfo,
+            holderKey = validation.boundKey(),
+        )
+    }
+
+    /**
+     * Validates [credential] under [policy], bound to the key of this holder, see [storeCredentialBoundTo]. Fails for a
+     * holder with a [HolderKeyResolver], which has no key of its own to expect.
+     */
+    @Deprecated(
+        "Only a holder with one key can expect its key; use storeCredentialBoundTo with the expected holder keys"
+    )
     @JvmOverloads
     suspend fun storeCredentialWithReport(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<CredentialStorageResult> = catching {
-        storeAccepted(prepareCredentialStorage(credential, policy, renewalInfo).getOrThrow()).getOrThrow()
+        storeCredentialBoundTo(credential, policy, defaultExpectedHolderKeys(policy), renewalInfo).getOrThrow()
     }
 
     /**
-     * Validates [credential] like [storeCredentialWithReport], but stores nothing yet, e.g. as the last step of
-     * issuance, so that the wallet can show the report to the user, e.g. an untrusted issuer or missing required
-     * claims (see [ValidationPolicy.requiredClaims]). Then store it with [storeAccepted], or, if the user accepts a
-     * rejected report, with [storeAfterUserConsent]. Fails only if the credential can not be validated at all.
+     * Validates [credential] under [policy], bound to the key of this holder, see [prepareCredentialStorageBoundTo].
+     * Fails for a holder with a [HolderKeyResolver], which has no key of its own to expect.
      */
+    @Deprecated(
+        "Only a holder with one key can expect its key; use prepareCredentialStorageBoundTo with the expected " +
+                "holder keys"
+    )
     @JvmOverloads
     suspend fun prepareCredentialStorage(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<PreparedCredentialStorage> = catching {
-        PreparedCredentialStorage(credential, validate(credential, policy), renewalInfo, keyMaterial.publicKey)
+        prepareCredentialStorageBoundTo(credential, policy, defaultExpectedHolderKeys(policy), renewalInfo)
+            .getOrThrow()
     }
 
     /**
-     * Validates the encoded credential [input] of the type of [scheme], e.g. as received from a credential issuer, like
-     * [prepareCredentialStorage], and decodes it only once: the credential to store is the one that has been
-     * validated, e.g. an mdoc with exactly the bytes the issuer signed. Its [PreparedCredentialStorage.credential] is
-     * `null` if it is not intact, as it can never be stored then.
-     *
-     * Fails if [scheme] does not support the representation of [input].
+     * Validates the encoded credential [input] of the type of [scheme], bound to the key of this holder, see
+     * [prepareCredentialStorageBoundTo]. Fails for a holder with a [HolderKeyResolver], which has no key of its own to
+     * expect.
      */
+    @Deprecated(
+        "Only a holder with one key can expect its key; use prepareCredentialStorageBoundTo with the expected " +
+                "holder keys"
+    )
     @JvmOverloads
     suspend fun prepareCredentialStorage(
         input: CredentialValidationInput,
@@ -186,17 +293,8 @@ class HolderAgent @JvmOverloads constructor(
         policy: ValidationPolicy,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<PreparedCredentialStorage> = catching {
-        val validation = credentialValidator.validate(
-            input = input,
-            policy = policy.boundToHolder(),
-            context = context(scheme.credentialIdentifier(input))
-        )
-        PreparedCredentialStorage(
-            credential = validation.unacceptedCredential?.let { input.toStoreCredentialInput(it, scheme) },
-            validation = validation,
-            renewalInfo = renewalInfo,
-            holderKey = keyMaterial.publicKey,
-        )
+        prepareCredentialStorageBoundTo(input, scheme, policy, defaultExpectedHolderKeys(policy), renewalInfo)
+            .getOrThrow()
     }
 
     /**
@@ -213,7 +311,7 @@ class HolderAgent @JvmOverloads constructor(
         credential = null,
         validation = credentialValidator.rejectUndecodable(cause, policy.boundToHolder()),
         renewalInfo = renewalInfo,
-        holderKey = keyMaterial.publicKey,
+        holderKey = null,
     )
 
     /**
@@ -223,10 +321,12 @@ class HolderAgent @JvmOverloads constructor(
     suspend fun storeAccepted(
         prepared: PreparedCredentialStorage,
     ): KmmResult<CredentialStorageResult> = catching {
-        prepared.requireHolder()
+        Napier.i("storeAccepted: decision=${prepared.validation.report.decision}")
+        Napier.v(prepared.validation.report.firstRejection()) { "storeAccepted: ${prepared.validation.report}" }
         CredentialStorageResult(
             validation = prepared.validation,
             storedEntry = prepared.validation.credential?.let {
+                prepared.requireHolder()
                 subjectCredentialStore.storeCredential(
                     StoreEntry.fromPreparedCredential(prepared).getOrThrow()
                 ).getOrThrow()
@@ -243,10 +343,12 @@ class HolderAgent @JvmOverloads constructor(
     suspend fun storeAfterUserConsent(
         prepared: PreparedCredentialStorage,
     ): KmmResult<CredentialStorageResult> = catching {
-        prepared.requireHolder()
+        Napier.i("storeAfterUserConsent: decision=${prepared.validation.report.decision}")
+        Napier.v(prepared.validation.report.firstRejection()) { "storeAfterUserConsent: ${prepared.validation.report}" }
         prepared.validation.unacceptedCredential
             ?: throw prepared.validation.report.firstRejection()
                 ?: IllegalArgumentException("The credential is not intact")
+        prepared.requireHolder()
         CredentialStorageResult(
             validation = prepared.validation,
             storedEntry = subjectCredentialStore.storeCredential(
@@ -255,50 +357,75 @@ class HolderAgent @JvmOverloads constructor(
         )
     }
 
-    private fun PreparedCredentialStorage.requireHolder() = require(holderKey == keyMaterial.publicKey) {
-        "The credential has been prepared for another holder"
+    /** The credential's key is still a key of this holder; it may have been deleted since it was prepared. */
+    private suspend fun PreparedCredentialStorage.requireHolder() {
+        // Not holder-bound, which only HolderBindingPolicy.RequireNoKey accepts
+        val key = holderKey ?: return
+        holderKeyResolver.resolve(key).getOrElse {
+            throw IllegalArgumentException("The credential has been prepared for another holder", it)
+        }
+    }
+
+    /** The key of the intact credential, `null` if it isn't intact or isn't holder-bound. */
+    private fun CredentialValidationResult.boundKey(): CryptoPublicKey? = when (val credential = unacceptedCredential) {
+        is ValidatedCredential.VcJwt -> credential.credential.holderKey()
+        is ValidatedCredential.SdJwtVc -> credential.credential.holderKey()
+        is ValidatedCredential.IsoMdoc -> credential.issuerSigned.issuerAuth.payload?.holderKey()
+        null -> null
     }
 
     private suspend fun validate(
         credential: Holder.StoreCredentialInput,
         policy: ValidationPolicy,
-    ): CredentialValidationResult {
-        val bound = policy.boundToHolder()
-        return when (credential) {
-            is Holder.StoreCredentialInput.Vc -> credentialValidator.validate(
-                input = CredentialValidationInput.VcJwt(credential.vcJws),
-                policy = bound,
-                context = context(credential.scheme.vcType)
-            )
+        expectedHolderKeys: Set<CryptoPublicKey>,
+    ): CredentialValidationResult = when (credential) {
+        is Holder.StoreCredentialInput.Vc -> credentialValidator.validate(
+            input = CredentialValidationInput.VcJwt(credential.vcJws),
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(credential.scheme.vcType, expectedHolderKeys)
+        )
 
-            is Holder.StoreCredentialInput.SdJwt -> credentialValidator.validate(
-                input = CredentialValidationInput.SdJwtVc(credential.vcSdJwt),
-                policy = bound,
-                context = context(credential.scheme.sdJwtType),
-            )
+        is Holder.StoreCredentialInput.SdJwt -> credentialValidator.validate(
+            input = CredentialValidationInput.SdJwtVc(credential.vcSdJwt),
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(credential.scheme.sdJwtType, expectedHolderKeys),
+        )
 
-            // Validates the encoding, which is what presentations of the credential carry
-            is Holder.StoreCredentialInput.Iso -> credentialValidator.validate(
-                input = CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(credential.issuerSigned)),
-                policy = bound,
-                context = context(credential.scheme.isoDocType),
-            )
-        }
+        // Validates the encoding, which is what presentations of the credential carry
+        is Holder.StoreCredentialInput.Iso -> credentialValidator.validate(
+            input = CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(credential.issuerSigned)),
+            policy = policy.boundToHolder(),
+            context = CredentialValidationContext(credential.scheme.isoDocType, expectedHolderKeys),
+        )
     }
 
-    private fun context(credentialIdentifier: String) = CredentialValidationContext(
-        expectedHolderKey = keyMaterial.publicKey,
-        expectedCredentialIdentifier = credentialIdentifier,
-    )
+    /**
+     * The key a credential has to be bound to if the caller gives none: the key of a holder with one key. A holder with
+     * a [HolderKeyResolver] has none, which is the caller's mistake, unless [policy] needs no key.
+     */
+    private fun defaultExpectedHolderKeys(policy: ValidationPolicy): Set<CryptoPublicKey> =
+        singleKey?.let { setOf(it.publicKey) } ?: run {
+            check(policy.holderBinding == HolderBindingPolicy.RequireNoKey) {
+                "A holder with a HolderKeyResolver needs the expected holder keys of a credential: use " +
+                        "prepareCredentialStorageBoundTo or storeCredentialBoundTo"
+            }
+            emptySet()
+        }
 
-    /** A credential to store is bound to the key of this holder, whatever [ValidationPolicy.holderBinding] says. */
-    private fun ValidationPolicy.boundToHolder() = copy(holderBinding = HolderBindingPolicy.RequireExpectedKey)
+    /** A stored credential is bound to a key of this holder, or to none under [HolderBindingPolicy.RequireNoKey]. */
+    private fun ValidationPolicy.boundToHolder() = copy(
+        holderBinding = if (holderBinding == HolderBindingPolicy.RequireNoKey)
+            HolderBindingPolicy.RequireNoKey
+        else
+            HolderBindingPolicy.RequireExpectedKey
+    )
 
     private fun CredentialScheme.credentialIdentifier(input: CredentialValidationInput): String = when (input) {
         is CredentialValidationInput.VcJwt -> vcType
         is CredentialValidationInput.SdJwtVc -> sdJwtType
         is CredentialValidationInput.IsoMdoc -> isoDocType
-    } ?: throw IllegalArgumentException("Scheme $this does not support the representation of $input")
+    } ?: throw IllegalArgumentException("Scheme $this does not support the representation of ${input::class.simpleName}")
+        .also { Napier.v { "prepareCredentialStorage: scheme $this does not support $input" } }
 
     /** The credential of [input] to store, from what its validation decoded, see [prepareCredentialStorage]. */
     private fun CredentialValidationInput.toStoreCredentialInput(
@@ -312,7 +439,7 @@ class HolderAgent @JvmOverloads constructor(
         )
 
         is CredentialValidationInput.SdJwtVc -> Holder.StoreCredentialInput.SdJwt(
-            signedSdJwtVc = (validated as ValidatedCredential.SdJwtVc).sdJwtSigned,
+            signedSdJwtVc = (validated as ValidatedCredential.SdJwtVc).decoded.sdJwtSigned,
             vcSdJwt = compact,
             scheme = scheme as SdJwtCredentialScheme,
         )
@@ -330,77 +457,66 @@ class HolderAgent @JvmOverloads constructor(
         subjectCredentialStore.getCredentials().getOrNull()
 
     /**
-     * Gets a list of all stored credentials sorted by preference, possibly filtered by [filterByIds]: credentials that
-     * are verifiably expired, not yet valid, or of a status that is not accepted come last, see [hasVerifiedProblem].
+     * All stored credentials by preference: those valid now first (not expired, and not before their validity), then
+     * those of selectively disclosable types, then the oldest first, in the order they are stored otherwise.
      */
-    private suspend fun getValidCredentialsByPriority(filterByIds: Collection<String>? = null): List<StoreEntry>? {
-        val availableCredentials = getCredentials() ?: return null
-        val presortedCredentials = availableCredentials
-            .filter { filterByIds == null || filterByIds.contains(it.getDcApiId()) }
-            .sortedBy { it.sortKey() }
-        val demoted = coroutineScope {
-            presortedCredentials.map { async { it.hasVerifiedProblem() } }.awaitAll()
-        }
-        return presortedCredentials.indices
-            .sortedBy { if (demoted[it]) 1 else 0 }
-            .map { presortedCredentials[it] }
+    private suspend fun getValidCredentialsByPriority(): List<StoreEntry>? {
+        // Once for all credentials, as a comparator has to compare each pair alike throughout the sort
+        val timeScope = TimeScope(Clock.System.now(), Duration.ZERO)
+        return getCredentials()?.sortedWith(
+            compareBy<StoreEntry> { !it.isValidIn(timeScope) }
+                .thenBy { !it.isSelectivelyDisclosable() }
+                .thenBy { it.issuedAt() }
+        )
+    }
+
+    private fun StoreEntry.isSelectivelyDisclosable() = when (this) {
+        is StoreEntry.Vc -> false
+        is StoreEntry.SdJwt -> true
+        is StoreEntry.Iso -> true
+    }
+
+    private fun StoreEntry.issuedAt() = when (this) {
+        is StoreEntry.Vc -> this.vc.notBefore
+        is StoreEntry.SdJwt -> this.sdJwt.issuedAt ?: this.sdJwt.notBefore ?: Instant.DISTANT_FUTURE
+        is StoreEntry.Iso -> this.issuerSigned.issuerAuth
+            .payload?.validityInfo?.validFrom ?: Instant.DISTANT_FUTURE
     }
 
     /**
-     * The checks for ordering stored credentials, see [hasVerifiedProblem]: they have been validated when stored, so
-     * this checks time and status only, with status list signers trusted as when storing, see [compatibilityPolicy].
+     * Whether [TimeScope.now] is within the validity period of this credential, as the [credentialValidator] checks its
+     * timeliness, see [ValidityPeriod.check]. A credential that does not claim one, e.g. an mdoc whose MSO can not be
+     * read, counts as valid.
      */
-    private val orderingPolicy = ValidationPolicy(
-        trust = TrustPolicy.IntegrityOnly,
-        status = StatusPolicy.ValidateIfPresent(signerTrust = compatibilityPolicy.trust),
-        timeLeeway = compatibilityPolicy.timeLeeway,
-        requireTimeliness = true,
-    )
-
-    /**
-     * Whether this credential is verifiably expired or not yet valid, or has a verified status that is not accepted,
-     * or conflicting statuses. A status that could not be verified, e.g. because the status list token is not
-     * available, does not count, as it would demote every credential while offline.
-     */
-    private suspend fun StoreEntry.hasVerifiedProblem(): Boolean {
-        val input = when (this) {
-            is StoreEntry.Vc -> CredentialValidationInput.VcJwt(vcSerialized)
-            is StoreEntry.SdJwt -> CredentialValidationInput.SdJwtVc(vcSerialized)
-            is StoreEntry.Iso ->
-                CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(issuerSigned))
-        }
-        val checks = catchingUnwrapped {
-            orderingValidator.validate(input, orderingPolicy).report.checks
-        }.getOrNull() as? CredentialChecks ?: return false
-        return checks.timeliness.outcome is CheckOutcome.Failed ||
-                checks.status.mechanisms.any { it.outcome is CheckOutcome.Failed } ||
-                checks.status.agreement is CheckOutcome.Failed
-    }
-
-    /** Prefer credentials with support for selective disclosure. */
-    private fun StoreEntry.sortKey(): Int = when (this) {
-        is StoreEntry.Vc -> 2
-        is StoreEntry.SdJwt -> 1
-        is StoreEntry.Iso -> 1
-    }
+    private fun StoreEntry.isValidIn(timeScope: TimeScope): Boolean = when (this) {
+        is StoreEntry.Vc -> vc.validityPeriod
+        is StoreEntry.SdJwt -> sdJwt.validityPeriod
+        is StoreEntry.Iso -> issuerSigned.issuerAuth.payload?.validityPeriod ?: ValidityPeriod(null, null)
+    }.check(timeScope, "credential") is CheckOutcome.Passed
 
     override suspend fun createDefaultPresentation(
         request: PresentationRequestParameters,
         credentialPresentationRequest: CredentialPresentationRequest,
-    ): KmmResult<PresentationResponseParameters> =
-        createPresentation(request, credentialPresentationRequest.toCredentialPresentation())
+    ): KmmResult<PresentationResponseParameters> = catching {
+        createPresentation(
+            request = request,
+            credentialPresentation = matchPresentationRequestAgainstCredentialStore(credentialPresentationRequest).getOrThrow()
+                .toDefaultCredentialPresentation().getOrThrow()
+        ).getOrThrow()
+    }
+
 
     /** Matches any supported presentation request while preserving its request-specific result type. */
     override suspend fun matchPresentationRequestAgainstCredentialStore(
         presentationRequest: CredentialPresentationRequest,
-        filterByIds: Collection<String>?,
     ): KmmResult<CredentialMatchingResult<StoreEntry>> = catching {
+        Napier.i("matchPresentationRequestAgainstCredentialStore: ${presentationRequest::class.simpleName}")
+        Napier.v { "matchPresentationRequestAgainstCredentialStore: $presentationRequest" }
         when (presentationRequest) {
             is CredentialPresentationRequest.DCQLRequest -> DCQLMatchingResult(
                 presentationRequest = presentationRequest,
-                matchingResult = matchDCQLQueryAgainstCredentialStoreV2(
+                matchingResult = matchDCQLQueryAgainstCredentialStore(
                     dcqlQuery = presentationRequest.dcqlQuery,
-                    filterByIds = filterByIds,
                 ).getOrThrow(),
             )
 
@@ -408,7 +524,6 @@ class HolderAgent @JvmOverloads constructor(
                 presentationRequest = presentationRequest,
                 matchingResult = matchDeviceRetrievalAgainstCredentialStore(
                     deviceRequest = presentationRequest.deviceRequest,
-                    filterByIds = filterByIds,
                 ).getOrThrow(),
             )
         }
@@ -420,49 +535,34 @@ class HolderAgent @JvmOverloads constructor(
     ): KmmResult<PresentationResponseParameters> = presentationResponseCreator.create(
         request = request,
         credentialPresentation = credentialPresentation,
-        matchDCQLQuery = { matchDCQLQueryAgainstCredentialStoreV2(it) },
-        matchDeviceRequest = { matchDeviceRetrievalAgainstCredentialStore(it) },
-    )
+    ).also {
+        Napier.i("createPresentation: ${credentialPresentation::class.simpleName}, success=${it.isSuccess}")
+        Napier.v(it.exceptionOrNull()) { "createPresentation: $request, $credentialPresentation" }
+    }
 
     suspend fun matchDeviceRetrievalAgainstCredentialStore(
         deviceRequest: DeviceRequest,
-        filterByIds: Collection<String>? = null,
     ): KmmResult<HolderIsoDeviceRetrievalQueryMatchingResult<StoreEntry>> = catching {
-        val credentials = getValidCredentialsByPriority(filterByIds)
+        val credentials = getValidCredentialsByPriority()
             ?: throw PresentationException("Credentials could not be retrieved from the store")
         HolderIsoDeviceRetrievalQueryMatchingResult(
+            deviceRequestMatchingResult = DeviceRequestAdapter(deviceRequest).select(credentials),
             credentials = credentials,
-            queryMatchingResult = DeviceRetrievalProcedure.match(deviceRequest, credentials),
+            deviceRequest = deviceRequest,
         )
     }
 
-    private suspend fun matchDCQLQueryAgainstCredentialStoreV2(
+    private suspend fun matchDCQLQueryAgainstCredentialStore(
         dcqlQuery: DCQLQuery,
-        filterByIds: Collection<String>? = null,
     ): KmmResult<HolderDCQLQueryMatchingResult<StoreEntry>> = catching {
-        val credentials = getValidCredentialsByPriority(filterByIds)
+        val credentials = getValidCredentialsByPriority()
             ?: throw PresentationException("Credentials could not be retrieved from the store")
         HolderDCQLQueryMatchingResult(
-            dcqlQueryMatchingResult = DCQLQueryAdapter(dcqlQuery).select(
-                credentials = credentials
-            ),
+            dcqlQueryMatchingResult = DCQLQueryAdapter(dcqlQuery).select(credentials),
             credentials = credentials,
+            dcqlQuery = dcqlQuery,
         )
     }
 
 }
 
-/** The validator the deprecated [HolderAgent] constructor uses: [trustedIssuers] for every credential type. */
-private fun credentialValidator(
-    trustedIssuers: TrustedCertificates?,
-    credentialValidator: CredentialValidator?,
-): CredentialValidator {
-    require(trustedIssuers == null || credentialValidator == null) {
-        "Set either trustedIssuers or credentialValidator, not both"
-    }
-    return credentialValidator ?: CredentialValidator(
-        trustAnchors = trustedIssuers?.let {
-            CredentialTrustAnchors.sameForAllTypes(issuance = it, status = null, source = "trustedIssuers")
-        }
-    )
-}

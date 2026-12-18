@@ -10,10 +10,11 @@ import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultNonceService
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.data.ConstantIndex
@@ -42,7 +43,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
     fixture {
         runBlocking {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial)
             }
             object {
@@ -59,7 +60,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
                 )
                 val requestOptions = OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                 )
                 val requestFactory = OpenId4VpRequestFactory(
@@ -106,8 +107,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             holder.createAuthorizationResponse(url).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .let { f.verifierOid4vp.validateAuthnResponse(it.url).getOrThrow() }
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
 
             // five parts, i.e. a JWE, not the three parts of the signed request object
             f.served.shouldNotBeNull().count { it == '.' } shouldBe 4
@@ -127,7 +127,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             holder.createAuthorizationResponse(url).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .let { f.verifierOid4vp.validateAuthnResponse(it.url).getOrThrow() }
-                .vpTokenOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
 
             f.served.shouldNotBeNull().count { it == '.' } shouldBe 2
         }
@@ -149,7 +149,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             holder.createAuthorizationResponse(url).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .let { f.verifierOid4vp.validateAuthnResponse(it.url).getOrThrow() }
-                .vpTokenOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
         }
 
         "request object encrypted to a key we never advertised is rejected" { f ->
@@ -241,7 +241,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             holder.createAuthorizationResponse(url, endpoint).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .let { verifier.validateAuthnResponse(it.url).getOrThrow() }
-                .vpTokenOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
 
             // no common algorithm, so the verifier serves the plain signed request object
             f.served.shouldNotBeNull().count { it == '.' } shouldBe 2
@@ -282,7 +282,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             holder.createAuthorizationResponse(url).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .let { f.verifierOid4vp.validateAuthnResponse(it.url).getOrThrow() }
-                .vpTokenOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
 
             params shouldBe null
         }
@@ -321,7 +321,7 @@ val OpenId4VpEncryptedRequestTest by matrixSuite {
             holder.createAuthorizationResponse(url).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .let { f.verifierOid4vp.validateAuthnResponse(it.url).getOrThrow() }
-                .vpTokenOrThrow()
+                .shouldBeInstanceOf<AuthnResponseResult.Success>()
         }
 
         "requiring encryption needs a key service to advertise a key with" { f ->

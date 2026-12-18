@@ -26,6 +26,7 @@ import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
+import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -48,6 +49,10 @@ import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.data.toJsonElement
 import at.asitplus.wallet.lib.extensions.supportedSdAlgorithms
+import at.asitplus.wallet.lib.validation.StatusPolicy
+import at.asitplus.wallet.lib.validation.TrustPolicy
+import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import at.asitplus.wallet.mdl.DrivingPrivilege
 import at.asitplus.wallet.mdl.DrivingPrivilegeCode
 import at.asitplus.wallet.mdl.MDL_DOCTYPE
@@ -57,16 +62,37 @@ import kotlinx.serialization.json.Json
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Test helper: stores [credential] bound to [key], see [HolderAgent.storeCredentialBoundTo], and fails with the cause of
+ * the first check that rejects it. For tests that store credentials only as setup, it checks what the deprecated
+ * [Holder.storeCredential] checks for a validator without trust anchors: integrity only, neither status nor time.
+ */
+internal suspend fun HolderAgent.storeForTest(
+    credential: Holder.StoreCredentialInput,
+    key: KeyMaterial,
+): KmmResult<SubjectCredentialStore.StoreEntry> = catching {
+    val policy = ValidationPolicy(
+        trust = TrustPolicy.IntegrityOnly,
+        status = StatusPolicy.Skip,
+        timeLeeway = 300.seconds,
+        requireTimeliness = false,
+    )
+    val result = storeCredentialBoundTo(credential, policy, setOf(key.publicKey)).getOrThrow()
+    result.storedEntry ?: throw result.validation.report.firstRejection()
+        ?: IllegalStateException("The credential has not been stored")
+}
 
 object DummyCredentialDataProvider {
 
     private val defaultLifetime = 1.minutes
 
     suspend fun issueAndStoreSdJwt(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         credentialScheme: CredentialScheme = ConstantIndex.AtomicAttribute2023,
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
         issueSdJwt(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithoutCert(),
@@ -75,15 +101,17 @@ object DummyCredentialDataProvider {
             ),
             holderKeyMaterial,
             credentialScheme
-        ).toStoreCredentialInput()
+        ).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueAndStoreSdJwt(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
-        issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput()
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
+        issueSdJwt(issuer, holderKeyMaterial).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueSdJwt(
@@ -99,10 +127,10 @@ object DummyCredentialDataProvider {
     ).getOrThrow()
 
     suspend fun issueAndStoreIsoMdoc(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         credentialScheme: CredentialScheme = ConstantIndex.AtomicAttribute2023,
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
         issueIsoMdoc(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
@@ -111,16 +139,18 @@ object DummyCredentialDataProvider {
             ),
             holderKeyMaterial,
             credentialScheme
-        ).toStoreCredentialInput()
+        ).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueAndStoreIsoMdoc(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer,
         credentialScheme: CredentialScheme = ConstantIndex.AtomicAttribute2023,
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
-        issueIsoMdoc(issuer, holderKeyMaterial, credentialScheme).toStoreCredentialInput()
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
+        issueIsoMdoc(issuer, holderKeyMaterial, credentialScheme).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueIsoMdoc(
@@ -136,10 +166,10 @@ object DummyCredentialDataProvider {
     ).getOrThrow()
 
     suspend fun issueAndStorePlainJwt(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         credentialScheme: CredentialScheme = ConstantIndex.AtomicAttribute2023,
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
         issuePlainJwt(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
@@ -148,15 +178,17 @@ object DummyCredentialDataProvider {
             ),
             holderKeyMaterial,
             credentialScheme
-        ).toStoreCredentialInput()
+        ).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issueAndStorePlainJwt(
-        holder: Holder,
+        holder: HolderAgent,
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer
-    ): SubjectCredentialStore.StoreEntry = holder.storeCredential(
-        issuePlainJwt(issuer, holderKeyMaterial).toStoreCredentialInput()
+    ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
+        issuePlainJwt(issuer, holderKeyMaterial).toStoreCredentialInput(),
+        holderKeyMaterial,
     ).getOrThrow()
 
     suspend fun issuePlainJwt(

@@ -16,25 +16,24 @@ import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.testballoon.matrix.fixture
-import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
 import at.asitplus.openid.VerifierInfo
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
-import at.asitplus.wallet.lib.agent.HolderAgent
-import at.asitplus.wallet.lib.agent.KeyMaterial
-import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
-import at.asitplus.wallet.lib.data.AtomicAttribute2023
-import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.openid.decodeFromFormUrlEncoded
 import at.asitplus.openid.encodeToParameters
 import at.asitplus.openid.formUrlEncode
+import at.asitplus.signum.indispensable.pki.X509Certificate
+import at.asitplus.testballoon.matrix.fixture
+import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.RequestedCredential
+import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
+import at.asitplus.wallet.lib.agent.KeyMaterial
+import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.data.AtomicAttribute2023
+import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStorePlainJwt
 import at.asitplus.wallet.lib.utils.MapStore
-import at.asitplus.signum.indispensable.pki.X509Certificate
-import at.asitplus.wallet.lib.NonceService
+import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
@@ -55,7 +54,7 @@ val RedirectUriClientTest by matrixSuite {
     fixture {
         runBlocking {
             val holderKeyMaterial: KeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent: Holder = HolderAgent(holderKeyMaterial).also {
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial)
             }
             object {
@@ -89,12 +88,8 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldStartWith(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
 
             verifySecondProtocolRun(it.verifierOid4vp, it.walletUrl, it.holderOid4vp)
         }
@@ -110,9 +105,7 @@ val RedirectUriClientTest by matrixSuite {
 
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    credentials = setOf(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
-                    )
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
                 ).toDCQLRequest(),
                 verifierInfo = verifierInfo
             )
@@ -128,20 +121,14 @@ val RedirectUriClientTest by matrixSuite {
         }
 
         "registration_cert verifier_info is exposed in preparation state" {
-            val verifierInfo = listOf(
-                VerifierInfo(
-                    format = OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT,
-                    data = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ3cnAifQ.signature",
-                    credentialIds = setOf("id_card"),
-                )
-            ).toNonEmptyList()
+            val registrationCertificate = RelyingPartyRegistrationCertificate(
+                jwt = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ3cnAifQ.signature",
+            )
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    credentials = setOf(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
-                    )
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
                 ).toDCQLRequest(),
-                verifierInfo = verifierInfo,
+                registrationCertificate = registrationCertificate,
             )
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 requestOptions, CreationOptions.Query(it.walletUrl)
@@ -151,7 +138,30 @@ val RedirectUriClientTest by matrixSuite {
                 .prepareAuthorizationResponse(authnRequest)
                 .getOrThrow()
 
-            preparationState.verifierInfo shouldBe verifierInfo
+            preparationState.verifierInfo shouldBe listOf(registrationCertificate.verifierInfo)
+        }
+
+        "verifier_info with credential_ids referencing no credential query is rejected by the wallet" {
+            val requestOptions = OpenId4VpRequestOptions(
+                presentationRequest = CredentialPresentationRequestBuilder(
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
+                ).toDCQLRequest(),
+                verifierInfo = listOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", setOf("id_card"))).toNonEmptyList(),
+            )
+            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, CreationOptions.Query(it.walletUrl))
+                .getOrThrow().url
+            val parameters: AuthenticationRequestParameters = Url(authnRequest).encodedQuery.decodeFromFormUrlEncoded()
+            val tampered = listOf(setOf("unknown"), setOf()).map { credentialIds ->
+                val info = listOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", credentialIds)).toNonEmptyList()
+                "${it.walletUrl}?${parameters.copy(verifierInfo = info).encodeToParameters().formUrlEncode()}"
+            }
+
+            val results = tampered.map { url -> it.holderOid4vp.prepareAuthorizationResponse(url) }
+
+            results.forEach { result ->
+                generateSequence(result.exceptionOrNull()) { failure -> failure.cause }
+                    .any { failure -> failure.message.orEmpty().contains("verifier_info") } shouldBe true
+            }
         }
 
         "certificateSanDnsFromPem parses PEM chain and builds client_id" {
@@ -209,7 +219,7 @@ val RedirectUriClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPost,
                     responseUrl = it.clientId,
@@ -222,19 +232,15 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldBe(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test with direct_post and omitted verifier metadata" {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPost,
                     responseUrl = it.clientId,
@@ -250,19 +256,15 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldBe(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test with direct_post.jwt" {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
                     responseUrl = it.clientId,
@@ -277,12 +279,8 @@ val RedirectUriClientTest by matrixSuite {
                 }
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test with Query" {
@@ -290,7 +288,7 @@ val RedirectUriClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.Query,
                     state = expectedState
@@ -306,12 +304,8 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldStartWith(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>().apply {
-                    vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>().apply {
+                    credentials.shouldNotBeEmpty()
                 }
         }
 
@@ -334,12 +328,8 @@ val RedirectUriClientTest by matrixSuite {
             val authnResponseParams = authnResponse.encodeToParameters().formUrlEncode()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponseParams).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test specific credential" {
@@ -352,13 +342,9 @@ val RedirectUriClientTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
-                .map { it.vcJws }.forEach {
+                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
+                .map { it.credential }.forEach {
                     it.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                         shouldNotThrowAny {
                             AtomicAttribute2023.fromJsonElement(credentialSubject)
@@ -371,7 +357,7 @@ val RedirectUriClientTest by matrixSuite {
 
 private fun requestOptionsAtomicAttribute() = OpenId4VpRequestOptions(
     presentationRequest = CredentialPresentationRequestBuilder(
-        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
     ).toDCQLRequest(),
 )
 
@@ -386,16 +372,12 @@ private suspend fun verifySecondProtocolRun(
     val authnResponse = holderOid4vp.createAuthorizationResponse(authnRequestUrl)
     verifierOid4vp.validateAuthnResponse((authnResponse.getOrThrow() as AuthenticationResponseResult.Redirect).url)
         .getOrThrow()
-        .vpTokenOrThrow()
-        .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-        .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-        .shouldBeSingleton().first()
-        .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
+        .acceptedPresentations().values.flatten()        .shouldBeSingleton().first()        .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
 }
 
 private val defaultRequestOptions = OpenId4VpRequestOptions(
     presentationRequest = CredentialPresentationRequestBuilder(
-        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
     ).toDCQLRequest(),
 )
 

@@ -11,7 +11,8 @@ import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.ZkRequest
 import at.asitplus.iso.ZkSystemSpec
-import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.openid.OidcUserInfo
+import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryList
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
@@ -23,8 +24,7 @@ import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemSpec
 import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemType
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.truncateToSeconds
-import at.asitplus.openid.OidcUserInfo
-import at.asitplus.openid.OidcUserInfoExtended
+import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
@@ -39,16 +39,21 @@ import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters
 import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.agent.VerifiablePresentationFactory
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.StaticCredentialMetadataRegistry
+import at.asitplus.wallet.lib.validation.StatusPolicy
+import at.asitplus.wallet.lib.validation.TrustPolicy
+import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.zk.iso.LongfellowBackend.Companion.BLOCK_ENC_HASH_KEY
 import at.asitplus.wallet.lib.zk.iso.LongfellowBackend.Companion.CIRCUIT_HASH_KEY
@@ -63,14 +68,15 @@ import io.kotest.matchers.collections.shouldBeUnique
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.serializer
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 
 private const val LONGFELLOW_SYSTEM = "longfellow-libzk-v1"
 private const val SINGLE_ATTRIBUTE_SPEC_ID = "my-custom-id-5"
@@ -110,8 +116,11 @@ val LongfellowBackendTest by matrixSuite {
             val backendRegistry = IsoMdocZkBackendRegistry()
             val zkEngine = IsoMdocZkEngine(backendRegistry)
             val holder = HolderAgent(
-                keyMaterial = holderKey,
-                mdocZkEngine = zkEngine,
+                holderKeyResolver = HolderKeyResolver.single(holderKey),
+                verifiablePresentationFactory = VerifiablePresentationFactory(
+                    holderKeyResolver = HolderKeyResolver.single(holderKey),
+                    mdocZkEngine = zkEngine,
+                ),
             )
             val givenName = "Susanne"
             val requestedPath = DCQLClaimsPathPointer(EU_PID_DOCTYPE, EuPidDataElements.GIVEN_NAME)
@@ -169,7 +178,7 @@ val LongfellowBackendTest by matrixSuite {
                 )
             )
 
-            holder.storeCredential(
+            holder.storeCredentialBoundTo(
                 IssuerAgent(
                     keyMaterial = EphemeralKeyWithSelfSignedCert(),
                     identifier = "https://issuer.example.com/${uuid4()}".toUri(),
@@ -191,8 +200,15 @@ val LongfellowBackendTest by matrixSuite {
                             OidcUserInfo("subject")
                         ).getOrThrow(),
                     )
-                ).getOrThrow().toStoreCredentialInput()
-            ).getOrThrow()
+                ).getOrThrow().toStoreCredentialInput(),
+                policy = ValidationPolicy(
+                    trust = TrustPolicy.IntegrityOnly,
+                    status = StatusPolicy.Skip,
+                    timeLeeway = 300.seconds,
+                    requireTimeliness = false,
+                ),
+                expectedHolderKeys = setOf(holderKey.publicKey),
+            ).getOrThrow().storedEntry ?: error("The credential of the fixture has not been stored")
 
             object {
                 val holder = holder

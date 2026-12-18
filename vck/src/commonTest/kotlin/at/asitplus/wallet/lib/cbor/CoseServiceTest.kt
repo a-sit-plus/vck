@@ -415,7 +415,7 @@ val CoseServiceTest by matrixSuite {
             val maced = CoseMac.deserialize(ByteArraySerializer(), input.decodeToByteArray(Base16())).getOrThrow()
 
             maced.payload shouldBe "546869732069732074686520636F6E74656E742E".decodeToByteArray(Base16())
-            maced.prepareCoseMacInput(hex("ff00ee11dd22cc33bb44aa559966"))
+            maced.prepareCoseMacInput("ff00ee11dd22cc33bb44aa559966".hexToByteArray())
                 .encodeToString(Base16Strict) shouldBe "84644D414330404EFF00EE11DD22CC33BB44AA55996654546869732069732074686520636F6E74656E742E"
         }
 

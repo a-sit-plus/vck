@@ -24,7 +24,6 @@ package at.asitplus.wallet.lib.oidvci
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.IssuerSigned
 import at.asitplus.openid.ClientNonceResponse
 import at.asitplus.openid.CredentialOffer
 import at.asitplus.openid.CredentialOfferUrlParameters
@@ -42,44 +41,25 @@ import at.asitplus.openid.SupportedCredentialFormatW3cVcJwt
 import at.asitplus.openid.SupportedCredentialFormatW3cVcJwtJsonLd
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.openid.decodeFromQuery
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
-import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JweEncrypted
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.JwsHeader
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.wallet.lib.RemoteResourceRetrieverFunction
-import at.asitplus.wallet.lib.RemoteResourceRetrieverInput
-import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
-import at.asitplus.wallet.lib.agent.Holder.StoreCredentialInput.*
-import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
-import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
-import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
-import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
-import at.asitplus.wallet.lib.data.VerifiableCredentialJws
-import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.*
 import at.asitplus.wallet.lib.oidvci.OpenId4VciServer.CredentialResponse
+import at.asitplus.wallet.lib.openid.getUserSignatureCancellationException
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import com.benasher44.uuid.uuid4
+import io.github.aakira.napier.Napier
 import io.ktor.http.*
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
-import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.JvmOverloads
-import kotlin.time.Clock
-import kotlin.time.Duration
-
-@Deprecated("Renamed", ReplaceWith("OpenId4VciClient"))
-typealias WalletService = OpenId4VciClient
 
 /**
  * Client service to retrieve credentials using OID4VCI
@@ -89,89 +69,23 @@ typealias WalletService = OpenId4VciClient
  * 1.0 from 2025-09-16.
  */
 class OpenId4VciClient @JvmOverloads constructor(
-    /**
-     * Used as the issuer in credential proofs when [createCredential] gets no `clientId`. Deprecated, as the `client_id`
-     * belongs to the OAuth 2.0 client: [OpenId4VciProtocolClient.createCredential] passes the one of its [OAuth2Client].
-     */
-    clientId: String = "https://wallet.a-sit.at/app",
-    /**
-     * Only used by the deprecated [parseCredentialOffer], to retrieve the resource referenced by
-     * `credential_offer_uri`; use [OpenId4VciProtocolClient.loadCredentialOffer] instead.
-     */
-    private val remoteResourceRetriever: RemoteResourceRetrieverFunction = { null },
     /** Handles credential request encryption and credential response decryption. */
     private val encryptionService: WalletEncryptionService = WalletEncryptionService(),
     /** First one to create a proof for a given credential is selected for the [CredentialRequestParameters]. */
     private val proofCreators: List<ProofCreator>,
 ) {
-
-    @Deprecated("Use constructor with proofCreators")
-    @JvmOverloads
+    @Deprecated("Use the constructor without clientId, which moves to JwtProofCreator")
     constructor(
         /**
          * Used as the issuer in credential proofs when [createCredential] gets no `clientId`. Deprecated, as the `client_id`
          * belongs to the OAuth 2.0 client: [OpenId4VciProtocolClient.createCredential] passes the one of its [OAuth2Client].
          */
         clientId: String = "https://wallet.a-sit.at/app",
-        /** Used to prove possession of the key material for [CredentialRequestProofContainer], i.e., the holder key. */
-        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
-        /**
-         * Only used by the deprecated [parseCredentialOffer], to retrieve the resource referenced by
-         * `credential_offer_uri`; use [OpenId4VciProtocolClient.loadCredentialOffer] instead.
-         */
-        remoteResourceRetriever: RemoteResourceRetrieverFunction = { null },
         /** Handles credential request encryption and credential response decryption. */
         encryptionService: WalletEncryptionService = WalletEncryptionService(),
-        loadKeyAttestation: (suspend (KeyAttestationInput) -> KmmResult<JwsCompactTyped<KeyAttestationJwt>>)? = null,
-        /**
-         * Selects the key binding to embed in the [JwsHeader] of a credential request proof JWT,
-         * as defined in the OpenID for Verifiable Credential Issuance specification.
-         *
-         * This function determines how the holder's key is referenced in the proof JWT header,
-         * by selecting between two mutually exclusive binding mechanisms:
-         *
-         * - **`jwk`** ([JwsHeader.jsonWebKey]): embeds the [JsonWebKey] inline in the header,
-         *   suitable when the holder has no associated DID.
-         * - **`kid`** ([JwsHeader.keyId]): embeds a DID URL string in the header,
-         *   identifying a specific key within the holder's DID Document.
-         *
-         * The lambda receives the current [KeyMaterial] and must return a [Pair] where:
-         * - the **first** element is the [JsonWebKey] to embed as the `jwk` header parameter, or `null`,
-         * - the **second** element is the DID URL string to embed as the `kid` header parameter, or `null`.
-         *
-         * Exactly **one** of the two values must be non-null, as `jwk` and `kid` are mutually exclusive:
-         * - Returning **both non-null** will throw an [IllegalArgumentException] during proof creation.
-         * - Returning **both null** will throw an [IllegalArgumentException] during proof creation.
-         *
-         * Defaults to selecting the [JsonWebKey] from [KeyMaterial.jsonWebKey] as the `jwk` binding,
-         * which is suitable when no DID is associated with the holder.
-         *
-         * @see JwsHeader.jsonWebKey
-         * @see JwsHeader.keyId
-         */
-        selectProofJwtKeyBinding: (suspend (KeyMaterial) -> Pair<JsonWebKey?, String?>) = { key ->
-            Pair(key.jsonWebKey, null)
-        },
-        /** Clock to use for proof generation. */
-        clock: Clock = Clock.System,
-    ) : this(
-        clientId = clientId,
-        remoteResourceRetriever = remoteResourceRetriever,
-        encryptionService = encryptionService,
-        proofCreators = listOfNotNull(
-            JwtProofCreator(keyMaterial, loadKeyAttestation, selectProofJwtKeyBinding, clock),
-            loadKeyAttestation?.let { AttestationProofCreator(it) },
-        )
-    )
-
-    private val defaultClientId = clientId
-
-    @Deprecated(
-        "The client ID belongs to the OAuth 2.0 client: use OAuth2Client.clientId, which " +
-                "OpenId4VciProtocolClient.createCredential passes to createCredential",
-    )
-    val clientId: String
-        get() = defaultClientId
+        /** First one to create a proof for a given credential is selected for the [CredentialRequestParameters]. */
+        proofCreators: List<ProofCreator>,
+    ) : this(encryptionService, proofCreators)
 
     /**
      * What [JwtProofCreator] and [AttestationProofCreator] pass to their `loadKeyAttestation`, to load a key
@@ -187,14 +101,16 @@ class OpenId4VciClient @JvmOverloads constructor(
         val clientNonce: String?,
         /** The `proof_signing_alg_values_supported` of the proof type (12.2.4). */
         val supportedAlgorithms: Collection<String>?,
-        /** The preferred validity of the key storage status, see [KeyAttestationRequired.preferredTtl]. */
-        @Deprecated("Use requirements instead", ReplaceWith("requirements?.preferredTtl"))
-        val preferredKeyStorageStatusPeriod: Duration?,
         /**
          * The `key_attestations_required` of the proof type (12.2.4), i.e. the `key_storage` and `user_authentication`
          * values (Appendix D.2) the credential issuer accepts, `null` if it states none for this proof type.
          */
         val requirements: KeyAttestationRequired?,
+        /**
+         * The keys to attest, in order, the one signing a `jwt` proof first (TS3, 2.2.2.1); empty if the loader
+         * chooses them.
+         */
+        val keys: List<CryptoPublicKey> = emptyList(),
     )
 
     sealed interface CredentialRequest {
@@ -202,10 +118,27 @@ class OpenId4VciClient @JvmOverloads constructor(
         val credentialResponseEncryptionKeyId: String?
 
         /**
+         * The keys this request's proofs prove, which the issued credentials have to be bound to. Recorded at creation,
+         * as a proof may name its key by `kid` only; empty if unknown, e.g. for a parsed request.
+         */
+        val proofKeys: Set<CryptoPublicKey>
+
+        /**
+         * Whether the issued credentials have to be bound to a key: the configuration lists
+         * `cryptographic_binding_methods_supported` (OpenID4VCI 1.0, 12.2.4) or the request carries a proof. Otherwise
+         * they have to be bound to no key. `true` if unknown, e.g. for a parsed request.
+         */
+        val holderBindingRequired: Boolean
+
+        /**
          * Send [request] as JSON-serialized content to the server at [IssuerMetadata.credentialEndpointUrl] with media
          * type `application/json` (see [at.asitplus.wallet.lib.data.MediaTypes.Application.JSON]).
          */
-        data class Plain(val request: CredentialRequestParameters) : CredentialRequest {
+        data class Plain @JvmOverloads constructor(
+            val request: CredentialRequestParameters,
+            override val proofKeys: Set<CryptoPublicKey> = emptySet(),
+            override val holderBindingRequired: Boolean = true,
+        ) : CredentialRequest {
             override val credentialResponseEncryptionKeyId: String?
                 get() = request.credentialResponseEncryption?.jsonWebKey?.keyId
         }
@@ -214,9 +147,11 @@ class OpenId4VciClient @JvmOverloads constructor(
          * Send [request] as JWE-serialized content to the server at [IssuerMetadata.credentialEndpointUrl] with media
          * type `application/jwt` (see [at.asitplus.wallet.lib.data.MediaTypes.Application.JWT]).
          */
-        data class Encrypted(
+        data class Encrypted @JvmOverloads constructor(
             val request: JweEncrypted,
             override val credentialResponseEncryptionKeyId: String? = null,
+            override val proofKeys: Set<CryptoPublicKey> = emptySet(),
+            override val holderBindingRequired: Boolean = true,
         ) : CredentialRequest
 
         companion object {
@@ -243,28 +178,6 @@ class OpenId4VciClient @JvmOverloads constructor(
          */
         val state: String = uuid4().toString(),
     )
-
-    /**
-     * Parses [input] as either a JSON-encoded [CredentialOffer] or a credential offer URL.
-     *
-     * A credential offer URL may contain an embedded `credential_offer` or a `credential_offer_uri`.
-     * Resources referenced by `credential_offer_uri` are retrieved with [remoteResourceRetriever] and parsed.
-     */
-    @Deprecated(
-        "Retrieving a credential offer by reference is a request to the credential issuer: use " +
-                "OpenId4VciProtocolClient.loadCredentialOffer, or OpenId4VciClient.loadCredentialOffer with ktor",
-    )
-    suspend fun parseCredentialOffer(input: String): KmmResult<CredentialOffer> = catching {
-        when (val parsed = parseCredentialOfferInput(input)) {
-            is CredentialOfferInput.ByValue -> parsed.offer
-            is CredentialOfferInput.ByReference -> {
-                val response = remoteResourceRetriever.invoke(RemoteResourceRetrieverInput(parsed.uri))
-                    ?: throw InvalidRequest("credential offer retrieval returned no response")
-                @Suppress("DEPRECATION")
-                parseCredentialOffer(response).getOrThrow()
-            }
-        }
-    }
 
     /** A credential offer passed by value, or the `credential_offer_uri` to load it from. */
     internal sealed interface CredentialOfferInput {
@@ -338,34 +251,17 @@ class OpenId4VciClient @JvmOverloads constructor(
         )
     }.toSet()
 
-    /**
-     * Extract [SupportedCredentialFormat] from [metadata] by filtering according to [requestOptions].
-     */
+    @Deprecated(
+        "Moved to companion object",
+        ReplaceWith(
+            "OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, metadata)",
+            "at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion"
+        )
+    )
     fun selectSupportedCredentialFormat(
         requestOptions: RequestOptions,
         metadata: IssuerMetadata,
-    ): SupportedCredentialFormat? = metadata.supportedCredentialConfigurations.values.filter {
-        it.format.toRepresentation() == requestOptions.representation
-    }.firstOrNull {
-        when (requestOptions.representation) {
-            PLAIN_JWT -> when (it) {
-                is SupportedCredentialFormatW3cVcJwt -> it.credentialDefinition.types
-                is SupportedCredentialFormatW3cVcJwtJsonLd -> it.credentialDefinition.type
-                is SupportedCredentialFormatW3cVcJsonLd -> it.credentialDefinition.type
-                else -> listOf()
-            }.contains(requestOptions.credentialScheme.vcType!!)
-
-            SD_JWT -> when (it) {
-                is SupportedCredentialFormatSdJwt -> it.sdJwtVcType
-                else -> null
-            } == requestOptions.credentialScheme.sdJwtType!!
-
-            ISO_MDOC -> when (it) {
-                is SupportedCredentialFormatIsoMdoc -> it.docType
-                else -> null
-            } == requestOptions.credentialScheme.isoDocType!!
-        }
-    }
+    ): SupportedCredentialFormat? = Companion.selectSupportedCredentialFormat(requestOptions, metadata)
 
     /**
      * Prepared credential request from [prepareCredentialRequests], to be put one-by-one into [createCredential]
@@ -512,6 +408,19 @@ class OpenId4VciClient @JvmOverloads constructor(
         return parameters.map { PreparedCredentialRequest(configurationId, it, format) }
     }
 
+    @Deprecated(
+        "Use method without clientId",
+        ReplaceWith("createCredential(tokenResponse, metadata, credentialFormat, clientNonce, previouslyRequestedScope)")
+    )
+    suspend fun createCredential(
+        tokenResponse: TokenResponseParameters,
+        metadata: IssuerMetadata,
+        credentialFormat: SupportedCredentialFormat,
+        clientNonce: String? = null,
+        previouslyRequestedScope: String? = null,
+        clientId: String,
+    ) = createCredential(tokenResponse, metadata, credentialFormat, clientNonce, previouslyRequestedScope)
+
     /**
      * Creates the credential request to be sent to the credential issuer.
      * Send each request with [OpenId4VciProtocolClient.credentialRequest], which adds the access token from
@@ -528,7 +437,6 @@ class OpenId4VciClient @JvmOverloads constructor(
      * the value from there, exactly [ClientNonceResponse.clientNonce]
      * @param previouslyRequestedScope the `scope` value requested in the token request, since the authorization server
      * may not set it in [tokenResponse]
-     * @param clientId the `client_id` of the OAuth 2.0 client, used as the issuer of proof JWTs
      */
     suspend fun createCredential(
         tokenResponse: TokenResponseParameters,
@@ -536,7 +444,6 @@ class OpenId4VciClient @JvmOverloads constructor(
         credentialFormat: SupportedCredentialFormat,
         clientNonce: String? = null,
         previouslyRequestedScope: String? = null,
-        clientId: String = defaultClientId,
     ): KmmResult<Collection<CredentialRequest>> = catching {
         prepareCredentialRequests(
             tokenResponse = tokenResponse,
@@ -544,11 +451,22 @@ class OpenId4VciClient @JvmOverloads constructor(
             credentialFormats = setOf(credentialFormat),
             previouslyRequestedScope = previouslyRequestedScope
         ).getOrThrow().map {
-            it.withProofAndEncryption(metadata, clientNonce, clientId)
+            it.withProofAndEncryption(metadata, clientNonce)
         }.map {
-            encryptionService.wrapCredentialRequest(it, metadata).getOrThrow()
+            it.wrap(metadata)
         }
     }
+
+    @Deprecated(
+        "Use method without clientId",
+        ReplaceWith("createCredential(metadata, credentialConfigurationId, clientNonce)")
+    )
+    suspend fun createCredential(
+        metadata: IssuerMetadata,
+        credentialConfigurationId: String,
+        clientNonce: String? = null,
+        clientId: String,
+    ) = createCredential(metadata, credentialConfigurationId, clientNonce)
 
     /**
      * Creates the credential request for exactly one credential, to be sent to the credential issuer.
@@ -565,21 +483,29 @@ class OpenId4VciClient @JvmOverloads constructor(
      * [IssuerMetadata.supportedCredentialConfigurations]
      * @param clientNonce if required by the issuer (see [IssuerMetadata.nonceEndpointUrl]),
      * the value from there, exactly [ClientNonceResponse.clientNonce]
-     * @param clientId the `client_id` of the OAuth 2.0 client, used as the issuer of proof JWTs
      */
     suspend fun createCredential(
         metadata: IssuerMetadata,
         credentialConfigurationId: String,
         clientNonce: String? = null,
-        clientId: String = defaultClientId,
     ): KmmResult<CredentialRequest> = catching {
         createCredential(
             request = prepareCredentialRequests(setOf(credentialConfigurationId), metadata).getOrThrow().single(),
             metadata = metadata,
             clientNonce = clientNonce,
-            clientId = clientId,
         ).getOrThrow()
     }
+
+    @Deprecated(
+        "Use method without clientId",
+        ReplaceWith("createCredential(request, metadata, clientNonce)")
+    )
+    suspend fun createCredential(
+        request: PreparedCredentialRequest,
+        metadata: IssuerMetadata,
+        clientNonce: String? = null,
+        clientId: String
+    ) = createCredential(request, metadata, clientNonce)
 
     /**
      * Creates the credential request for [request], prepared with [prepareCredentialRequests], with a proof for its
@@ -592,28 +518,57 @@ class OpenId4VciClient @JvmOverloads constructor(
      * @param metadata the issuer's metadata, see [IssuerMetadata]
      * @param clientNonce if required by the issuer (see [IssuerMetadata.nonceEndpointUrl]),
      * the value from there, exactly [ClientNonceResponse.clientNonce]
-     * @param clientId the `client_id` of the OAuth 2.0 client, used as the issuer of proof JWTs
      */
     suspend fun createCredential(
         request: PreparedCredentialRequest,
         metadata: IssuerMetadata,
         clientNonce: String? = null,
-        clientId: String = defaultClientId,
     ): KmmResult<CredentialRequest> = catching {
-        encryptionService.wrapCredentialRequest(
-            request.withProofAndEncryption(metadata, clientNonce, clientId),
-            metadata
-        ).getOrThrow()
+        request.withProofAndEncryption(metadata, clientNonce).wrap(metadata)
     }
 
+    /** The [parameters] of a request with a proof of [proofKeys], before encryption. */
+    private class RequestWithProof(
+        val parameters: CredentialRequestParameters,
+        val proofKeys: Set<CryptoPublicKey>,
+        val holderBindingRequired: Boolean,
+    )
+
+    /**
+     * The parameters with a new proof and its keys. Fails if the configuration requires key binding but no proof can be
+     * created.
+     */
     private suspend fun PreparedCredentialRequest.withProofAndEncryption(
         metadata: IssuerMetadata,
         clientNonce: String?,
-        clientId: String,
-    ): CredentialRequestParameters = credentialRequestParameters.copy(
-        proofs = createCredentialProof(metadata, credentialFormat, clientId, clientNonce),
-        credentialResponseEncryption = encryptionService.credentialResponseEncryption(metadata)
-    )
+    ): RequestWithProof {
+        val proof = createCredentialProof(metadata, credentialFormat, clientNonce)
+        // A proof is sent whenever proof types are listed (8.2), also without binding methods
+        val bindingRequiredByIssuer = credentialFormat.supportedBindingMethods != null
+        check(!bindingRequiredByIssuer || proof != null) {
+            "Holder binding is required, but no supported proof could be created"
+        }
+        val holderBindingRequired = bindingRequiredByIssuer || proof != null
+        val parameters = credentialRequestParameters.copy(
+            proofs = proof?.proofs,
+            credentialResponseEncryption = encryptionService.credentialResponseEncryption(metadata)
+        )
+        Napier.i(
+            "createCredential: credential_configuration_id=$credentialConfigurationId, " +
+                    "credential_identifier=${credentialRequestParameters.credentialIdentifier}, " +
+                    "proof=${proof != null}, response_encryption=${parameters.credentialResponseEncryption != null}"
+        )
+        Napier.v { "createCredential: $parameters" }
+        return RequestWithProof(
+            parameters = parameters,
+            proofKeys = proof?.keys.orEmpty(),
+            holderBindingRequired = holderBindingRequired,
+        )
+    }
+
+    private suspend fun RequestWithProof.wrap(metadata: IssuerMetadata): CredentialRequest =
+        encryptionService.wrapCredentialRequest(parameters, metadata, proofKeys, holderBindingRequired)
+            .getOrThrow()
 
     /**
      * The proof of the first of [proofCreators] that creates one for [credentialFormat]: the request carries exactly
@@ -623,24 +578,33 @@ class OpenId4VciClient @JvmOverloads constructor(
      * Fails with the failure of the first creator if none creates a proof, although the issuer lists proof types,
      * because then `proofs` "MUST be present" (8.2). Without `proof_types_supported`, "the Wallet is not required to
      * supply proofs" (12.2.4), so there is none.
+     *
+     * Fails at once if a creator fails because the user cancelled the signature, e.g. unlocking the key: the next
+     * creator would create a proof the user has just declined, with a new key.
      */
     @Throws(Exception::class, CancellationException::class)
     internal suspend fun createCredentialProof(
         metadata: IssuerMetadata,
         credentialFormat: SupportedCredentialFormat,
-        clientId: String,
         clientNonce: String?
-    ): CredentialRequestProofContainer? {
+    ): CreatedProof? {
         val failures = mutableListOf<Throwable>()
         proofCreators.forEach { creator ->
-            val result = creator.invoke(
+            val result = creator.createProof(
                 credentialIssuer = metadata.credentialIssuer,
                 credentialFormat = credentialFormat,
-                clientId = clientId,
-                clientNonce = clientNonce
+                clientNonce = clientNonce,
             )
-            result.getOrNull()?.let { return it }
-            result.exceptionOrNull()?.let { failures += it }
+            result.getOrNull()?.let { created ->
+                catching { created.requireSupportedSigningAlgorithms(credentialFormat) }
+                    .exceptionOrNull()
+                    ?.let { failures += it }
+                    ?: return created
+            }
+            result.exceptionOrNull()?.let { failure ->
+                failure.getUserSignatureCancellationException()?.let { throw it }
+                failures += failure
+            }
         }
         val requiredProofTypes = credentialFormat.supportedProofTypes?.keys
         if (requiredProofTypes.isNullOrEmpty())
@@ -648,51 +612,6 @@ class OpenId4VciClient @JvmOverloads constructor(
         throw failures.firstOrNull()
             ?.also { first -> failures.drop(1).forEach { first.addSuppressed(it) } }
             ?: IllegalArgumentException("No proof creator for the supported proof types $requiredProofTypes")
-    }
-
-    /**
-     * Parses [response] received from the credential issuer, mapping to [Holder.StoreCredentialInput],
-     * rejecting encrypted responses because they require the originating [CredentialRequest].
-     */
-    @Deprecated(
-        "Without the originating credential request, a plain response is accepted even if the request asked for an " +
-                "encrypted one: pass the CredentialRequest to decodeCredentialResponse, and prepare the storage of " +
-                "each ReceivedCredential with ReceivedCredential.prepareCredentialStorage, which validates it",
-    )
-    fun parseCredentialResponse(
-        response: String,
-        isEncrypted: Boolean,
-        representation: CredentialRepresentation,
-        scheme: CredentialScheme,
-    ): KmmResult<Collection<Holder.StoreCredentialInput>> = catching {
-        @Suppress("DEPRECATION")
-        parseCredentialResponse(
-            response = response.toCredentialResponse(isEncrypted),
-            representation = representation,
-            scheme = scheme
-        ).getOrThrow()
-    }
-
-    /** Parses a response and binds its encryption to the exact [request] that caused it. */
-    @Deprecated(
-        "Decodes the credentials without validating them: decode them with decodeCredentialResponse, and prepare " +
-                "the storage of each ReceivedCredential with ReceivedCredential.prepareCredentialStorage, which " +
-                "validates it",
-    )
-    suspend fun parseCredentialResponse(
-        response: String,
-        isEncrypted: Boolean,
-        request: CredentialRequest,
-        representation: CredentialRepresentation,
-        scheme: CredentialScheme,
-    ): KmmResult<Collection<Holder.StoreCredentialInput>> = catching {
-        @Suppress("DEPRECATION")
-        parseCredentialResponse(
-            response = response.toCredentialResponse(isEncrypted),
-            request = request,
-            representation = representation,
-            scheme = scheme
-        ).getOrThrow()
     }
 
     /**
@@ -732,47 +651,17 @@ class OpenId4VciClient @JvmOverloads constructor(
                 credential.credentialString?.toValidationInput(representation)
                     ?: throw IllegalArgumentException("Credential is not a string (OpenID4VCI 1.0, Appendix A)")
             }.fold(
-                onSuccess = { ReceivedCredential.Decoded(it) },
+                onSuccess = { ReceivedCredential.Decoded(it, request.proofKeys, request.holderBindingRequired) },
                 onFailure = { ReceivedCredential.Undecodable(it) },
             )
+        }.also { credentials ->
+            Napier.i(
+                "decodeCredentialResponse: encrypted=${response is CredentialResponse.Encrypted}, " +
+                        "credentials=${credentials.size}, " +
+                        "undecodable=${credentials.count { it is ReceivedCredential.Undecodable }}"
+            )
+            Napier.v { "decodeCredentialResponse: $credentials" }
         }
-    }
-
-    /**
-     * Parses [response] received from the credential issuer, mapping to [Holder.StoreCredentialInput],
-     * rejecting encrypted responses because they require the originating [CredentialRequest].
-     */
-    @Deprecated(
-        "Without the originating credential request, a plain response is accepted even if the request asked for an " +
-                "encrypted one: pass the CredentialRequest to decodeCredentialResponse, and prepare the storage of " +
-                "each ReceivedCredential with ReceivedCredential.prepareCredentialStorage, which validates it",
-    )
-    fun parseCredentialResponse(
-        response: CredentialResponse,
-        representation: CredentialRepresentation,
-        scheme: CredentialScheme,
-    ): KmmResult<Collection<Holder.StoreCredentialInput>> = catching {
-        if (response is CredentialResponse.Encrypted)
-            throw InvalidEncryptionParameters("Originating credential request required for encrypted response")
-        (response as CredentialResponse.Plain).response
-            .extractCredentials()
-            .map { it.toStoreCredentialInput(representation, scheme) }
-    }
-
-    /** Parses a response and binds its encryption to the exact [request] that caused it. */
-    @Deprecated(
-        "Decodes the credentials without validating them: decode them with decodeCredentialResponse, and prepare " +
-                "the storage of each ReceivedCredential with ReceivedCredential.prepareCredentialStorage, which " +
-                "validates it",
-    )
-    suspend fun parseCredentialResponse(
-        response: CredentialResponse,
-        request: CredentialRequest,
-        representation: CredentialRepresentation,
-        scheme: CredentialScheme,
-    ): KmmResult<Collection<Holder.StoreCredentialInput>> = catching {
-        decryptCredentialResponse(response, request)
-            .extractCredentials().map { it.toStoreCredentialInput(representation, scheme) }
     }
 
     @Throws(Exception::class)
@@ -822,31 +711,32 @@ class OpenId4VciClient @JvmOverloads constructor(
             ISO_MDOC -> CredentialValidationInput.IsoMdoc(decodeToByteArray(Base64UrlStrict))
         }
 
-    /** An mdoc is the base64url encoding of its CBOR-encoded `IssuerSigned` (OpenID4VCI 1.0, A.2.4). */
-    @Throws(Exception::class)
-    private fun String.toStoreCredentialInput(
-        credentialRepresentation: CredentialRepresentation,
-        credentialScheme: CredentialScheme,
-    ): Holder.StoreCredentialInput = when (credentialRepresentation) {
-        PLAIN_JWT -> Vc(
-            signedVcJws = JwsCompactTyped<VerifiableCredentialJws>(this),
-            vcJws = this,
-            scheme = credentialScheme as VcJwtCredentialScheme
-        )
+    companion object {
+        fun selectSupportedCredentialFormat(
+            requestOptions: RequestOptions,
+            metadata: IssuerMetadata,
+        ): SupportedCredentialFormat? = metadata.supportedCredentialConfigurations.values.filter {
+            it.format.toRepresentation() == requestOptions.representation
+        }.firstOrNull {
+            when (requestOptions.representation) {
+                PLAIN_JWT -> when (it) {
+                    is SupportedCredentialFormatW3cVcJwt -> it.credentialDefinition.types
+                    is SupportedCredentialFormatW3cVcJwtJsonLd -> it.credentialDefinition.type
+                    is SupportedCredentialFormatW3cVcJsonLd -> it.credentialDefinition.type
+                    else -> listOf()
+                }.contains(requestOptions.credentialScheme.vcType!!)
 
-        SD_JWT -> SdJwt(
-            signedSdJwtVc = SdJwtSigned.parseCatching(this).getOrThrow(),
-            vcSdJwt = this,
-            scheme = credentialScheme as SdJwtCredentialScheme
-        )
+                SD_JWT -> when (it) {
+                    is SupportedCredentialFormatSdJwt -> it.sdJwtVcType
+                    else -> null
+                } == requestOptions.credentialScheme.sdJwtType!!
 
-        ISO_MDOC -> catchingUnwrapped {
-            Iso(
-                issuerSigned = coseCompliantSerializer.decodeFromByteArray<IssuerSigned>(
-                    decodeToByteArray(Base64UrlStrict)
-                ),
-                scheme = credentialScheme as IsoMdocCredentialScheme
-            )
-        }.getOrElse { throw Exception("Invalid credential format: $this", it) }
+                ISO_MDOC -> when (it) {
+                    is SupportedCredentialFormatIsoMdoc -> it.docType
+                    else -> null
+                } == requestOptions.credentialScheme.isoDocType!!
+            }
+        }
     }
+
 }

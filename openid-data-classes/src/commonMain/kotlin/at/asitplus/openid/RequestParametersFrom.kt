@@ -78,7 +78,7 @@ sealed class RequestParametersFrom<S : RequestParameters> {
 
     @Serializable
     @SerialName(SerialNames.TYPE_DCAPI_MULTISIGNED)
-    data class OpenId4VpDcApiMultiSigned @JvmOverloads constructor(
+    data class OpenId4VpDcApiMultiSigned(
         @Serializable(with = JwsGeneralAuthParamSerializer::class)
         @SerialName(SerialNames.JWS)
         override val jwsTyped: JwsGeneralTyped<AuthenticationRequestParameters>,
@@ -96,6 +96,7 @@ sealed class RequestParametersFrom<S : RequestParameters> {
         override val protocol: ExchangeProtocolIdentifier
             get() = ExchangeProtocolIdentifier.OpenId4VpV1Multisigned
 
+        @Suppress("DEPRECATION")
         object JwsGeneralAuthParamSerializer :
             KSerializer<JwsGeneralTyped<AuthenticationRequestParameters>> by JwsTypedSerializerTemplate(
                 JwsGeneral.serializer(),
@@ -123,6 +124,7 @@ sealed class RequestParametersFrom<S : RequestParameters> {
         override val protocol: ExchangeProtocolIdentifier
             get() = ExchangeProtocolIdentifier.OpenId4VpV1Signed
 
+        @Suppress("DEPRECATION")
         object JwsCompactAuthParamSerializer :
             KSerializer<JwsCompactTyped<AuthenticationRequestParameters>> by JwsTypedSerializerTemplate(
                 JwsCompactStringSerializer,

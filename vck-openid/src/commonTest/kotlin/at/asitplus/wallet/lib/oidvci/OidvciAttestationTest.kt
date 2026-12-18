@@ -25,6 +25,7 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.CredentialRequestParameters
 import at.asitplus.openid.CredentialRequestProofContainer
+import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParameters
@@ -86,6 +87,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
@@ -176,7 +178,11 @@ val OidvciAttestationTest by matrixSuite {
             var client = OpenId4VciClient(
                 proofCreators = listOf(
                     AttestationProofCreator(loadKeyAttestation),
-                    JwtProofCreator(clientKeyMaterial, loadKeyAttestation),
+                    JwtProofCreator(
+                        keyMaterial = clientKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
+                        loadKeyAttestation = loadKeyAttestation
+                    ),
                 ),
             )
 
@@ -184,9 +190,8 @@ val OidvciAttestationTest by matrixSuite {
     } - {
         test("use key attestation for proof") {
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
             val clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce
@@ -232,9 +237,8 @@ val OidvciAttestationTest by matrixSuite {
             )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
             val clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce
@@ -286,6 +290,102 @@ val OidvciAttestationTest by matrixSuite {
                     proofs = CredentialRequestProofContainer(attestation = setOf(trustedAttestation.jws))
                 )
             ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+        }
+
+        test("reject a request with proofs of more than one proof type") {
+            val validator = ProofValidator(keyAttestationValidator = trusting(it.walletProvider))
+            val nonce = validator.nonce().clientNonce
+            val attestation = buildValidKeyAttestation(it.walletProviderKeyMaterial, it.clientKeyMaterial, nonce)
+            val jwtProofs = it.clientKeyMaterial.jwtProof(nonce, attestation.jws).proofs.shouldNotBeNull()
+
+            shouldThrow<OAuth2Exception.InvalidCredentialRequest> {
+                validator.validateProofExtractSubjectPublicKeys(
+                    CredentialRequestParameters(proofs = jwtProofs.copy(attestation = setOf(attestation.jws)))
+                )
+            }.message shouldContain "more than one proof type"
+
+            // each of them alone is accepted, so it is only the combination that is rejected
+            validator.validateProofExtractSubjectPublicKeys(
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws)))
+            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+        }
+
+        test("publish the key storage requirements for both proof types") {
+            val requirements = KeyAttestationRequired(
+                keyStorage = listOf("iso_18045_high"),
+                userAuthentication = listOf("iso_18045_moderate", "iso_18045_high"),
+            )
+            val validator = ProofValidator(
+                requireKeyAttestation = true,
+                keyAttestationValidator = trusting(it.walletProvider),
+                keyAttestationRequirements = requirements,
+            )
+
+            validator.validProofTypes().values.map { type -> type.keyAttestationRequired } shouldBe
+                    listOf(requirements, requirements)
+        }
+
+        test("accept a key attestation meeting the key storage requirements") {
+            val validator = ProofValidator(
+                requireKeyAttestation = true,
+                keyAttestationValidator = trusting(it.walletProvider),
+                keyAttestationRequirements = KeyAttestationRequired(
+                    keyStorage = listOf("iso_18045_moderate", "iso_18045_high"),
+                    userAuthentication = listOf("iso_18045_high"),
+                ),
+            )
+            val attestation = buildValidKeyAttestation(
+                it.walletProviderKeyMaterial, it.clientKeyMaterial, validator.nonce().clientNonce,
+            ) // key_storage and user_authentication are iso_18045_high
+
+            validator.validateProofExtractSubjectPublicKeys(
+                CredentialRequestParameters(proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws)))
+            ) shouldContainExactly listOf(it.clientKeyMaterial.jsonWebKey.toCryptoPublicKey().getOrThrow())
+        }
+
+        test("reject a key attestation not meeting the key storage requirements") {
+            listOf(
+                KeyAttestationRequired(keyStorage = listOf("iso_18045_moderate")) to "key_storage",
+                KeyAttestationRequired(userAuthentication = listOf("iso_18045_moderate")) to "user_authentication",
+            ).forEach { (requirements, claim) ->
+                val validator = ProofValidator(
+                    requireKeyAttestation = true,
+                    keyAttestationValidator = trusting(it.walletProvider),
+                    keyAttestationRequirements = requirements,
+                )
+                val attestation = buildValidKeyAttestation(
+                    it.walletProviderKeyMaterial, it.clientKeyMaterial, validator.nonce().clientNonce,
+                )
+                val params = CredentialRequestParameters(
+                    proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+                )
+
+                shouldThrow<OAuth2Exception.InvalidProof> {
+                    validator.validateProofExtractSubjectPublicKeys(params)
+                }.message.shouldNotBeNull().let { message ->
+                    message shouldContain claim
+                    message shouldNotContain "iso_18045" // no claim values (ARCHITECTURE.md, Validation)
+                }
+                val keyStorage = validator.validateProofs(params, strictPolicy).proofs.single().report.checks
+                    .shouldBeInstanceOf<KeyAttestationChecks>().keyStorage
+                keyStorage.shouldBeInstanceOf<CheckOutcome.Failed>()
+            }
+        }
+
+        test("accept any key storage without requirements") {
+            val validator = ProofValidator(
+                requireKeyAttestation = true,
+                keyAttestationValidator = trusting(it.walletProvider),
+            )
+            val attestation = buildValidKeyAttestation(
+                it.walletProviderKeyMaterial, it.clientKeyMaterial, validator.nonce().clientNonce,
+            ) { copy(keyStorage = setOf("iso_18045_basic"), userAuthentication = setOf("iso_18045_basic")) }
+            val params = CredentialRequestParameters(
+                proofs = CredentialRequestProofContainer(attestation = setOf(attestation.jws))
+            )
+
+            validator.validateProofs(params, strictPolicy).proofs.single().report.checks
+                .shouldBeInstanceOf<KeyAttestationChecks>().keyStorage shouldBe CheckOutcome.NotApplicable
         }
 
         test("accept key attestations of any trusted wallet provider with walletProviderAnchors") {
@@ -387,10 +487,12 @@ val OidvciAttestationTest by matrixSuite {
         }
 
         test("require key attestation for proof, but do not provide one") {
-            it.client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(it.clientKeyMaterial)))
+            it.client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(it.clientKeyMaterial, "https://wallet.a-sit.plus/app"))
+            )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -408,10 +510,16 @@ val OidvciAttestationTest by matrixSuite {
 
         test("reject key attestation if jwt proof signing key is not attested at index zero") {
             it.client = OpenId4VciClient(
-                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), it.client::loadTestKeyAttestation)),
+                proofCreators = listOf(
+                    JwtProofCreator(
+                        keyMaterial = EphemeralKeyWithoutCert(),
+                        clientId = "https://wallet.a-sit.plus/app",
+                        loadKeyAttestation = it.client::loadTestKeyAttestation
+                    )
+                ),
             )
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
 
             shouldThrow<IllegalArgumentException> {
@@ -419,22 +527,20 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce,
-                    clientId = "https://wallet.a-sit.plus/app"
                 )
             }
         }
 
         test("attestation proof contains the serialized key attestation") {
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
 
             val proof = it.client.createCredentialProof(
                 metadata = it.issuer.metadata,
                 credentialFormat = credentialFormat,
                 clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce,
-                clientId = "https://wallet.a-sit.plus/app"
-            ).shouldNotBeNull()
+            )?.proofs.shouldNotBeNull()
 
             proof.attestation.shouldNotBeNull().shouldNotBeEmpty()
             proof.attestationParsed.shouldNotBeNull().first().payload.keyStorageStatus.shouldNotBeNull()
@@ -457,12 +563,13 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = EphemeralKeyWithoutCert(),
+                        clientId = "https://wallet.a-sit.plus/app",
                         loadKeyAttestation = { catchingUnwrapped { TODO() }.wrap() })
                 ),
             )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -568,9 +675,9 @@ val OidvciAttestationTest by matrixSuite {
             val validator = ProofValidator()
             val nonce = validator.nonce().clientNonce
             val holderKey = EphemeralKeyWithSelfSignedCert()
-            val proof = SignJwt<JsonWebToken>(holderKey, { header: JwsHeader, key: KeyMaterial ->
+            val proof = SignJwt<JsonWebToken>(holderKey) { header: JwsHeader, key: KeyMaterial ->
                 header.copy(jsonWebKey = key.jsonWebKey, certificateChain = listOf(key.getCertificate()!!))
-            })(
+            }(
                 OpenIdConstants.PROOF_JWT_TYPE,
                 JsonWebToken(audience = PUBLIC_CONTEXT, issuedAt = System.now(), nonce = nonce),
                 JsonWebToken.serializer(),
@@ -600,11 +707,10 @@ val OidvciAttestationTest by matrixSuite {
             ).jws.withHeaderAlg(JwsAlgorithm.Signature.RS256)
 
             val jwtProof = SignJwt<JsonWebToken>(
-                it.clientKeyMaterial,
-                { header: JwsHeader, key: KeyMaterial ->
-                    header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
-                }
-            ).invoke(
+                it.clientKeyMaterial
+            ) { header: JwsHeader, key: KeyMaterial ->
+                header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
+            }.invoke(
                 OpenIdConstants.PROOF_JWT_TYPE,
                 JsonWebToken(
                     audience = "https://wallet.a-sit.at/credential-issuer",
@@ -635,7 +741,7 @@ val OidvciAttestationTest by matrixSuite {
             )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -671,6 +777,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = it.clientKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
                         selectProofJwtKeyBinding = { key ->
                             Pair(key.jsonWebKey, "did:example:123#key-1") // both non-null → conflict
                         },
@@ -679,7 +786,7 @@ val OidvciAttestationTest by matrixSuite {
             )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = conflictingClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
 
             shouldThrow<IllegalArgumentException> {
@@ -687,7 +794,6 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = "nonce-abc",
-                    clientId = "https://wallet.a-sit.plus/app"
                 )
             }
         }
@@ -700,6 +806,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = it.clientKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
                         selectProofJwtKeyBinding = { _ ->
                             Pair(null, null) // neither set → missing binding
                         },
@@ -708,16 +815,14 @@ val OidvciAttestationTest by matrixSuite {
             )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat =
-                emptyBindingClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+                .shouldNotBeNull()
 
             shouldThrow<IllegalArgumentException> {
                 emptyBindingClient.createCredentialProof(
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = "nonce-abc",
-                    clientId = "https://wallet.a-sit.plus/app"
                 )
             }
         }
@@ -733,6 +838,7 @@ val OidvciAttestationTest by matrixSuite {
                 proofCreators = listOf(
                     JwtProofCreator(
                         keyMaterial = didKeyMaterial,
+                        clientId = "https://wallet.a-sit.plus/app",
                         selectProofJwtKeyBinding = { _ ->
                             Pair(null, didUrl) // kid only
                         },
@@ -752,7 +858,7 @@ val OidvciAttestationTest by matrixSuite {
             )
 
             val requestOptions = RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = kidOnlyClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
 
             val proof = shouldNotThrowAny {
@@ -760,8 +866,7 @@ val OidvciAttestationTest by matrixSuite {
                     metadata = it.issuer.metadata,
                     credentialFormat = credentialFormat,
                     clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce,
-                    clientId = "https://wallet.a-sit.plus/app"
-                )
+                )?.proofs
             }.shouldNotBeNull()
 
             // The resulting JWT set must be non-empty
@@ -847,9 +952,9 @@ private val strictPolicy = ValidationPolicy(
 private suspend fun KeyMaterial.jwtProof(nonce: String, keyAttestation: JwsCompact) = CredentialRequestParameters(
     proofs = CredentialRequestProofContainer(
         jwt = setOf(
-            SignJwt<JsonWebToken>(this, { header: JwsHeader, key: KeyMaterial ->
+            SignJwt<JsonWebToken>(this) { header: JwsHeader, key: KeyMaterial ->
                 header.copy(jsonWebKey = key.jsonWebKey, keyAttestation = keyAttestation)
-            })(
+            }(
                 OpenIdConstants.PROOF_JWT_TYPE,
                 JsonWebToken(audience = PUBLIC_CONTEXT, issuedAt = System.now(), nonce = nonce),
                 JsonWebToken.serializer(),

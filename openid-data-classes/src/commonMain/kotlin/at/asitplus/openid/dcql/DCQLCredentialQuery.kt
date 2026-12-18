@@ -18,7 +18,6 @@ import at.asitplus.data.NonEmptyList
 import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.openid.CredentialFormatEnum
-import io.github.aakira.napier.Napier
 import kotlinx.serialization.Serializable
 
 @Serializable(with = DCQLCredentialQuerySerializer::class)
@@ -71,8 +70,7 @@ sealed interface DCQLCredentialQuery {
 
     /**
      * OID4VP 1.0, 6.1: claims: OPTIONAL. A non-empty array of objects as defined in Section 6.3
-     * that specifies claims in the requested Credential. Verifiers MUST NOT point to the same claim more than once
-     * in a single query. Wallets SHOULD ignore such duplicate claim queries.
+     * that specifies claims in the requested Credential.
      *
      * Relevant References:
      * - DCQLClaimQuery: Within the particular claims array, the same id MUST NOT be present more
@@ -327,20 +325,28 @@ sealed interface DCQLCredentialQuery {
             }.toNonEmptyList()
         } ?: nonEmptyListOf(claimQueries)
 
-        val successCombination = requestedClaimsQueryCombinations.firstNotNullOf { claimQueryCombination ->
+        val failures = mutableListOf<Throwable>()
+        val successCombination = requestedClaimsQueryCombinations.firstNotNullOfOrNull { claimQueryCombination ->
             catching {
-                // OpenID4VP 1.0, 6.1: claims: "Verifiers MUST NOT point to the same claim more than once in a single
-                // query. Wallets SHOULD ignore such duplicate claim queries."
-                claimQueryCombination.distinctBy { it.path }.map { claimQuery ->
+                // every claims query is matched, also several of one claim, e.g. with different values, as OpenID4VP
+                // 1.0 dropped the rule to ignore duplicate claims queries
+                claimQueryCombination.map { claimQuery ->
                     claimQuery.executeClaimsQueryAgainstCredential(
                         credentialStructure = credentialStructure,
                     ).getOrThrow()
                 }
             }.onFailure {
-                Napier.w("Failed to execute claims query", it)
+                failures += it
             }.getOrNull()
-        }
-        DCQLCredentialQueryMatchingResult.ClaimsQueryResults(successCombination)
+        } ?: throw IllegalArgumentException(
+            "Credential does not satisfy any combination of claims queries of credential query $id",
+            failures.first(),
+        ).apply { failures.drop(1).forEach(::addSuppressed) }
+        // The claims decide only whether a credential without selective disclosure matches: it is presented as a
+        // whole, since for such formats "all claims are mandatory to present" (OpenID4VP 1.0, 6.4.1), so the result
+        // says so instead of listing only the requested claims
+        if (satisfiesSelectiveDisclosure) DCQLCredentialQueryMatchingResult.ClaimsQueryResults(successCombination)
+        else DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
     }
 
     fun <DCQLCredentialQueryResponse: Any> checkSubmissionRequirements(

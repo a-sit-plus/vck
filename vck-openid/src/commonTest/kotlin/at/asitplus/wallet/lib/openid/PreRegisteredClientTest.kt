@@ -16,27 +16,28 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.JarRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
+import at.asitplus.openid.decodeFromFormUrlEncoded
+import at.asitplus.openid.decodeFromQuery
+import at.asitplus.openid.encodeToParameters
+import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.HttpErrorResponseException
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
-import at.asitplus.openid.decodeFromQuery
-import at.asitplus.openid.decodeFromFormUrlEncoded
-import at.asitplus.openid.encodeToParameters
-import at.asitplus.openid.formUrlEncode
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStorePlainJwt
 import at.asitplus.wallet.lib.utils.MapStore
+import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import com.benasher44.uuid.uuid4
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
@@ -59,7 +60,7 @@ val PreRegisteredClientTest by matrixSuite {
     fixture {
         runBlocking {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStorePlainJwt(it, holderKeyMaterial)
             }
             object {
@@ -85,7 +86,7 @@ val PreRegisteredClientTest by matrixSuite {
                 )
                 val defaultRequestOptions = OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                 )
             }
@@ -96,7 +97,7 @@ val PreRegisteredClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.Fragment,
                 ),
@@ -111,12 +112,10 @@ val PreRegisteredClientTest by matrixSuite {
             authnResponse.url.shouldStartWith(it.redirectUrl)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
+                .acceptedPresentations().values.flatten()
                 .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
 
             it.verifierOid4vp.createAuthnRequest(
                 it.defaultRequestOptions, CreationOptions.Query(it.walletUrl)
@@ -132,7 +131,7 @@ val PreRegisteredClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.Query,
                     state = expectedState,
@@ -148,12 +147,10 @@ val PreRegisteredClientTest by matrixSuite {
             authnResponse.url.shouldStartWith(it.redirectUrl)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
+                .acceptedPresentations().values.flatten()
                 .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>().apply {
-                    vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>().apply {
+                    credentials.shouldNotBeEmpty()
                 }
         }
 
@@ -192,18 +189,15 @@ val PreRegisteredClientTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
         }
 
         "test with direct_post" {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        credentials = setOf(RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)),
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023),
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPost,
                     responseUrl = it.redirectUrl
@@ -216,19 +210,16 @@ val PreRegisteredClientTest by matrixSuite {
             authnResponse.url.shouldBe(it.redirectUrl)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test with direct_post.jwt" {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
                     responseUrl = it.redirectUrl
@@ -243,12 +234,9 @@ val PreRegisteredClientTest by matrixSuite {
                 }
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test with direct_post.jwt, no key for client, leads to error" {
@@ -260,7 +248,7 @@ val PreRegisteredClientTest by matrixSuite {
             val authnRequest = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
                     responseUrl = it.redirectUrl
@@ -292,12 +280,9 @@ val PreRegisteredClientTest by matrixSuite {
             val authnResponseParams = authnResponse.encodeToParameters().formUrlEncode()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponseParams).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
         }
 
         "test specific credential" {
@@ -310,13 +295,10 @@ val PreRegisteredClientTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
-                .map { it.vcJws }.forEach {
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
+                .map { it.credential }.forEach {
                     it.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                         shouldNotThrowAny {
                             AtomicAttribute2023.fromJsonElement(credentialSubject)
@@ -334,13 +316,10 @@ val PreRegisteredClientTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
-                .map { it.vcJws }.forEach {
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
+                .map { it.credential }.forEach {
                     it.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                         shouldNotThrowAny {
                             AtomicAttribute2023.fromJsonElement(credentialSubject)
@@ -367,19 +346,35 @@ val PreRegisteredClientTest by matrixSuite {
                 .getOrThrow().shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-                .shouldBeSingleton().first()
-                .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
-                .vp.freshVerifiableCredentials.shouldNotBeEmpty()
-                .map { it.vcJws }.forEach {
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .credentials.shouldNotBeEmpty()
+                .map { it.credential }.forEach {
                     it.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                         shouldNotThrowAny {
                             AtomicAttribute2023.fromJsonElement(credentialSubject)
                         }
                     }
                 }
+        }
+
+        "request object from request_uri names the client identifier as issuer" {
+            val requestUrl = "https://www.example.com/request/${uuid4()}"
+            val createdRequest = it.verifierOid4vp.createAuthnRequest(
+                requestOptionsAtomicAttribute(),
+                CreationOptions.SignedRequestByReference(it.walletUrl, requestUrl)
+            ).getOrThrow()
+            val loadRequestObject = createdRequest.loadRequestObject.shouldNotBeNull()
+            val endpoint = requestUriEndpoint(requestUrl) { parameters -> loadRequestObject(parameters).getOrThrow() }
+
+            val state = it.holderOid4vp.prepareAuthorizationResponse(createdRequest.url, endpoint).getOrThrow()
+
+            state.request.shouldBeInstanceOf<RequestParametersFrom.Jws<AuthenticationRequestParameters>>().apply {
+                jws.shouldBeInstanceOf<JwsCompact>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
+                parameters.issuer shouldBe it.clientId
+                parameters.audience shouldBe "https://self-issued.me/v2"
+                parameters.clientId shouldBe it.clientId
+            }
         }
 
         "test with request object from request_uri that can not be retrieved should fail" {
@@ -450,7 +445,7 @@ val PreRegisteredClientTest by matrixSuite {
 
 private fun requestOptionsAtomicAttribute() = OpenId4VpRequestOptions(
     presentationRequest = CredentialPresentationRequestBuilder(
-        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
     ).toDCQLRequest(),
 )
 
@@ -463,9 +458,6 @@ private suspend fun verifySecondProtocolRun(
         .getOrThrow()
         .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
     verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-        .vpTokenOrThrow()
-        .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-        .credentialQueryResponseValidations.values.flatMap { it.map { it.getOrThrow() } }
-        .shouldBeSingleton().first()
-        .shouldBeInstanceOf<Verifier.VerifyPresentationResult.Success>()
+        .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+        .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
 }

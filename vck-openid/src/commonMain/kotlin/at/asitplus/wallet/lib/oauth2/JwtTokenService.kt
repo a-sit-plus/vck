@@ -6,6 +6,7 @@ import at.asitplus.openid.OpenIdConstants
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidToken
+import io.github.aakira.napier.Napier
 
 /**
  * Combines sender-constrained JWT tokens from [JwtTokenGenerationService] and [JwtTokenVerificationService].
@@ -16,9 +17,6 @@ class JwtTokenService(
     override val dpopSigningAlgValuesSupportedStrings: Set<String>?,
     override val supportsRefreshTokens: Boolean,
 ) : TokenService {
-
-    /** Tokens are DPoP bound, and [validateAccessToken] rejects a subject token bound to another key. */
-    override val supportsTokenExchange: Boolean = true
 
     /**
      * Validates the access token, and — since [generation] issued it — resolves the user info stored back then,
@@ -48,12 +46,14 @@ class JwtTokenService(
         // Verifies signature, typ, jti, nbf and exp; does not prove possession of the key the token is bound to
         val tokenJwt = verification.validateToken(accessToken, JwsContentTypeConstants.OID4VCI_AT_JWT)
         val jwtId = tokenJwt.payload.jwtId
-            ?: throw InvalidToken("access token not valid: $accessToken")
+            ?: throw InvalidToken("access token not valid: no jti")
+                .also { Napier.v { "readUserInfo: no jti in access token $accessToken" } }
         with(tokenJwt.payload) {
             toValidatedAccessToken(accessToken, generation.getUserInfoExtended(jwtId))
         }
     } else {
-        throw InvalidToken("authorization header not valid: $authorizationHeader")
+        Napier.v { "readUserInfo: no DPoP access token in authorization header $authorizationHeader" }
+        throw InvalidToken("authorization header not valid: no DPoP access token")
     }
 
 }

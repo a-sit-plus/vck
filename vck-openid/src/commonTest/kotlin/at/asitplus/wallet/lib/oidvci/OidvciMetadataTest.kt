@@ -23,7 +23,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 
 val OidvciMetadataTest by matrixSuite {
 
@@ -50,7 +50,7 @@ val OidvciMetadataTest by matrixSuite {
             VerifyJwsObject()(signed.jws).getOrThrow()
             joseCompliantSerializer.decodeFromString<JsonObject>(signed.jws.plainPayload.decodeToString()).apply {
                 get("sub").shouldNotBeNull().jsonPrimitive.content shouldBe it.issuer.metadata.credentialIssuer
-                get("iat").shouldNotBeNull().jsonPrimitive.long
+                get("iat").shouldNotBeNull().jsonPrimitive.longOrNull.shouldNotBeNull()
                 get("credential_issuer").shouldNotBeNull()
                 get("display").shouldNotBeNull()
             }

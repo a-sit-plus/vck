@@ -16,10 +16,6 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.NonceChallengeVerifier
-import at.asitplus.wallet.lib.agent.Verifier
-import at.asitplus.wallet.lib.agent.VerifierAgent
-import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKey
-import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKeyFun
 import at.asitplus.wallet.lib.jws.DecryptJweWithEphemeralKey
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
@@ -31,6 +27,7 @@ import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import io.ktor.http.*
 import kotlin.jvm.JvmOverloads
@@ -82,55 +79,6 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     private val presentationPolicy: ValidationPolicy = defaultPresentationPolicy,
 ) {
 
-    /** The verifier passed to the deprecated constructor, which no longer takes effect. */
-    @Deprecated(
-        "Presentations are validated with credentialValidator, see AuthnResponseResult.Success.validationReport. " +
-                "To be removed in the next major release."
-    )
-    @Suppress("DEPRECATION")
-    var verifier: Verifier = VerifierAgent(identifier = clientIdScheme.clientId)
-        private set
-
-    @Deprecated(
-        "verifier and verifyCoseSignature no longer take effect: presentations are validated with " +
-                "credentialValidator under presentationPolicy. To be removed in the next major release.",
-    )
-    @JvmOverloads
-    constructor(
-        clientIdScheme: ClientIdScheme,
-        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
-        verifier: Verifier,
-        decryptionKeyMaterial: KeyMaterial? = null,
-        ephemeralEncryptionKeyService: EphemeralEncryptionKeyService = EphemeralEncryptionKeyService(),
-        signAuthnRequest: SignJwtFun<AuthenticationRequestParameters> =
-            SignJwt(keyMaterial, JwsHeaderClientIdScheme(clientIdScheme)),
-        verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
-        supportedAlgorithms: Set<SignatureAlgorithm> = setOf(SignatureAlgorithm.ECDSAwithSHA256),
-        @Suppress("UNUSED_PARAMETER")
-        verifyCoseSignature: VerifyCoseSignatureWithKeyFun<ByteArray> = VerifyCoseSignatureWithKey(),
-        nonceService: NonceService = DefaultNonceService(),
-        stateToAuthnRequestStore: MapStore<String, AuthenticationRequestParameters> = DefaultMapStore(),
-        supportedJweEncryptionAlgorithms: Set<JweEncryption> = JweEncryption.entries.toSet(),
-        credentialValidator: CredentialValidator = CredentialValidator(),
-        presentationPolicy: ValidationPolicy = defaultPresentationPolicy,
-    ) : this(
-        clientIdScheme = clientIdScheme,
-        keyMaterial = keyMaterial,
-        decryptionKeyMaterial = decryptionKeyMaterial,
-        ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
-        signAuthnRequest = signAuthnRequest,
-        verifyJwsObject = verifyJwsObject,
-        supportedAlgorithms = supportedAlgorithms,
-        nonceService = nonceService,
-        stateToAuthnRequestStore = stateToAuthnRequestStore,
-        supportedJweEncryptionAlgorithms = supportedJweEncryptionAlgorithms,
-        credentialValidator = credentialValidator,
-        presentationPolicy = presentationPolicy,
-    ) {
-        @Suppress("DEPRECATION")
-        this.verifier = verifier
-    }
-
     private val nonceAwareVerifier = NonceChallengeVerifier(
         verifierId = clientIdScheme.clientId,
         nonceService = nonceService,
@@ -180,6 +128,12 @@ class OpenId4VpVerifier @JvmOverloads constructor(
         requestOptions: OpenId4VpRequestOptions,
         creationOptions: CreationOptions,
     ): KmmResult<CreatedRequest> = catching {
+        Napier.i(
+            "createAuthnRequest: client_id=${clientIdScheme.clientId}, " +
+                    "response_mode=${requestOptions.responseMode.stringRepresentation}, " +
+                    "creation_options=${creationOptions::class.simpleName}"
+        )
+        Napier.v { "createAuthnRequest: $requestOptions, $creationOptions" }
         when (creationOptions) {
             is CreationOptions.Query -> {
                 require(clientIdScheme !is CertificateHash && clientIdScheme !is CertificateSanDns) {
@@ -263,11 +217,12 @@ class OpenId4VpVerifier @JvmOverloads constructor(
     suspend fun validateAuthnResponse(
         input: ResponseParametersFrom,
     ): KmmResult<AuthnResponseResult> = catching {
-        Napier.d("validateAuthnResponse: $input")
         with(responseProcessor.consume(input, externalId = null)) {
             // the request has been consumed, so a response over the wrong transport ends it, too
             validateTransport(input)
             if (error != null) {
+                Napier.i("validateAuthnResponse: error=${error.error}")
+                Napier.v { "validateAuthnResponse: $error for $request" }
                 AuthnResponseResult.Error(error, request)
             } else {
                 val validation = vpTokenValidator.validateVpToken(
@@ -277,8 +232,9 @@ class OpenId4VpVerifier @JvmOverloads constructor(
                     expectedOrigin = CheckOutcome.NotApplicable,
                     session = session,
                 )
+                Napier.i("validateAuthnResponse: decision=${validation.report.decision}")
+                Napier.v(validation.report.firstRejection()) { "validateAuthnResponse: ${validation.report}" }
                 AuthnResponseResult.Success(
-                    vpTokenResult = validation.result,
                     request = request,
                     validationReport = validation.report,
                     presentationValidations = validation.presentationValidations,

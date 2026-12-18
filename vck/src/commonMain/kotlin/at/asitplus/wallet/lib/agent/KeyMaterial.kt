@@ -67,7 +67,7 @@ abstract class KeyWithSelfSignedCert(
                 extensions = extensions,
             ) {
                 sign(it).asKmmResult()
-            }.onFailure { Napier.e("Could not self-sign Cert", it) }.getOrNull()
+            }.onFailure { Napier.w("Could not create self-signed certificate", it) }.getOrNull()
         }
         return _certificate
     }

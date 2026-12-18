@@ -1,30 +1,32 @@
 package at.asitplus.wallet.lib.openid
 
+import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.RequestParametersFrom
+import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.asn1.Asn1EncapsulatingOctetString
 import at.asitplus.signum.indispensable.asn1.Asn1Primitive
 import at.asitplus.signum.indispensable.asn1.Asn1String
 import at.asitplus.signum.indispensable.asn1.KnownOIDs
 import at.asitplus.signum.indispensable.asn1.encoding.Asn1
 import at.asitplus.signum.indispensable.asn1.subjectAltName_2_5_29_17
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.pki.SubjectAltNameImplicitTags
 import at.asitplus.signum.indispensable.pki.X509CertificateExtension
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
-import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
-import at.asitplus.openid.formUrlEncode
+import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreSdJwt
-import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
 
@@ -33,7 +35,7 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
     fixture {
         runBlocking {
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
                 issueAndStoreSdJwt(it, holderKeyMaterial)
             }
             val clientId = "example.com"
@@ -78,10 +80,9 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
             val (walletUrl, jar) = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = AtomicAttribute2023,
-                            representation = SD_JWT,
-                            attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME))
+                        RequestedCredential.SdJwt(
+                            AtomicAttribute2023,
+                            JsonClaimReference(CLAIM_GIVEN_NAME),
                         ),
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPost,
@@ -97,14 +98,37 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Post>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                        .shouldBeInstanceOf<Verifier.VerifyPresentationResult.SuccessSdJwt>()
-                        .reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
-                }
+                .singleAcceptedPresentation().sdJwtVc
+                .decoded.reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
 
+        }
+
+        "request object names the client identifier with its prefix as issuer" {
+            val requestUrl = "https://example.com/request"
+            val createdRequest = it.verifierOid4vp.createAuthnRequest(
+                OpenId4VpRequestOptions(
+                    presentationRequest = CredentialPresentationRequestBuilder(
+                        RequestedCredential.SdJwt(
+                            AtomicAttribute2023,
+                            JsonClaimReference(CLAIM_GIVEN_NAME),
+                        ),
+                    ).toDCQLRequest(),
+                    responseMode = OpenIdConstants.ResponseMode.DirectPost,
+                    responseUrl = "https://example.com/response",
+                ),
+                CreationOptions.SignedRequestByReference("haip://", requestUrl)
+            ).getOrThrow()
+            val loadRequestObject = createdRequest.loadRequestObject.shouldNotBeNull()
+            val endpoint = requestUriEndpoint(requestUrl) { parameters -> loadRequestObject(parameters).getOrThrow() }
+
+            val state = it.holderOid4vp.prepareAuthorizationResponse(createdRequest.url, endpoint).getOrThrow()
+
+            state.request.shouldBeInstanceOf<RequestParametersFrom.Jws<AuthenticationRequestParameters>>().apply {
+                jws.shouldBeInstanceOf<JwsCompact>().jwsHeader.type shouldBe "oauth-authz-req+jwt"
+                parameters.issuer shouldBe "x509_san_dns:example.com"
+                parameters.audience shouldBe "https://self-issued.me/v2"
+                parameters.clientId shouldBe "x509_san_dns:example.com"
+            }
         }
 
         "test with encryption" {
@@ -112,10 +136,9 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
             val (walletUrl, jar) = it.verifierOid4vp.createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(
-                            credentialScheme = AtomicAttribute2023,
-                            representation = SD_JWT,
-                            attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME))
+                        RequestedCredential.SdJwt(
+                            AtomicAttribute2023,
+                            JsonClaimReference(CLAIM_GIVEN_NAME),
                         ),
                     ).toDCQLRequest(),
                     responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
@@ -131,13 +154,8 @@ val OpenId4VpX509SanDnsTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Post>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                        .shouldBeInstanceOf<Verifier.VerifyPresentationResult.SuccessSdJwt>()
-                        .reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
-                }
+                .singleAcceptedPresentation().sdJwtVc
+                .decoded.reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
         }
     }
 }

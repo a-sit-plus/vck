@@ -2,7 +2,7 @@ package at.asitplus.openid
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.jvm.JvmInline
 
 @Serializable
@@ -22,15 +22,10 @@ value class W3cVerifiableCredentialsContext(
         require(list.isNotEmpty()) {
             "Expected context verifiable credential context to contain at least 1 value, but got 0."
         }
-        try {
-            list.first().jsonPrimitive
-        } catch (_: Throwable) {
-            null
-        }?.takeIf {
-            it.isString && it.content == FIRST
-        } ?: throw IllegalArgumentException(
-            "Expected first context to be `https://www.w3.org/2018/credentials/v1`, but was: ${list.first()}."
-        )
+        val first = list.first()
+        require(first is JsonPrimitive && first.isString && first.content == FIRST) {
+            "Expected first context to be `$FIRST`, but was: $first."
+        }
     }
 
     companion object {

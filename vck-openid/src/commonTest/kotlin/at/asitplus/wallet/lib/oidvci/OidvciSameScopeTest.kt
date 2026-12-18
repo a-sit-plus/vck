@@ -14,7 +14,6 @@ package at.asitplus.wallet.lib.oidvci
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.RequestParameters
 import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.josef.JsonWebToken
@@ -47,6 +46,7 @@ import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.*
@@ -61,7 +61,7 @@ val OidvciSameScopeTest by matrixSuite {
             val authorizationService = SimpleAuthorizationService(
                 requirePushedAuthorizationRequests = false,
                 strategy = CredentialAuthorizationServiceStrategy(
-                    credentialSchemes =  AttributeIndex.schemeSet,
+                    credentialSchemes = AttributeIndex.schemeSet,
                     mapper = mapper,
                 ),
             )
@@ -71,7 +71,7 @@ val OidvciSameScopeTest by matrixSuite {
                     identifier = "https://issuer.example.com".toUri(),
                     randomSource = RandomSource.Default
                 ),
-                credentialSchemes =  AttributeIndex.schemeSet,
+                credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = mapper,
             )
 
@@ -85,8 +85,12 @@ val OidvciSameScopeTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = SameScopeCredentialSchemeMapper(scope.dropLast(1)),
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
             val oauth2Client = OAuth2Client()
+            val client = OpenId4VciClient(
+                proofCreators = listOf(
+                    JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId)
+                )
+            )
             val state = uuid4().toString()
 
             suspend fun getToken(scope: String, setScopeInTokenRequest: Boolean = true): TokenResponseParameters {
@@ -114,7 +118,8 @@ val OidvciSameScopeTest by matrixSuite {
     } - {
         test("request one credential, using scope") {
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -140,11 +145,12 @@ val OidvciSameScopeTest by matrixSuite {
 
         test("reject credential whose required scope is only a substring of the granted scope") {
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val grantedFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val grantedFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(grantedFormat.scope.shouldNotBeNull())
 
-            val requiredFormat = it.client
+            val requiredFormat = OpenId4VciClient
                 .selectSupportedCredentialFormat(requestOptions, it.substringScopeIssuer.metadata)
                 .shouldNotBeNull()
             // The granted scope contains the required one as a substring, but does not grant it
@@ -171,10 +177,8 @@ val OidvciSameScopeTest by matrixSuite {
         test("authorize from validated access token instead of token info") {
             val fixture = it
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = fixture.client.selectSupportedCredentialFormat(
-                requestOptions,
-                fixture.issuer.metadata,
-            )
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, fixture.issuer.metadata)
                 .shouldNotBeNull()
             val requiredScope = credentialFormat.scope.shouldNotBeNull()
             val token = fixture.getToken(requiredScope)
@@ -249,7 +253,7 @@ val OidvciSameScopeTest by matrixSuite {
                 RequestOptions(AtomicAttribute2023, SD_JWT),
                 RequestOptions(AtomicAttribute2023, ISO_MDOC),
             ).associateBy { requestOption ->
-                it.client.selectSupportedCredentialFormat(requestOption, issuer.metadata)!!
+                OpenId4VciClient.selectSupportedCredentialFormat(requestOption, issuer.metadata).shouldNotBeNull()
             }
             val scope = requestOptions.keys.joinToString(" ") { it.scope.shouldNotBeNull() }
 
@@ -263,6 +267,7 @@ val OidvciSameScopeTest by matrixSuite {
                 .getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
                 .params?.code.shouldNotBeNull()
+
             @Suppress("DEPRECATION")
             val token = authorizationService.token(
                 request = it.oauth2Client.createTokenRequestParameters(
@@ -318,7 +323,7 @@ val OidvciSameScopeTest by matrixSuite {
                 RequestOptions(AtomicAttribute2023, SD_JWT),
                 RequestOptions(AtomicAttribute2023, ISO_MDOC),
             ).associateBy { requestOption ->
-                it.client.selectSupportedCredentialFormat(requestOption, it.issuer.metadata)!!
+                OpenId4VciClient.selectSupportedCredentialFormat(requestOption, it.issuer.metadata).shouldNotBeNull()
             }
             val scope = requestOptions.keys.joinToString(" ") { it.scope.shouldNotBeNull() }
             val token = it.getToken(scope)
@@ -337,17 +342,19 @@ val OidvciSameScopeTest by matrixSuite {
                     .shouldBeInstanceOf<OpenId4VciServer.CredentialResponse.Plain>()
                     .response
                     .credentials.shouldNotBeEmpty()
-                    .map { it.credentialString.shouldNotBeNull() }.any {
-                        catchingUnwrapped { it.assertSdJwtReceived() }.isSuccess
+                    .forEach { credential ->
+                        if (requestOption.value.representation == SD_JWT)
+                            credential.credentialString.shouldNotBeNull().assertSdJwtReceived()
                     }
             }
         }
     }
 }
 
-private fun String.assertSdJwtReceived(): Int =
+private fun String.assertSdJwtReceived() {
     JwsCompactTyped<VerifiableCredentialSdJwt>(
         substringBefore("~")
     ).payload.disclosureDigests
         .shouldNotBeNull()
         .size shouldBeGreaterThan 1
+}

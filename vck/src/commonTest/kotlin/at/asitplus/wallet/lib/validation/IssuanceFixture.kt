@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
@@ -12,11 +13,19 @@ import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.StatusListJwt
+import at.asitplus.wallet.lib.data.VerifiableCredential
+import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationListInfo
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
+import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.matchers.nulls.shouldNotBeNull
-import kotlinx.serialization.encodeToByteArray
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.json.JsonObject
 
 internal val scheme = ConstantIndex.AtomicAttribute2023
 
@@ -69,11 +78,38 @@ internal class Issuance(
         DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, representation).getOrThrow()
     ).getOrThrow()
 
-    fun context(identifier: String? = null) =
-        CredentialValidationContext(expectedHolderKey = holderKey.publicKey, expectedCredentialIdentifier = identifier)
+    /**
+     * Issues like [issue] by the same issuer and status list, but issued [issuedAgo] before now, and valid until
+     * [expiration] if given, e.g. in the past for an expired credential.
+     */
+    suspend fun issue(
+        representation: CredentialRepresentation,
+        issuedAgo: Duration,
+        expiration: Instant? = null,
+    ): IssuedCredential = IssuerAgent(
+        keyMaterial = issuer.keyMaterial,
+        issuerCredentialStore = store,
+        issuanceOffset = -issuedAgo,
+        identifier = "https://issuer.example.com/".toUri(),
+        statusListAgent = statusListAgent,
+    ).issueCredential(
+        DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, representation).getOrThrow()
+            .let { if (expiration == null) it else it.withExpiration(expiration) }
+    ).getOrThrow()
+
+    fun context(identifier: String? = null) = CredentialValidationContext(
+        expectedHolderKeys = setOf(holderKey.publicKey),
+        expectedCredentialIdentifier = identifier,
+    )
 }
 
 internal suspend fun issuance() = Issuance(TestCertificateAuthority(), TestCertificateAuthority()).setUp()
+
+private fun CredentialToBeIssued.withExpiration(expiration: Instant): CredentialToBeIssued = when (this) {
+    is CredentialToBeIssued.VcJwt -> copy(expiration = expiration)
+    is CredentialToBeIssued.VcSd -> copy(expiration = expiration)
+    is CredentialToBeIssued.Iso -> copy(expiration = expiration)
+}
 
 internal fun IssuedCredential.input(): CredentialValidationInput = when (this) {
     is IssuedCredential.VcJwt -> CredentialValidationInput.VcJwt(signedVcJws.jws.toString())
@@ -86,3 +122,27 @@ internal fun IssuedCredential.status(): RevocationListInfo = when (this) {
     is IssuedCredential.VcSdJwt -> sdJwtVc.statusElement
     is IssuedCredential.Iso -> issuerSigned.issuerAuth.payload?.status
 }.shouldNotBeNull()
+
+/** The issued SD-JWT with every disclosure, its issuer-signed payload changed by [change] and signed again. */
+internal suspend fun Issuance.sdJwtWithPayload(change: (JsonObject) -> JsonObject): String {
+    val issued = (issue(CredentialRepresentation.SD_JWT) as IssuedCredential.VcSdJwt).signedSdJwtVc
+    val jws = SignJwt<JsonObject>(issuer.keyMaterial, JwsHeaderCertOrJwk())(
+        JwsContentTypeConstants.SD_JWT,
+        change(issued.jws.getPayload<JsonObject>().getOrThrow()),
+        JsonObject.serializer(),
+    ).getOrThrow().jws
+    return (listOf(jws.toString()) + issued.rawDisclosures).joinToString("~", postfix = "~")
+}
+
+/** The issued VC-JWT, its credential changed by [vc] and then its JWT claims by [jwt], signed again. */
+internal suspend fun Issuance.vcJwtWithPayload(
+    vc: (VerifiableCredential) -> VerifiableCredential = { it },
+    jwt: (VerifiableCredentialJws) -> VerifiableCredentialJws = { it },
+): String {
+    val issued = (issue(CredentialRepresentation.PLAIN_JWT) as IssuedCredential.VcJwt).signedVcJws.payload
+    return SignJwt<VerifiableCredentialJws>(issuer.keyMaterial, JwsHeaderCertOrJwk())(
+        JwsContentTypeConstants.JWT,
+        jwt(issued.copy(vc = vc(issued.vc))),
+        VerifiableCredentialJws.serializer(),
+    ).getOrThrow().jws.toString()
+}

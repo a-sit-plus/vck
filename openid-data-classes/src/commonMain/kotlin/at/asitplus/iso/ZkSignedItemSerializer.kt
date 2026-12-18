@@ -95,7 +95,10 @@ open class ZkSignedItemSerializer(private val namespace: String) :
 
     private fun CompositeDecoder.decodeAnything(index: Int, elementIdentifier: String?): Any {
         if (namespace.isBlank())
-            Napier.w("This decoder is not namespace-aware! Unspeakable things may happen…")
+            Napier.w(
+                "Decoding $elementIdentifier without a namespace: " +
+                        "only string, integer, float and boolean values keep their type"
+            )
 
         // Tags are not read out here but skipped because `decodeElementIndex` is never called, so we cannot
         // discriminate technically, this should be a good thing though, because otherwise we'd consume more from the

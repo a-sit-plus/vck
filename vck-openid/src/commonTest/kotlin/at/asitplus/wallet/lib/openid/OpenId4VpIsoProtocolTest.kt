@@ -2,37 +2,37 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
-import at.asitplus.wallet.lib.agent.Verifier.VerifyPresentationResult.SuccessIso
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
-import at.asitplus.openid.formUrlEncode
+import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.openid.CreationOptions.Query
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreIsoMdoc
+import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import at.asitplus.wallet.mdl.MobileDrivingLicenceDataElements.FAMILY_NAME
 import at.asitplus.wallet.mdl.MobileDrivingLicenceDataElements.GIVEN_NAME
 import com.benasher44.uuid.uuid4
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.collections.shouldHaveSingleElement
-import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.maps.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.string.shouldNotBeEmpty
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 val OpenId4VpIsoProtocolTest by matrixSuite {
@@ -40,8 +40,9 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
     fixture {
         runBlocking {
             val mdlScheme = AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC)
+                .shouldBeInstanceOf<IsoMdocCredentialScheme>()
             val material = EphemeralKeyWithoutCert()
-            val agent = HolderAgent(material).also {
+            val agent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(material)).also {
                 issueAndStoreIsoMdoc(it, material, mdlScheme)
                 issueAndStoreIsoMdoc(it, material, AtomicAttribute2023)
             }
@@ -71,11 +72,7 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
         "test with Fragment for mDL" {
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = it.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(GIVEN_NAME))
-                    )
+                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, GIVEN_NAME))
                 ).toDCQLRequest(),
             )
             val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
@@ -84,25 +81,15 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
                 .createAuthorizationResponse(authnRequest).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                        .shouldBeInstanceOf<SuccessIso>()
-                        .documents.first().apply {
-                            validItems.shouldNotBeEmpty()
-                        }
+                .singleAcceptedPresentation().issuerSignedItems.apply {
+                    shouldNotBeEmpty()
                 }
         }
 
         "test with Fragment for custom attributes" {
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = AtomicAttribute2023,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(GIVEN_NAME))
-                    )
+                    RequestedCredential.Mdoc(AtomicAttribute2023, MdocClaimReference(AtomicAttribute2023, GIVEN_NAME))
                 ).toDCQLRequest(),
             )
             val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
@@ -111,14 +98,8 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
                 .createAuthorizationResponse(authnRequest).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                        .shouldBeInstanceOf<SuccessIso>()
-                        .documents.first().apply {
-                            validItems.shouldNotBeEmpty()
-                        }
+                .singleAcceptedPresentation().issuerSignedItems.apply {
+                    shouldNotBeEmpty()
                 }
         }
 
@@ -126,11 +107,7 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val requestedClaim = FAMILY_NAME
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = it.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(requestedClaim))
-                    )
+                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
                 ).toDCQLRequest(),
             )
             val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
@@ -138,15 +115,9 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                        .shouldBeInstanceOf<SuccessIso>()
-                        .documents.first().apply {
-                            validItems.shouldBeSingleton()
-                            validItems.shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
-                        }
+                .singleAcceptedPresentation().issuerSignedItems.apply {
+                    shouldBeSingleton()
+                    shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
                 }
         }
 
@@ -154,11 +125,7 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val requestedClaim = FAMILY_NAME
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = it.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(requestedClaim))
-                    )
+                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
                 ).toDCQLRequest(),
                 responseMode = OpenIdConstants.ResponseMode.DirectPost,
                 responseUrl = "https://example.com/response",
@@ -174,16 +141,9 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             //println("this is the response:\n$input")
 
             it.verifierOid4vp.validateAuthnResponse(input).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first()
-                        .shouldBeSingleton().first().getOrThrow()
-                        .shouldBeInstanceOf<SuccessIso>()
-                        .documents.first().apply {
-                            validItems.shouldBeSingleton()
-                            validItems.shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
-                        }
+                .singleAcceptedPresentation().issuerSignedItems.apply {
+                    shouldBeSingleton()
+                    shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
                 }
         }
 
@@ -191,11 +151,7 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val requestedClaim = FAMILY_NAME
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = it.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(requestedClaim))
-                    )
+                    RequestedCredential.Mdoc(it.mdlScheme, MdocClaimReference(it.mdlScheme, requestedClaim))
                 ).toDCQLRequest(),
                 responseMode = OpenIdConstants.ResponseMode.DirectPostJwt,
                 responseUrl = "https://example.com/response",
@@ -212,15 +168,9 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             //println("this is the response:\n$input")
 
             it.verifierOid4vp.validateAuthnResponse(input).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first()
-                        .shouldBeSingleton().first().getOrThrow().shouldBeInstanceOf<SuccessIso>()
-                        .documents.first().apply {
-                            validItems.shouldBeSingleton()
-                            validItems.shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
-                        }
+                .singleAcceptedPresentation().issuerSignedItems.apply {
+                    shouldBeSingleton()
+                    shouldHaveSingleElement { it.elementIdentifier == requestedClaim }
                 }
         }
 
@@ -229,15 +179,10 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val atomicGivenName = CLAIM_GIVEN_NAME
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = scope.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(mdlFamilyName))
-                    ),
-                    RequestOptionsCredential(
-                        credentialScheme = AtomicAttribute2023,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(atomicGivenName))
+                    RequestedCredential.Mdoc(scope.mdlScheme, MdocClaimReference(scope.mdlScheme, mdlFamilyName)),
+                    RequestedCredential.Mdoc(
+                        AtomicAttribute2023,
+                        MdocClaimReference(AtomicAttribute2023, atomicGivenName),
                     ),
                 ).toDCQLRequest(),
                 responseMode = OpenIdConstants.ResponseMode.DirectPost,
@@ -257,19 +202,16 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
                 }
 
             scope.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                .credentialQueryResponseValidations.shouldHaveSize(2).apply {
-                    values.first { it.first().getOrThrow().hasDocType(AtomicAttribute2023.isoDocType) }.first()
-                        .getOrThrow().shouldBeInstanceOf<SuccessIso>().documents.first()
-                        .validItems.shouldHaveSingleElement { it.elementIdentifier == atomicGivenName }
-                    values.first { it.first().getOrThrow().hasDocType(scope.mdlScheme.isoDocType!!) }.first()
-                        .getOrThrow().shouldBeInstanceOf<SuccessIso>().documents.first()
-                        .validItems.shouldHaveSingleElement { it.elementIdentifier == mdlFamilyName }
+                .acceptedPresentations().shouldHaveSize(2).apply {
+                    values.first { it.first().hasDocType(AtomicAttribute2023.isoDocType) }.first()
+                        .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == atomicGivenName }
+                    values.first { it.first().hasDocType(scope.mdlScheme.isoDocType) }.first()
+                        .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == mdlFamilyName }
                 }
         }
 
-        "Selective Disclosure with mDL JSON Path syntax" {
+        "Selective Disclosure with an mDL claims path pointer" {
+            @Suppress("DEPRECATION") // the claims path pointers of the deprecated RequestOptionsCredential
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
                     RequestOptionsCredential(
@@ -284,21 +226,14 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
             val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow()
-                .shouldBeInstanceOf<VpTokenValidationResultDCQL>().apply {
-                    credentialQueryResponseValidations.values
-                        .shouldBeSingleton().first()
-                        .shouldBeSingleton().first().getOrThrow().shouldBeInstanceOf<SuccessIso>()
-                        .documents.first().apply {
-                            validItems.shouldBeSingleton()
-                            validItems.shouldHaveSingleElement { it.elementIdentifier == FAMILY_NAME }
-                        }
+                .singleAcceptedPresentation().issuerSignedItems.apply {
+                    shouldBeSingleton()
+                    shouldHaveSingleElement { it.elementIdentifier == FAMILY_NAME }
                 }
         }
     }
 }
 
-private fun Verifier.VerifyPresentationResult.hasDocType(docType: String): Boolean =
-    this.shouldBeInstanceOf<SuccessIso>().documents
-        .shouldBeSingleton().first().mso.docType == docType
+private fun ValidatedPresentation.hasDocType(docType: String): Boolean =
+    shouldBeInstanceOf<ValidatedPresentation.MdocDocument>().document.docType == docType
 

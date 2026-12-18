@@ -5,25 +5,16 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.data.NonEmptyList
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
-import at.asitplus.iso.IssuerSigned
 import at.asitplus.openid.CredentialOffer
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.SupportedCredentialFormat
-import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.wallet.lib.agent.CredentialRenewalInfo
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
-import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.data.CredentialScheme
-import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
-import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
-import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
-import at.asitplus.wallet.lib.data.VerifiableCredentialJws
-import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.oauth2.ClientAttestation
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.TokenResponseWithDpopNonce
@@ -33,21 +24,15 @@ import at.asitplus.wallet.lib.oidvci.LoadedIssuerMetadata
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient
 import at.asitplus.wallet.lib.oidvci.OpenId4VciProtocolClient
 import at.asitplus.wallet.lib.oidvci.ReceivedCredential
-import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import at.asitplus.wallet.lib.validation.IssuerMetadataValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import com.benasher44.uuid.uuid4
 import io.github.aakira.napier.Napier
 import io.ktor.client.*
-import io.ktor.client.engine.*
-import io.ktor.client.plugins.cookies.*
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromByteArray
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.jvm.JvmOverloads
 
-
-@Deprecated("Renamed", ReplaceWith("OpenId4VciKtorClient"))
-typealias OpenId4VciClient = OpenId4VciKtorClient
 
 /**
  * Implements the client side of
@@ -62,16 +47,30 @@ typealias OpenId4VciClient = OpenId4VciKtorClient
  *  * [OAuth 2.0 Pushed Authorization Requests](https://datatracker.ietf.org/doc/html/rfc9126)
  */
 class OpenId4VciKtorClient private constructor(
-    /**
-     * Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the credential key
-     * material, and parses the credential responses.
-     */
-    private val oid4vciClient: OpenId4VciClient,
     /** OAuth 2.0 client to use during the protocol run, which sends all requests. */
-    private val oauth2Client: OAuth2KtorClient,
-    /** Validates signed issuer metadata, see [loadIssuerMetadata]. */
-    private val issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
+    private val oauth2KtorClient: OAuth2KtorClient,
+    /** Shares the DPoP nonces of [oauth2KtorClient], which sends all requests. */
+    private val vciProtocolClient: OpenId4VciProtocolClient
 ) {
+
+    /**
+     * @param oauth2KtorClient OAuth 2.0 client to use during the protocol run, which sends all requests.
+     * @param vciClient Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the
+     * credential key material, and parses the credential responses.
+     * @param issuerMetadataValidator Validates signed issuer metadata, see [loadIssuerMetadata].
+     */
+    constructor(
+        oauth2KtorClient: OAuth2KtorClient,
+        vciClient: OpenId4VciClient,
+        issuerMetadataValidator: IssuerMetadataValidator,
+    ) : this(
+        oauth2KtorClient = oauth2KtorClient,
+        vciProtocolClient = OpenId4VciProtocolClient(
+            oauth2ProtocolClient = oauth2KtorClient.protocolClient,
+            openId4VciClient = vciClient,
+            issuerMetadataValidator = issuerMetadataValidator,
+        )
+    )
 
     /**
      * @param httpClient the app's ktor client, i.e. with its engine, cookie storage (advised to be persistent, to keep
@@ -90,61 +89,27 @@ class OpenId4VciKtorClient private constructor(
      * @param issuerMetadataValidator validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the
      * anchors of the WRPAC providers, and of the WRPRC providers
      */
+    @JvmOverloads
     constructor(
         httpClient: HttpClient,
         oauth2Client: OAuth2Client,
-        vciClient: OpenId4VciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert()))),
+        vciClient: OpenId4VciClient = OpenId4VciClient(
+            proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), oauth2Client.clientId))
+        ),
         clientAttestation: ClientAttestation? = null,
         dpopKeyMaterial: KeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
         issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
     ) : this(
-        oid4vciClient = vciClient,
-        oauth2Client = OAuth2KtorClient(
+        oauth2KtorClient = OAuth2KtorClient(
             httpClient = httpClient,
             oAuth2Client = oauth2Client,
             clientAttestation = clientAttestation,
             dpopKeyMaterial = dpopKeyMaterial,
         ),
+        vciClient = vciClient,
         issuerMetadataValidator = issuerMetadataValidator,
     )
 
-    /**
-     * @param engine ktor engine to use to make requests to issuing service.
-     * @param cookiesStorage Callers are advised to implement a persistent cookie storage,
-     * to keep the session at the issuing service alive after receiving the auth code.
-     * @param httpClientConfig Additional configuration for building the HTTP client, e.g. callers may enable logging.
-     * @param oid4vciClient Implements OID4VCI protocol, `cryptoService` provides proof of possession for credential
-     * key material.
-     * @param oauth2InternalClient Internal OAuth 2.0 client passed on to [oauth2Client], with the (deprecated)
-     * `clientId` from [oid4vciClient]. The `client_id` of the OAuth 2.0 client in [oauth2Client] is the issuer of
-     * credential proofs.
-     * @param oauth2Client OAuth 2.0 client to use during the protocol run.
-     */
-    @Deprecated(
-        "Pass the app's HttpClient instead of engine, cookiesStorage and httpClientConfig, the OAuth2Client, which " +
-                "holds the client ID for credential proofs too, and the client attestation as ClientAttestation"
-    )
-    @Suppress("DEPRECATION") // in the default values
-    constructor(
-        engine: HttpClientEngine,
-        cookiesStorage: CookiesStorage? = null,
-        httpClientConfig: (HttpClientConfig<*>.() -> Unit)? = null,
-        oid4vciClient: OpenId4VciClient = OpenId4VciClient(),
-        oauth2InternalClient: OAuth2Client = OAuth2Client(clientId = oid4vciClient.clientId),
-        oauth2Client: OAuth2KtorClient = OAuth2KtorClient(
-            engine = engine,
-            cookiesStorage = cookiesStorage,
-            httpClientConfig = httpClientConfig,
-            oAuth2Client = oauth2InternalClient,
-        ),
-    ) : this(oid4vciClient = oid4vciClient, oauth2Client = oauth2Client)
-
-    /** Shares the DPoP nonces of [oauth2Client], which sends all requests. */
-    private val vci = OpenId4VciProtocolClient(
-        vciClient = oid4vciClient,
-        oauth2Client = oauth2Client.protocolClient,
-        issuerMetadataValidator = issuerMetadataValidator,
-    )
 
     /**
      * Loads the [CredentialOffer] from [input], i.e. the content of a QR code or deep link: a JSON-encoded credential
@@ -154,7 +119,7 @@ class OpenId4VciKtorClient private constructor(
     suspend fun loadCredentialOffer(
         input: String,
     ): KmmResult<CredentialOffer> = catching {
-        oauth2Client.execute(vci.loadCredentialOffer(input))
+        oauth2KtorClient.execute(vciProtocolClient.loadCredentialOffer(input))
     }
 
     /**
@@ -165,8 +130,9 @@ class OpenId4VciKtorClient private constructor(
         host: String,
     ): KmmResult<Collection<CredentialIdentifierInfo>> = catching {
         Napier.i("loadCredentialMetadata: $host")
-        val issuerMetadata = oauth2Client.execute(vci.loadIssuerMetadata(host))
-        vci.parseCredentialMetadata(issuerMetadata).getOrThrow()
+        val issuerMetadata = oauth2KtorClient.execute(vciProtocolClient.loadIssuerMetadata(host))
+        Napier.v { "loadCredentialMetadata: $issuerMetadata" }
+        vciProtocolClient.parseCredentialMetadata(issuerMetadata).getOrThrow()
     }
 
     /**
@@ -178,7 +144,7 @@ class OpenId4VciKtorClient private constructor(
         credentialIssuer: String,
         policy: ValidationPolicy,
     ): KmmResult<LoadedIssuerMetadata> = catching {
-        oauth2Client.execute(vci.loadIssuerMetadata(credentialIssuer, policy))
+        oauth2KtorClient.execute(vciProtocolClient.loadIssuerMetadata(credentialIssuer, policy))
     }
 
     /**
@@ -186,7 +152,7 @@ class OpenId4VciKtorClient private constructor(
      */
     fun parseCredentialMetadata(
         issuerMetadata: IssuerMetadata
-    ): KmmResult<Collection<CredentialIdentifierInfo>> = vci.parseCredentialMetadata(issuerMetadata)
+    ): KmmResult<Collection<CredentialIdentifierInfo>> = vciProtocolClient.parseCredentialMetadata(issuerMetadata)
 
     /**
      * Parses the metadata of [loaded], see [loadIssuerMetadata], and returns a list of [CredentialIdentifierInfo], each
@@ -194,7 +160,7 @@ class OpenId4VciKtorClient private constructor(
      */
     fun parseCredentialMetadata(
         loaded: LoadedIssuerMetadata,
-    ): KmmResult<Collection<CredentialIdentifierInfo>> = vci.parseCredentialMetadata(loaded)
+    ): KmmResult<Collection<CredentialIdentifierInfo>> = vciProtocolClient.parseCredentialMetadata(loaded)
 
     /**
      * Parses the metadata of [loaded] also if signed metadata have been rejected, without a validated credential
@@ -203,7 +169,7 @@ class OpenId4VciKtorClient private constructor(
      */
     fun parseCredentialMetadataIgnoringTrust(
         loaded: LoadedIssuerMetadata,
-    ): KmmResult<Collection<CredentialIdentifierInfo>> = vci.parseCredentialMetadataIgnoringTrust(loaded)
+    ): KmmResult<Collection<CredentialIdentifierInfo>> = vciProtocolClient.parseCredentialMetadataIgnoringTrust(loaded)
 
     /**
      * Starts the issuing process at [credentialIssuerUrl].
@@ -243,12 +209,16 @@ class OpenId4VciKtorClient private constructor(
         credentialIdentifierInfos: NonEmptyList<CredentialIdentifierInfo>,
         reissuingStoreEntryId: Long? = null
     ): KmmResult<CredentialIssuanceResult.OpenUrlForAuthnRequest> = catching {
-        Napier.i("startProvisioningWithAuthRequest: $credentialIssuerUrl with $credentialIdentifierInfos")
+        Napier.i(
+            "startProvisioningWithAuthRequest: credential_issuer=$credentialIssuerUrl, " +
+                    "credential_identifiers=${credentialIdentifierInfos.map { it.credentialIdentifier }}"
+        )
+        Napier.v { "startProvisioningWithAuthRequest: $credentialIdentifierInfos" }
         val issuerMetadata = credentialIdentifierInfos.first().issuerMetadata
-        val authorizationServer = vci.selectAuthorizationServer(issuerMetadata, credentialIssuerUrl)
-        val oauthMetadata = oauth2Client.loadAuthorizationServerMetadata(authorizationServer)
+        val authorizationServer = vciProtocolClient.selectAuthorizationServer(issuerMetadata, credentialIssuerUrl)
+        val oauthMetadata = oauth2KtorClient.loadAuthorizationServerMetadata(authorizationServer)
 
-        oauth2Client.startAuthorization(
+        oauth2KtorClient.startAuthorization(
             oauthMetadata = oauthMetadata,
             authorizationServer = authorizationServer,
             authorizationDetails = credentialIdentifierInfos.authorizationDetails(issuerMetadata),
@@ -285,10 +255,9 @@ class OpenId4VciKtorClient private constructor(
         context: ProvisioningContext,
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         Napier.i("resumeWithAuthCode")
-        Napier.d("resumeWithAuthCode: $url, $context")
-
+        Napier.v { "resumeWithAuthCode: $url, $context" }
         val credentialIdentifierInfos = context.credentials.toNonEmptyList()
-        val tokenResponse = oauth2Client.requestTokenWithAuthCode(
+        val tokenResponse = oauth2KtorClient.requestTokenWithAuthCode(
             oauthMetadata = context.oauthMetadata,
             url = url,
             authorizationServer = context.oauthMetadata.issuer,
@@ -310,7 +279,7 @@ class OpenId4VciKtorClient private constructor(
 
     /**
      * Call to refresh a credential with a stored refresh token (that was received when issuing the credential
-     * for the first time, as returned in [CredentialIssuanceResult.Success.refreshToken]).
+     * for the first time, as returned in [IssuedCredentials.refreshToken]).
      *
      * Will request a new access token, and use that token to request the same credential again and store it.
      *
@@ -322,15 +291,15 @@ class OpenId4VciKtorClient private constructor(
         refreshTokenInfo: CredentialRenewalInfo,
     ): KmmResult<CredentialIssuanceResult.Success> = catching {
         with(refreshTokenInfo) {
-            Napier.i("refreshCredential")
-            Napier.d("refreshCredential: $refreshToken, $credentialFormat, $credentialIdentifier")
-            val tokenResponse = oauth2Client.requestTokenWithRefreshToken(
+            Napier.i("refreshCredential: credential_identifier=${refreshTokenInfo.credentialIdentifier}")
+            Napier.v { "refreshCredential: $refreshTokenInfo" }
+            val tokenResponse = oauth2KtorClient.requestTokenWithRefreshToken(
                 oauthMetadata = oauthMetadata,
                 credentialIssuer = issuerMetadata.credentialIssuer,
                 refreshToken = refreshToken
                     ?: throw IllegalArgumentException("Refresh token is missing in RefreshTokenInfo"),
                 scope = credentialFormat.scope,
-                authorizationDetails = oid4vciClient.buildAuthorizationDetails(
+                authorizationDetails = vciProtocolClient.buildAuthorizationDetails(
                     credentialIdentifier,
                     issuerMetadata.authorizationServers
                 ),
@@ -364,7 +333,8 @@ class OpenId4VciKtorClient private constructor(
         reissuingStoreEntryId: Long? = null,
     ): CredentialIssuanceResult.Success {
         Napier.i("postCredentialRequestAndStore: ${issuerMetadata.credentialEndpointUrl}")
-        val issued = vci.prepareCredentialRequests(
+        Napier.v { "postCredentialRequestAndStore: $tokenResponse" }
+        val issued = vciProtocolClient.prepareCredentialRequests(
             metadata = issuerMetadata,
             tokenResponse = tokenResponse.params,
             credentialFormats = credentialIdentifierInfos.map { it.supportedCredentialFormat }.toSet(),
@@ -373,7 +343,7 @@ class OpenId4VciKtorClient private constructor(
             val credentialIdentifierInfo = credentialIdentifierInfos
                 .firstOrNull { it.credentialIdentifier == group.key }
                 ?: CredentialIdentifierInfo(issuerMetadata, group.key, group.value.first().credentialFormat)
-            val scheme = vci.resolveCredentialScheme(credentialIdentifierInfo.supportedCredentialFormat)
+            val scheme = vciProtocolClient.resolveCredentialScheme(credentialIdentifierInfo.supportedCredentialFormat)
                 ?: throw Exception("Unknown credential scheme in ${credentialIdentifierInfo.supportedCredentialFormat}")
             IssuedCredentials(
                 credentialIdentifierInfo = credentialIdentifierInfo,
@@ -408,16 +378,15 @@ class OpenId4VciKtorClient private constructor(
         tokenResponse: TokenResponseWithDpopNonce,
         retryOnInvalidNonce: Boolean = true,
     ): List<ReceivedCredential> {
-        val clientNonce = vci.nonceRequest(issuerMetadata)?.let { oauth2Client.execute(it) }
-            .also { Napier.i("requestCredential: uses nonce $it") }
-        val request = vci.createCredential(
+        val clientNonce = vciProtocolClient.nonceRequest(issuerMetadata)?.let { oauth2KtorClient.execute(it) }
+        val request = vciProtocolClient.createCredential(
             request = preparedRequest,
             metadata = issuerMetadata,
             clientNonce = clientNonce,
         ).getOrThrow()
         return catchingUnwrapped {
-            oauth2Client.execute(
-                vci.credentialRequest(
+            oauth2KtorClient.execute(
+                vciProtocolClient.credentialRequest(
                     request = request,
                     issuerMetadata = issuerMetadata,
                     tokenResponse = tokenResponse.params,
@@ -425,7 +394,7 @@ class OpenId4VciKtorClient private constructor(
                 )
             )
         }.getOrElse {
-            if (retryOnInvalidNonce && vci.isInvalidNonce(it))
+            if (retryOnInvalidNonce && vciProtocolClient.isInvalidNonce(it))
                 requestCredential(preparedRequest, issuerMetadata, tokenResponse, retryOnInvalidNonce = false)
             else throw it
         }
@@ -440,7 +409,7 @@ class OpenId4VciKtorClient private constructor(
 
     /** The `authorization_details` for all of these credentials (OpenID4VCI 1.0, 5.1.1). */
     private fun Collection<CredentialIdentifierInfo>.authorizationDetails(issuerMetadata: IssuerMetadata) =
-        oid4vciClient.buildAuthorizationDetails(
+        vciProtocolClient.buildAuthorizationDetails(
             map { it.credentialIdentifier }.toSet(),
             issuerMetadata.authorizationServers
         )
@@ -483,16 +452,21 @@ class OpenId4VciKtorClient private constructor(
         transactionCode: String? = null,
         authorizationServerMetadata: OAuth2AuthorizationServerMetadata? = null
     ): KmmResult<CredentialIssuanceResult> = catching {
-        Napier.i("loadCredentialWithOffer: $credentialOffer")
+        Napier.i(
+            "loadCredentialWithOffer: credential_issuer=${credentialOffer.credentialIssuer}, " +
+                    "credential_configuration_ids=${credentialOffer.configurationIds}"
+        )
+        Napier.v { "loadCredentialWithOffer: $credentialOffer" }
         val issuerMetadata = credentialIdentifierInfos.first().issuerMetadata
-        val authorizationServer = vci.selectAuthorizationServer(issuerMetadata, credentialOffer.credentialIssuer)
+        val authorizationServer =
+            vciProtocolClient.selectAuthorizationServer(issuerMetadata, credentialOffer.credentialIssuer)
         val oauthMetadata = authorizationServerMetadata
-            ?: oauth2Client.loadAuthorizationServerMetadata(authorizationServer)
+            ?: oauth2KtorClient.loadAuthorizationServerMetadata(authorizationServer)
         val state = uuid4().toString()
         val scope = credentialIdentifierInfos.scope()
         val preAuthorizedCode = credentialOffer.grants?.preAuthorizedCode
         if (preAuthorizedCode != null) {
-            val tokenResponse = oauth2Client.requestTokenWithPreAuthorizedCode(
+            val tokenResponse = oauth2KtorClient.requestTokenWithPreAuthorizedCode(
                 oauthMetadata = oauthMetadata,
                 authorizationServer = preAuthorizedCode.authorizationServer ?: issuerMetadata.credentialIssuer,
                 preAuthorizedCode = preAuthorizedCode.preAuthorizedCode,
@@ -510,7 +484,7 @@ class OpenId4VciKtorClient private constructor(
                 previouslyRequestedScope = scope,
             )
         } else {
-            oauth2Client.startAuthorization(
+            oauth2KtorClient.startAuthorization(
                 oauthMetadata = oauthMetadata,
                 authorizationServer = credentialOffer.grants?.authorizationCode?.authorizationServer
                     ?: authorizationServer,
@@ -573,24 +547,6 @@ sealed interface CredentialIssuanceResult {
         val reissuingStoreEntryId: Long? = null,
     ) : CredentialIssuanceResult {
 
-        /** The renewal info of the first of [issued]. */
-        @Deprecated(
-            "The credentials of several configurations may be issued: use the refreshToken of each of issued",
-            ReplaceWith("issued.first().refreshToken"),
-        )
-        val refreshToken: CredentialRenewalInfo?
-            get() = issued.first().refreshToken
-
-        /** The credentials of all [issued] configurations, decoded without validating them. */
-        @Deprecated(
-            "The credentials have not been validated: prepare their storage with prepareCredentialStorage, which " +
-                    "validates them with the HolderAgent",
-        )
-        val credentials: Collection<Holder.StoreCredentialInput>
-            get() = issued.flatMap { group ->
-                group.receivedCredentials.map { it.toStoreCredentialInput(group.scheme) }
-            }
-
         /**
          * Validates every credential of [issued] as the type of its [IssuedCredentials.scheme] for storage by [holder]
          * under [policy], with its [IssuedCredentials.refreshToken] for its renewal, see
@@ -645,33 +601,3 @@ data class IssuedCredentials(
     val refreshToken: CredentialRenewalInfo?,
 )
 
-@Deprecated(
-    "Moved to vck-openid, which does not depend on a ktor client",
-    ReplaceWith("CredentialIdentifierInfo", "at.asitplus.wallet.lib.oidvci.CredentialIdentifierInfo"),
-)
-typealias CredentialIdentifierInfo = at.asitplus.wallet.lib.oidvci.CredentialIdentifierInfo
-
-/** Decodes the credential without validating it, see [CredentialIssuanceResult.Success.credentials]. */
-@Throws(Throwable::class)
-private fun ReceivedCredential.toStoreCredentialInput(scheme: CredentialScheme): Holder.StoreCredentialInput =
-    when (this) {
-        is ReceivedCredential.Undecodable -> throw cause
-        is ReceivedCredential.Decoded -> when (val input = input) {
-            is CredentialValidationInput.VcJwt -> Holder.StoreCredentialInput.Vc(
-                signedVcJws = JwsCompactTyped<VerifiableCredentialJws>(input.compact),
-                vcJws = input.compact,
-                scheme = scheme as VcJwtCredentialScheme,
-            )
-
-            is CredentialValidationInput.SdJwtVc -> Holder.StoreCredentialInput.SdJwt(
-                signedSdJwtVc = SdJwtSigned.parseCatching(input.compact).getOrThrow(),
-                vcSdJwt = input.compact,
-                scheme = scheme as SdJwtCredentialScheme,
-            )
-
-            is CredentialValidationInput.IsoMdoc -> Holder.StoreCredentialInput.Iso(
-                issuerSigned = coseCompliantSerializer.decodeFromByteArray<IssuerSigned>(input.issuerSignedCbor),
-                scheme = scheme as IsoMdocCredentialScheme,
-            )
-        }
-    }

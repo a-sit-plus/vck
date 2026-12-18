@@ -1,16 +1,14 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.signum.indispensable.CryptoPublicKey
+import at.asitplus.signum.indispensable.equalsCryptographically
 import at.asitplus.signum.indispensable.pki.CertificateChain
-import at.asitplus.wallet.lib.agent.validation.CredentialTimelinessValidationSummary
-import at.asitplus.wallet.lib.agent.validation.common.EntityExpiredError
-import at.asitplus.wallet.lib.agent.validation.common.EntityNotYetValidError
+import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.NotApplicable
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
-import kotlin.time.Instant
 
 /**
  * What the format-specific part of credential validation found, before trust and status are evaluated.
@@ -39,19 +37,35 @@ internal sealed interface FormatEvaluation {
 }
 
 /**
- * Holder binding of a standalone credential: not applicable unless [this] requires the [expected] key, blocked
- * without an expected key, otherwise whether [isBoundTo] the expected key.
+ * Holder binding of a standalone credential that [isHolderBound], to [holderKey] (`null` if not holder-bound, or if its
+ * key can't be read, e.g. a `cnf` with a `kid`), per policy:
+ * - [HolderBindingPolicy.None]: not applicable;
+ * - [HolderBindingPolicy.RequireExpectedKey]: [holderKey] is an expected key of [context]; blocked without any;
+ * - [HolderBindingPolicy.RequireNoKey]: the credential is not holder-bound at all, also not to a key that can't be
+ *   read, as the holder could never present it with the proof of possession it needs.
  */
-internal inline fun HolderBindingPolicy.check(
-    expected: CryptoPublicKey?,
-    isBoundTo: (CryptoPublicKey) -> Boolean,
+internal fun HolderBindingPolicy.check(
+    context: CredentialValidationContext,
+    holderKey: CryptoPublicKey?,
+    isHolderBound: Boolean,
 ): CheckOutcome = when (this) {
     HolderBindingPolicy.None -> NotApplicable
-    HolderBindingPolicy.RequireExpectedKey -> when {
-        expected == null -> Blocked(IllegalStateException("No expected holder key to check the binding against"))
-        isBoundTo(expected) -> Passed
-        else -> Failed(IllegalArgumentException("The credential is not bound to the expected holder key"))
+    HolderBindingPolicy.RequireExpectedKey -> {
+        val expected = context.allExpectedHolderKeys
+        when {
+            expected.isEmpty() ->
+                Blocked(IllegalStateException("No expected holder key to check the binding against"))
+            // Compared cryptographically, as the key decoded from the credential may be encoded unlike the expected one
+            holderKey != null && expected.any { it.equalsCryptographically(holderKey) } -> Passed
+            holderKey == null && isHolderBound ->
+                Failed(IllegalArgumentException("The credential is bound to a holder key that can't be read"))
+            else -> Failed(IllegalArgumentException("The credential is not bound to an expected holder key"))
+        }
     }
+
+    HolderBindingPolicy.RequireNoKey ->
+        if (!isHolderBound) Passed
+        else Failed(IllegalArgumentException("The credential is bound to a holder key, but none was expected"))
 }
 
 /**
@@ -66,22 +80,6 @@ internal fun expectedIdentifier(expected: String?, identifiers: Collection<Strin
 internal fun semanticsOf(vararg outcomes: CheckOutcome): CheckOutcome =
     outcomes.firstOrNull { it != Passed } ?: Passed
 
-/**
- * The outcome of the format's timeliness validators: failed with a [TimelinessException] carrying the first violated
- * bound if the credential is expired or not yet valid.
- */
-internal fun CredentialTimelinessValidationSummary.toValidation(
-    evaluatedAt: Instant,
-    notYetValid: List<EntityNotYetValidError?>,
-    expired: List<EntityExpiredError?>,
-): TimelinessValidation {
-    val notBefore = notYetValid.firstNotNullOfOrNull { it?.notBeforeTime }
-    val notAfter = expired.firstNotNullOfOrNull { it?.expirationTime }
-    val outcome = when {
-        isTimely -> Passed
-        notBefore != null ->
-            Failed(TimelinessException("The credential is not yet valid", evaluatedAt, notBefore, notAfter = null))
-        else -> Failed(TimelinessException("The credential is expired", evaluatedAt, null, notAfter))
-    }
-    return TimelinessValidation(outcome, this)
-}
+/** The timeliness of a credential with this validity period, see [ValidityPeriod.check]. */
+internal fun ValidityPeriod.timeliness(timeScope: TimeScope) =
+    TimelinessValidation(check(timeScope, "credential"), this)

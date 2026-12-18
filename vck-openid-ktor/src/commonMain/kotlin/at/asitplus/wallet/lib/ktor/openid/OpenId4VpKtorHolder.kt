@@ -5,21 +5,16 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.encodeToParameters
-import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.supreme.UserInitiatedCancellationReason
-import at.asitplus.wallet.lib.HttpBody
-import at.asitplus.wallet.lib.HttpErrorResponseException
-import at.asitplus.wallet.lib.PreparedHttpRequest
-import at.asitplus.wallet.lib.RemoteResourceRetrieverInput
+import at.asitplus.wallet.lib.agent.CredentialMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.Holder
-import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
@@ -32,23 +27,12 @@ import at.asitplus.wallet.lib.openid.DcApiRequestValidation
 import at.asitplus.wallet.lib.openid.Iso180137AnnexCHolder
 import at.asitplus.wallet.lib.openid.OpenId4VpHolder
 import at.asitplus.wallet.lib.openid.OpenId4VpProtocolClient
-import at.asitplus.wallet.lib.openid.RelyingPartyTrust
-import at.asitplus.wallet.lib.openid.toRelyingPartyValidator
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import io.github.aakira.napier.Napier
 import io.ktor.client.*
-import io.ktor.client.engine.*
-import io.ktor.client.request.forms.*
-import io.ktor.client.statement.*
-import io.ktor.http.*
-import io.ktor.http.content.*
-import io.ktor.utils.io.core.*
-
-@Deprecated("Renamed", ReplaceWith("OpenId4VpKtorHolder"))
-typealias OpenId4VpWallet = OpenId4VpKtorHolder
 
 /**
  * Implements the wallet side of
@@ -67,8 +51,6 @@ class OpenId4VpKtorHolder(
      * presentation twice.
      */
     httpClient: HttpClient,
-    /** Key material used to encrypt responses and sign ID tokens. */
-    keyMaterial: KeyMaterial,
     /** Holds the credentials and creates the verifiable presentation. */
     holder: Holder,
     /** Encrypts the authn response to the verifier, if this has been requested. */
@@ -100,10 +82,18 @@ class OpenId4VpKtorHolder(
 ) {
 
     @Deprecated(
-        "Trust in relying parties is established by relyingPartyValidator, with the anchors of the access " +
-                "certificate providers: use the constructor without relyingPartyTrust"
+        "keyMaterial is not used: use the constructor without it",
+        ReplaceWith(
+            "OpenId4VpKtorHolder(httpClient = httpClient, holder = holder, encryptJarm = encryptJarm, " +
+                    "supportedAlgorithms = supportedAlgorithms, clientId = clientId, " +
+                    "authorizationEndpoint = authorizationEndpoint, walletNonceMapStore = walletNonceMapStore, " +
+                    "randomSource = randomSource, lookupJsonWebKeysForClient = lookupJsonWebKeysForClient, " +
+                    "allowedDcApiOriginSchemes = allowedDcApiOriginSchemes, " +
+                    "ephemeralEncryptionKeyService = ephemeralEncryptionKeyService, " +
+                    "supportedJweEncryptionAlgorithms = supportedJweEncryptionAlgorithms, " +
+                    "requireEncryptedRequests = requireEncryptedRequests, relyingPartyValidator = relyingPartyValidator)"
+        )
     )
-    @Suppress("DEPRECATION")
     constructor(
         /**
          * The app's ktor client, i.e. with its engine and logging. This class sends its requests with a copy that
@@ -112,8 +102,8 @@ class OpenId4VpKtorHolder(
          * presentation twice.
          */
         httpClient: HttpClient,
-        /** Key material used to encrypt responses and sign ID tokens. */
-        keyMaterial: KeyMaterial,
+        /** Not used. */
+        @Suppress("UNUSED_PARAMETER") keyMaterial: KeyMaterial,
         /** Holds the credentials and creates the verifiable presentation. */
         holder: Holder,
         /** Encrypts the authn response to the verifier, if this has been requested. */
@@ -124,8 +114,6 @@ class OpenId4VpKtorHolder(
         clientId: String = "https://wallet.a-sit.at/",
         /** Advertised as `authorization_endpoint` in [OpenId4VpHolder.metadata]. */
         authorizationEndpoint: String = "openid4vp:",
-        /** How to establish trust in the relying party sending an authorization request, or `null` for trusting all. */
-        relyingPartyTrust: Set<RelyingPartyTrust>?,
         /** Stores our nonce used when fetching authn requests using POST. */
         walletNonceMapStore: MapStore<String, String> = DefaultMapStore(),
         /** Source for random bytes, i.e., nonces for encrypted responses. */
@@ -142,9 +130,10 @@ class OpenId4VpKtorHolder(
         supportedJweEncryptionAlgorithms: Set<JweEncryption> = JweEncryption.entries.toSet(),
         /** Set to reject a plain request object we have fetched with POST (when RP supports that) */
         requireEncryptedRequests: Boolean = false,
+        /** Validates the relying party behind requests, see [OpenId4VpHolder]. */
+        relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator(),
     ) : this(
         httpClient = httpClient,
-        keyMaterial = keyMaterial,
         holder = holder,
         encryptJarm = encryptJarm,
         supportedAlgorithms = supportedAlgorithms,
@@ -157,55 +146,7 @@ class OpenId4VpKtorHolder(
         ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
         supportedJweEncryptionAlgorithms = supportedJweEncryptionAlgorithms,
         requireEncryptedRequests = requireEncryptedRequests,
-        relyingPartyValidator = relyingPartyTrust.toRelyingPartyValidator(),
-    )
-
-    /**
-     * @param engine ktor engine to make requests to the Relying Party.
-     * @param httpClientConfig Additional configuration for building the HTTP client, e.g. callers may enable logging.
-     * @param keyMaterial Key Material to be passed on to [OpenId4VpHolder]
-     * @param holderAgent Holder Agent to be passed on to [OpenId4VpHolder]
-     * @param randomSource Source for random bytes, i.e., nonces for encrypted responses.
-     * @param allowedDcApiOriginSchemes Supplies the allowed origin schemes for OpenID4VP DC API requests.
-     * @param relyingPartyTrust How to establish trust in the relying party, to be passed on to [OpenId4VpHolder].
-     * @param ephemeralEncryptionKeyService Set to accept encrypted authorization requests, to be passed on to
-     * [OpenId4VpHolder].
-     * @param requireEncryptedRequests Set to reject plain request objects fetched with POST, to be passed on to
-     * [OpenId4VpHolder].
-     */
-    @Deprecated(
-        "Pass the app's HttpClient instead of engine and httpClientConfig, and the holder as holder; " +
-                "this also takes every other parameter of OpenId4VpHolder"
-    )
-    @Suppress("DEPRECATION")
-    constructor(
-        engine: HttpClientEngine,
-        httpClientConfig: (HttpClientConfig<*>.() -> Unit)? = null,
-        keyMaterial: KeyMaterial,
-        holderAgent: HolderAgent,
-        randomSource: RandomSource = RandomSource.Secure,
-        allowedDcApiOriginSchemes: suspend () -> Set<String> = {
-            OpenId4VpHolder.DEFAULT_ALLOWED_DC_API_ORIGIN_SCHEMES
-        },
-        relyingPartyTrust: Set<RelyingPartyTrust>? = null,
-        ephemeralEncryptionKeyService: EphemeralEncryptionKeyService? = null,
-        requireEncryptedRequests: Boolean = false,
-    ) : this(
-        httpClient = buildHttpClient(engine, httpClientConfig = httpClientConfig),
-        keyMaterial = keyMaterial,
-        holder = holderAgent,
-        encryptJarm = EncryptJwe(),
-        supportedAlgorithms = setOf(SignatureAlgorithm.ECDSAwithSHA256),
-        clientId = "https://wallet.a-sit.at/",
-        authorizationEndpoint = "openid4vp:",
-        walletNonceMapStore = DefaultMapStore(),
-        randomSource = randomSource,
-        lookupJsonWebKeysForClient = { null },
-        allowedDcApiOriginSchemes = allowedDcApiOriginSchemes,
-        ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
-        supportedJweEncryptionAlgorithms = JweEncryption.entries.toSet(),
-        requireEncryptedRequests = requireEncryptedRequests,
-        relyingPartyValidator = relyingPartyTrust.toRelyingPartyValidator(),
+        relyingPartyValidator = relyingPartyValidator,
     )
 
     sealed interface AuthenticationResult
@@ -228,8 +169,6 @@ class OpenId4VpKtorHolder(
         supportedAlgorithms = supportedAlgorithms,
         clientId = clientId,
         authorizationEndpoint = authorizationEndpoint,
-        // only used by the deprecated methods of OpenId4VpHolder, this class sends the exchanges of protocolClient
-        remoteResourceRetriever = { client.fetch(it) },
         walletNonceMapStore = walletNonceMapStore,
         randomSource = randomSource,
         lookupJsonWebKeysForClient = lookupJsonWebKeysForClient,
@@ -241,12 +180,10 @@ class OpenId4VpKtorHolder(
     )
 
     val iso180137AnnexCHolder = Iso180137AnnexCHolder(
-        keyMaterial = keyMaterial,
         holder = holder,
     )
 
     val dcApiHolder = DcApiHolder(
-        keyMaterial = keyMaterial,
         holder = holder,
         openId4VpHolder = openId4VpHolder,
         iso180137AnnexCHolder = iso180137AnnexCHolder,
@@ -264,12 +201,11 @@ class OpenId4VpKtorHolder(
         state: AuthorizationResponsePreparationState,
     ) {
         catchingUnwrapped {
-            Napier.i("sendAuthnErrorResponse $error, ${state.request.logSummary()}")
             openId4VpHolder.createAuthnErrorResponse(error, state).getOrThrow().let {
                 when (it) {
                     is AuthenticationResponseResult.Post -> postResponse(it)
                     is AuthenticationResponseResult.Redirect -> redirectResponse(it)
-                    else -> Napier.w("Unsupported error response mode: $it")
+                    else -> Napier.w("sendAuthnErrorResponse: can't send a ${it::class.simpleName} response")
                 }
             }
         }
@@ -343,7 +279,6 @@ class OpenId4VpKtorHolder(
     suspend fun startPresentationReturningUrl(
         request: RequestParametersFrom<AuthenticationRequestParameters>,
     ): KmmResult<AuthenticationSuccess> = catching {
-        Napier.i("startPresentation: ${request.logSummary()}")
         openId4VpHolder.createAuthnResponse(request).getOrThrow().let {
             when (it) {
                 is AuthenticationResponseResult.Post -> postResponse(it)
@@ -368,7 +303,6 @@ class OpenId4VpKtorHolder(
         preparationState: AuthorizationResponsePreparationState,
         credentialPresentation: CredentialPresentation? = null,
     ): KmmResult<AuthenticationResult> = catching {
-        Napier.i("startPresentation: ${preparationState.request.logSummary()}")
         openId4VpHolder.finalizeAuthorizationResponse(
             preparationState = preparationState,
             credentialPresentation = credentialPresentation
@@ -392,6 +326,7 @@ class OpenId4VpKtorHolder(
 
     private suspend fun postResponse(it: AuthenticationResponseResult.Post) = run {
         Napier.i("postResponse: ${it.url}")
+        Napier.v { "postResponse: ${it.params}" }
         AuthenticationSuccess(client.execute(protocolClient.sendAuthorizationResponse(it)))
     }
 
@@ -407,7 +342,7 @@ class OpenId4VpKtorHolder(
     /** Matches credentials through the protocol handler captured by [state]. */
     suspend fun getMatchingCredentials(
         state: DcApiPreparationState,
-    ) = catching {
+    ): KmmResult<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>> = catching {
         dcApiHolder.getMatchingCredentials(state).getOrThrow()
     }
 
@@ -422,59 +357,12 @@ class OpenId4VpKtorHolder(
         ).getOrThrow()
     }
 
-    /**
-     * Our implementation of ktor's [FormDataContent], but with [contentType] without charset appended,
-     * so that some strict mDoc verifiers accept our authn response
-     */
-    @Deprecated(
-        "No longer used: authorization responses are sent by OpenId4VpProtocolClient.sendAuthorizationResponse, " +
-                "also without charset in the content type",
-    )
-    class FormDataContentPlain(
-        formData: Parameters,
-    ) : OutgoingContent.ByteArrayContent() {
-        private val content = formData.formUrlEncode().toByteArray()
-        override val contentLength: Long = content.size.toLong()
-        override val contentType: ContentType = ContentType.Application.FormUrlEncoded
-        override fun bytes(): ByteArray = content
-    }
-
-
-    /**
-     * Fetches a request object for the deprecated methods of [openId4VpHolder], i.e. sends the request as
-     * [OpenId4VpProtocolClient.prepareAuthorizationResponse] does, and fails for a non-success response.
-     */
-    private suspend fun HttpClient.fetch(input: RemoteResourceRetrieverInput): String {
-        val isPost = input.method == HttpMethod.Post
-        val response = send(
-            PreparedHttpRequest(
-                url = input.url,
-                method = input.method,
-                headers = Headers.build { input.headers.forEach { (name, value) -> append(name, value) } },
-                body = if (isPost) HttpBody(
-                    ContentType.Application.FormUrlEncoded,
-                    input.requestObjectParameters?.encodeToParameters()?.formUrlEncode().orEmpty(),
-                ) else null,
-            )
-        )
-        val body = response.bodyAsText()
-        if (!response.status.isSuccess()) throw HttpErrorResponseException(response.status, response.headers, body)
-        return body
-    }
-
     private fun redirectResponse(it: AuthenticationResponseResult.Redirect) = run {
-        Napier.i("redirectResponse: ${it.url}")
+        Napier.i("redirectResponse: ${it.url.withoutParameters()}")
+        Napier.v { "redirectResponse: ${it.url}" }
         AuthenticationSuccess(it.url)
     }
 }
 
-@Deprecated(
-    "Moved to vck-openid, which does not depend on a ktor client",
-    ReplaceWith("OpenId4VpSuccess", "at.asitplus.wallet.lib.openid.OpenId4VpSuccess"),
-)
-typealias OpenId4VpSuccess = at.asitplus.wallet.lib.openid.OpenId4VpSuccess
-
-/** Identifies the request without logging all of it, e.g. its signed request object and the verifier's metadata. */
-private fun RequestParametersFrom<AuthenticationRequestParameters>.logSummary() =
-    "client_id=${parameters.clientId}, response_mode=${parameters.responseMode}, " +
-        "response_uri=${parameters.responseUrl}, redirect_uri=${parameters.redirectUrl}"
+/** Drops query and fragment, which carry the response, e.g. the `vp_token` or `state`, for redirect response modes. */
+private fun String.withoutParameters() = substringBefore('#').substringBefore('?')

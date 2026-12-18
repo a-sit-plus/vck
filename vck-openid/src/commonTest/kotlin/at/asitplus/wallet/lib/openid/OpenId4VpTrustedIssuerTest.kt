@@ -1,28 +1,29 @@
 package at.asitplus.wallet.lib.openid
 
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.agent.TrustedCertificates
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
-import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
+import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.issueAndStoreSdJwt
+import at.asitplus.wallet.lib.validation.CheckOutcome
+import at.asitplus.wallet.lib.validation.CredentialChecks
 import at.asitplus.wallet.lib.validation.CredentialTrustScope
 import at.asitplus.wallet.lib.validation.CredentialTrustScopes
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.TrustPolicy
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeSingleton
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 /**
@@ -36,24 +37,25 @@ val OpenId4VpTrustedIssuerTest by matrixSuite {
         val holder = holderWithSdJwtFrom(ca)
 
         present(holder, verifierTrusting { setOf(ca.certificate) })
-            .getOrThrow()
-            .shouldBeInstanceOf<Verifier.VerifyPresentationResult.SuccessSdJwt>()
-            .reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
+            .acceptedOrThrow().sdJwtVc
+            .decoded.reconstructedJsonObject[CLAIM_GIVEN_NAME].shouldNotBeNull()
     }
 
     "SD-JWT presented by the holder is not verified for an untrusted issuer" {
         val holder = holderWithSdJwtFrom(TestCertificateAuthority())
 
-        present(holder, verifierTrusting { setOf(TestCertificateAuthority().certificate) })
-            .exceptionOrNull().shouldNotBeNull()
-            .message.shouldNotBeNull() shouldContain "trust anchor"
+        present(holder, verifierTrusting { setOf(TestCertificateAuthority().certificate) }).apply {
+            presentation.shouldBeNull()
+            report.children.shouldBeSingleton().first().checks.shouldBeInstanceOf<CredentialChecks>()
+                .issuerTrust.outcome.shouldBeInstanceOf<CheckOutcome.Failed>()
+        }
     }
 }
 
 /** A holder storing an SD-JWT issued by a key with a certificate of [ca]. */
 private suspend fun holderWithSdJwtFrom(ca: TestCertificateAuthority): HolderAgent {
     val holderKeyMaterial = EphemeralKeyWithoutCert()
-    return HolderAgent(holderKeyMaterial).also {
+    return HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
         issueAndStoreSdJwt(
             it, holderKeyMaterial, IssuerAgent(
                 keyMaterial = ca.issue(),
@@ -87,11 +89,7 @@ private suspend fun present(holder: HolderAgent, verifierOid4vp: OpenId4VpVerifi
     verifierOid4vp.createAuthnRequest(
         OpenId4VpRequestOptions(
             presentationRequest = CredentialPresentationRequestBuilder(
-                RequestOptionsCredential(
-                    credentialScheme = AtomicAttribute2023,
-                    representation = SD_JWT,
-                    attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME)),
-                )
+                RequestedCredential.SdJwt(AtomicAttribute2023, JsonClaimReference(CLAIM_GIVEN_NAME))
             ).toDCQLRequest(),
         ),
         CreationOptions.Query("https://example.com/wallet/${uuid4()}")
@@ -100,8 +98,6 @@ private suspend fun present(holder: HolderAgent, verifierOid4vp: OpenId4VpVerifi
             .createAuthorizationResponse(authnRequest).getOrThrow()
             .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
         verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-            .vpTokenOrThrow()
-            .shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-            .credentialQueryResponseValidations.values
-            .shouldBeSingleton().first().shouldBeSingleton().first()
+            .shouldBeInstanceOf<AuthnResponseResult.Success>()
+            .presentationValidations.values.shouldBeSingleton().first().shouldBeSingleton().first()
     }

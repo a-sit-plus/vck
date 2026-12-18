@@ -1,21 +1,18 @@
-@file:Suppress("DEPRECATION")
-
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.DeviceRequest
 import at.asitplus.openid.QesApprovalRequest
 import at.asitplus.openid.TransactionDataBase64Url
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
+import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLIsoMdocZkCredentialQuery
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.toTransactionData
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.data.CredentialPresentation
-import at.asitplus.wallet.lib.procedures.iso.DeviceRetrievalProcedure
+import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 
 private typealias QesApprovalSubmission = Pair<DCQLCredentialQueryIdentifier, Int>
 
@@ -27,26 +24,22 @@ internal class PresentationResponseCreator(
     suspend fun create(
         request: PresentationRequestParameters,
         credentialPresentation: CredentialPresentation,
-        matchDCQLQuery: suspend (DCQLQuery) -> KmmResult<HolderDCQLQueryMatchingResult<StoreEntry>>,
-        matchDeviceRequest: suspend (DeviceRequest) -> KmmResult<HolderIsoDeviceRetrievalQueryMatchingResult<StoreEntry>>,
     ): KmmResult<PresentationResponseParameters> = catching {
         when (credentialPresentation) {
             is CredentialPresentation.DCQLPresentation ->
-                createDcqlResponse(request, credentialPresentation, matchDCQLQuery)
+                createDcqlResponse(request, credentialPresentation)
 
             is CredentialPresentation.IsoDeviceRetrievalPresentation ->
-                createDeviceResponse(request, credentialPresentation, matchDeviceRequest)
+                createDeviceResponse(request, credentialPresentation)
         }
     }
 
     private suspend fun createDcqlResponse(
         request: PresentationRequestParameters,
         presentation: CredentialPresentation.DCQLPresentation,
-        matchDCQLQuery: suspend (DCQLQuery) -> KmmResult<HolderDCQLQueryMatchingResult<StoreEntry>>,
     ): PresentationResponseParameters.DCQLParameters {
         val dcqlQuery = presentation.presentationRequest.dcqlQuery
         val credentialSubmissions = presentation.credentialQuerySubmissions
-            ?: matchDCQLQuery(dcqlQuery).getOrThrow().toDefaultSubmission(dcqlQuery).getOrThrow()
 
         DCQLQuery.Procedures.checkCredentialSetQueryRequirements(
             credentialSubmissions = credentialSubmissions.keys,
@@ -61,31 +54,77 @@ internal class PresentationResponseCreator(
                     "Credential query ${query.id} does not allow multiple submission, but ${submissions.size} were provided."
                 )
             }
-            submissions.mapIndexed { submissionIndex, it ->
-                val credential = it.credential
-                if (credential is StoreEntry.Vc && !query.requireCryptographicHolderBinding) {
-                    if (it.matchingResult !is DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult) {
-                        throw IllegalArgumentException("Credential type only allows disclosure of all attributes.")
+            submissions.mapIndexed { submissionIndex, submission ->
+                val credential = submission.credential
+                val zkMetadata = when (query) {
+                    is DCQLIsoMdocZkCredentialQuery -> ZkMetadata.IsoMdocZk(query.meta.zkSystemType.toZkRequest())
+                    else -> null
+                }
+
+                val qesApprovalTransactionData = listOfNotNull(approvals[queryId to submissionIndex])
+
+                when (credential) {
+                    is StoreEntry.Vc -> if (!query.requireCryptographicHolderBinding) {
+                        // Presented as a whole, its claims are not selectively disclosable (OpenID4VP 1.0, 6.4.1).
+                        CreatePresentationResult.VcJws(credential.vcSerialized)
+                    } else {
+                        createWithFactory(
+                            request = request,
+                            credential = credential,
+                            disclosedAttributes = submission.matchingResult,
+                            qesApprovalTransactionData = qesApprovalTransactionData,
+                            zkMetadata = zkMetadata,
+                        )
                     }
-                    CreatePresentationResult.VcJws(credential.vcSerialized)
-                } else {
-                    verifiablePresentationFactory.createVerifiablePresentation(
-                        request = request.copy(
-                            qesApprovalTransactionData = listOfNotNull(approvals[queryId to submissionIndex]),
-                        ),
-                        credential = credential,
-                        disclosedAttributes = it.matchingResult,
-                        zkMetadata = when (query) {
-                            is DCQLIsoMdocZkCredentialQuery -> ZkMetadata.IsoMdocZk(query.meta.zkSystemType.toZkRequest())
-                            else -> null
+
+                    is StoreEntry.SdJwt -> {
+                        // Without a KB-JWT, the factory rejects transaction data naming this query. Keep only the
+                        // transaction data relevant to this unbound credential.
+                        val transactionData = if (credential.isHolderBound()) {
+                            request.transactionData
+                        } else {
+                            request.transactionData.namingQuery(queryId)
                         }
-                    ).getOrThrow()
+                        createWithFactory(
+                            request = request,
+                            credential = credential,
+                            disclosedAttributes = submission.matchingResult,
+                            qesApprovalTransactionData = qesApprovalTransactionData,
+                            zkMetadata = zkMetadata,
+                            transactionData = transactionData,
+                        )
+                    }
+
+                    is StoreEntry.Iso -> createWithFactory(
+                        request = request,
+                        credential = credential,
+                        disclosedAttributes = submission.matchingResult,
+                        qesApprovalTransactionData = qesApprovalTransactionData,
+                        zkMetadata = zkMetadata,
+                    )
                 }
             }
         }
 
         return PresentationResponseParameters.DCQLParameters(presentations)
     }
+
+    private suspend fun createWithFactory(
+        request: PresentationRequestParameters,
+        credential: StoreEntry,
+        disclosedAttributes: DCQLCredentialQueryMatchingResult,
+        qesApprovalTransactionData: List<TransactionDataBase64Url>,
+        zkMetadata: ZkMetadata?,
+        transactionData: List<TransactionDataBase64Url>? = request.transactionData,
+    ): CreatePresentationResult = verifiablePresentationFactory.createVerifiablePresentation(
+        request = request.copy(
+            transactionData = transactionData,
+            qesApprovalTransactionData = qesApprovalTransactionData,
+        ),
+        credential = credential,
+        disclosedAttributes = disclosedAttributes,
+        zkMetadata = zkMetadata,
+    ).getOrThrow()
 
     /**
      * OpenID4VP 1.0 section 5.1 requires one authorizing credential per transaction, even when credential_ids
@@ -107,6 +146,12 @@ internal class PresentationResponseCreator(
         val selected = assignQesApprovals(candidates)
         return selected.mapValues { (_, approvalIndex) -> approvals[approvalIndex].first }
     }
+
+    /** Those of these transaction data that name [queryId] in their `credential_ids`, `null` if none. */
+    private fun List<TransactionDataBase64Url>?.namingQuery(
+        queryId: DCQLCredentialQueryIdentifier,
+    ): List<TransactionDataBase64Url>? =
+        orEmpty().filter { queryId.string in it.toTransactionData().credentialIds }.ifEmpty { null }
 
     private fun findQesApprovals(
         transactionData: List<TransactionDataBase64Url>?,
@@ -174,12 +219,11 @@ internal class PresentationResponseCreator(
     private suspend fun createDeviceResponse(
         request: PresentationRequestParameters,
         presentation: CredentialPresentation.IsoDeviceRetrievalPresentation,
-        matchDeviceRequest: suspend (DeviceRequest) -> KmmResult<HolderIsoDeviceRetrievalQueryMatchingResult<StoreEntry>>,
     ): PresentationResponseParameters.DeviceRetrievalParameters {
         val deviceRequest = presentation.presentationRequest.deviceRequest
-        val submissions = presentation.submissions
-            ?: matchDeviceRequest(deviceRequest).getOrThrow().toDefaultSubmission().getOrThrow()
-        val selectedCredentials = DeviceRetrievalProcedure.validateSubmission(deviceRequest, submissions).getOrThrow()
+        val submissions = presentation.docRequestSubmissions
+        val selectedCredentials =
+            DeviceRequestAdapter(deviceRequest).createPresentationParameters(submissions).getOrThrow()
         val result = verifiablePresentationFactory.createVerifiablePresentation(
             request = request,
             isoPresentationParameters = selectedCredentials,

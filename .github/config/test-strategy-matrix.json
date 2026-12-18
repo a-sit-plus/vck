@@ -9,12 +9,17 @@
       "os": "ubuntu-latest",
       "name": "androidRunner",
       "enableKvm": true,
-      "testCommand": "./gradlew pixelAVDAndroidDeviceTest -x :vck-longfellow:pixelAVDAndroidDeviceTest"
+      "testCommand": "./gradlew lintAndroidMain pixelAVDAndroidDeviceTest"
     },
     {
       "os": "macos-latest",
       "name": "iosRunner",
       "testCommand": "./gradlew iosArm64MainKlibrary iosSimulatorArm64MainKlibrary iosSimulatorArm64Test"
+    },
+    {
+      "os": "macos-latest",
+      "name": "swiftRunner",
+      "testCommand": "./.github/scripts/test-swift-package.sh"
     }
   ]
 }

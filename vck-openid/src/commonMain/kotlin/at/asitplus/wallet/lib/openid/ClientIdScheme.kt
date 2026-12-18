@@ -16,9 +16,10 @@ sealed class ClientIdScheme(
     val scheme: OpenIdConstants.ClientIdScheme,
     val clientIdWithoutPrefix: String,
     val redirectUri: String,
-    /** Optional parameter, to be used as `iss` for signed authorization requests */
-    val issuerUri: String? = clientIdWithoutPrefix,
 ) {
+
+    @Deprecated("Removed, we're always using clientId")
+    val issuerUri: String? = null
 
     val clientId: String
         get() = when (scheme) {
@@ -136,14 +137,19 @@ sealed class ClientIdScheme(
     class PreRegistered(
         clientId: String,
         redirectUri: String,
-        /** Optional parameter, to be used as `iss` for signed authorization requests */
-        issuerUri: String? = null,
     ) : ClientIdScheme(
         scheme = OpenIdConstants.ClientIdScheme.PreRegistered,
         clientIdWithoutPrefix = clientId,
         redirectUri = redirectUri,
-        issuerUri = issuerUri,
     ) {
+
+        @Deprecated("Use constructor without issuerUri, we're always using clientId")
+        constructor(
+            clientId: String,
+            redirectUri: String,
+            /** Optional parameter, to be used as `iss` for signed authorization requests */
+            issuerUri: String? = null
+        ) : this(clientId, redirectUri)
 
         init {
             require(!clientId.contains(":")) {
@@ -151,11 +157,6 @@ sealed class ClientIdScheme(
             }
             require(redirectUri.contains(":/")) {
                 "Redirect URI must contain a scheme and a host"
-            }
-            issuerUri?.let {
-                require(it.contains(":/")) {
-                    "Issuer URI must contain a scheme and a host"
-                }
             }
         }
     }

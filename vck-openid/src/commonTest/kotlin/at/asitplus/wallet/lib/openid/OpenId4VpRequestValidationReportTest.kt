@@ -12,7 +12,6 @@ import at.asitplus.etsi.relyingParty.WrpSupervisoryAuthority
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.josef.JwsCompact
@@ -20,14 +19,14 @@ import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.TrustedCertificates
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
-import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
+import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -44,20 +43,20 @@ import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.ValidationReport
+import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import com.benasher44.uuid.uuid4
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
 
 val OpenId4VpRequestValidationReportTest by matrixSuite {
 
@@ -82,7 +81,7 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
             }
             preparationState.request.parameters.clientId.shouldNotBeNull()
         }
-        // The legacy method does not evaluate trust without relyingPartyTrust, as before
+        // Without a policy, trust is not evaluated
         holder.startAuthorizationResponsePreparation(relyingParty.request()).getOrThrow()
     }
 
@@ -139,9 +138,7 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
         val wrprc = SignJwt<WrpPayload>(EphemeralKeyWithSelfSignedCert(), JwsHeaderCertOrJwk())(
             "rc-wrp+jwt", payload, WrpPayload.serializer(),
         ).getOrThrow().toString()
-        val request = relyingParty.request(
-            claims = mapOf("verifier_info" to """[{"format":"registration_cert","data":"$wrprc"}]""")
-        )
+        val request = relyingParty.request(registrationCertificate = RelyingPartyRegistrationCertificate(jwt = wrprc))
 
         val validation = holder.startAuthorizationResponsePreparation(request, strictPolicy).getOrThrow()
 
@@ -187,15 +184,6 @@ val OpenId4VpRequestValidationReportTest by matrixSuite {
             .startAuthorizationResponsePreparation(request(), strictPolicy).getOrThrow().validationReport.decision shouldBe ACCEPTED
         holder(setOf(EphemeralKeyWithoutCert().publicKey)).startAuthorizationResponsePreparation(request(), strictPolicy)
             .getOrThrow().validationReport.requestChecks().signature.shouldBeInstanceOf<CheckOutcome.Failed>()
-    }
-
-    "with trust configured the deprecated way, a request is accepted" {
-        val relyingParty = relyingParty()
-        @Suppress("DEPRECATION")
-        val holder = OpenId4VpHolder(relyingPartyTrust = relyingParty.trust)
-
-        holder.startAuthorizationResponsePreparation(relyingParty.request(), strictPolicy).getOrThrow()
-            .validationReport.decision shouldBe ACCEPTED
     }
 }
 
@@ -253,31 +241,36 @@ private class RelyingParty(val keyMaterial: KeyMaterial, certificate: X509Certif
         clientIdScheme = ClientIdScheme.CertificateHash(listOf(certificate), "https://example.com/redirect"),
     )
     val certificates = TrustedCertificates { setOf(certificate) }
-    val trust = setOf(RelyingPartyTrust.Certificates(certificates))
     val validator = RelyingPartyValidator(trust = RelyingPartyTrustAnchors(accessCertificates = certificates))
 
-    suspend fun requestParameters(): AuthenticationRequestParameters {
+    /** The parameters of a request this relying party creates, with [registrationCertificate]. */
+    suspend fun requestParameters(
+        registrationCertificate: RelyingPartyRegistrationCertificate? = null,
+    ): AuthenticationRequestParameters {
         val requestUrl = "https://example.com/request"
         val created = verifier.createAuthnRequest(
             OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = AtomicAttribute2023,
-                        representation = SD_JWT,
-                        attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME)),
-                    ),
+                    RequestedCredential.SdJwt(AtomicAttribute2023, JsonClaimReference(CLAIM_GIVEN_NAME)),
                 ).toDCQLRequest(),
                 responseMode = OpenIdConstants.ResponseMode.DirectPost,
                 responseUrl = "https://example.com/response",
+                registrationCertificate = registrationCertificate,
             ),
             CreationOptions.SignedRequestByReference("haip://", requestUrl),
         ).getOrThrow()
         return JwsCompactTyped<AuthenticationRequestParameters>(created.loadRequestObject!!(null).getOrThrow()).payload
     }
 
-    /** A request object of this relying party, signed with its certificate in `x5c`, with additional [claims]. */
-    suspend fun request(claims: Map<String, Any> = emptyMap()): RequestParametersFrom<AuthenticationRequestParameters> {
-        val parameters = requestParameters()
+    /**
+     * A request object of this relying party, signed with its certificate in `x5c`, with [registrationCertificate] and
+     * additional [claims].
+     */
+    suspend fun request(
+        claims: Map<String, Any> = emptyMap(),
+        registrationCertificate: RelyingPartyRegistrationCertificate? = null,
+    ): RequestParametersFrom<AuthenticationRequestParameters> {
+        val parameters = requestParameters(registrationCertificate)
         val payload = JsonObject(
             joseCompliantSerializer.encodeToJsonElement(AuthenticationRequestParameters.serializer(), parameters)
                 .jsonObject + claims.mapValues { (_, value) ->

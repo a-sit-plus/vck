@@ -9,6 +9,13 @@ API or mixing model, protocol, and transport concerns.
 VC-K is a Kotlin Multiplatform library split into small published modules. The direct project dependencies are:
 
 ```text
+vck-ios (iOS only, not published to Maven)
+    -> vck-openid-ktor
+    -> vck-openid
+    -> vck
+    -> openid-data-classes
+    -> csc-data-classes
+
 vck-openid-ktor
     -> vck-openid
     -> vck
@@ -39,7 +46,7 @@ Keep them limited to data models, serializers, parsing helpers, and small value-
 persistence, credential issuance, credential presentation, and protocol state machines belong in `vck` or
 `vck-openid`; transport integration belongs in `vck-openid-ktor`.
 
-The root build contains the nine modules listed in `settings.gradle.kts`. EU PID, EU PID SD-JWT, and mDL credential
+The root build contains the ten modules listed in `settings.gradle.kts`. EU PID, EU PID SD-JWT, and mDL credential
 definitions that used to live in separate credential repositories are now source packages inside `vck`; they are not
 additional Gradle modules or Git submodules.
 
@@ -54,17 +61,16 @@ Important areas:
 
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/lib/agent`
   Core application-facing abstractions and implementations: `Holder`, `HolderAgent`, `Issuer`, `IssuerAgent`,
-  `KeyMaterial`, credential stores, nonce/status helpers, and credential issuance inputs/results. `VerifierAgent` and
-  `Validator` are deprecated, see *Validation*.
+  `KeyMaterial`, credential stores, nonce/status helpers, and credential issuance inputs/results.
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/lib/validation`
   Validation of credentials, presentations, and the other artifacts with reports, see *Validation*.
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/lib/agent/validation`
-  The format-specific timeliness validators and VC-JWS content semantics that `CredentialValidator` uses, and the
-  deprecated legacy validators.
+  The format-specific timeliness validators and VC-JWS content semantics that `CredentialValidator` uses.
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/lib/procedures/dcql`
   DCQL matching and submission logic over stored credentials.
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/lib/procedures/iso`
-  ISO Device Retrieval matching and submission validation.
+  `DeviceRequestAdapter`, which adapts stored credentials, submissions, and response documents to the ISO Device
+  Retrieval rules in `openid-data-classes`.
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/lib/data`
   Core data structures used by the agents, including credential metadata registries and the protocol-neutral
   presentation request/selection model.
@@ -124,7 +130,9 @@ Important areas:
   each flow in order; they contain no protocol logic and no DPoP handling. Received credentials are only decoded
   (`OpenId4VciClient.decodeCredentialResponse`), and are validated and stored by the wallet's `HolderAgent`, not by
   the Ktor client: `CredentialIssuanceResult.Success.prepareCredentialStorage` hands each `ReceivedCredential` to
-  `HolderAgent.prepareCredentialStorage`, see *Validation*.
+  `HolderAgent.prepareCredentialStorage`, see *Validation*. `RemoteOAuth2AuthorizationServerAdapter` loads the user
+  info for `OpenId4VciServer` by token introspection at the remote authorization server, or with a deployer-supplied
+  `LoadOidcUserInfoFun`.
 
 Put Ktor engine selection, request execution, response body handling, cache policy, and Ktor-specific test doubles
 here. Non-success responses are `HttpErrorResponseException` instances (defined in `vck-openid`, so that exchanges
@@ -144,6 +152,32 @@ Important areas:
   instances.
 
 
+### `vck-ios`
+
+`vck-ios` is the Swift-facing bridge for iOS apps, built into `VckIos.xcframework` that exports all VC-K modules and
+Signum, and distributed as the Swift package defined in the root `Package.swift`. It has iOS targets only, uses
+[SKIE](https://skie.touchlab.co/) for Swift interop, and is not published to Maven.
+
+Important areas:
+
+- `vck-ios/src/iosMain/kotlin/at/asitplus/wallet/ios`
+  Adapters from Apple framework types to Signum and VC-K (`SignerAdapter` and `KeyMaterialAdapter` for `SecKey`,
+  `CertificateAdapter` for `SecCertificate`, `ByteArrayBridge` for `NSData`), Swift-friendly builders for agents with
+  many constructor parameters (`HolderAgentBuilder`, `OpenId4VpHolderBuilder`), Kotlin defaults and `Duration`
+  conversions Swift can not express (`KotlinDefaults`, `SwiftBridgeDefaults`, `ValidationBridge`, `DurationBridge`),
+  `HttpExchangeBridge` to send the requests of `HttpExchange`s with `URLSession`, `SuspendFunctionBridge` to call
+  Kotlin suspend lambdas from Swift, and `JoseCodec`, `CoseCodec` and `JwsCompactCodec` to encode and decode any
+  serializable type, also as payload of a compact JWS.
+- `Sources/VckIosSwift`
+  The Swift target `VckIosSwift` of `Package.swift`, which re-exports `VckIos`, for what Kotlin can not export:
+  initializers and factories with Swift default arguments (`OpenId4VciClientAdapter`, `ValidationPolicy.create`,
+  `OAuth2Client.create`, ...), `HttpExchange.run(as:)` with `URLSessionTransport`, `SwiftCredentialStore` with its
+  `SubjectCredentialStoreAdapter`, `SwiftSuspendFunction0`-`2` for Kotlin suspend callbacks, and
+  `kotlinValue`/`swiftResult` to unwrap `KmmResult`s.
+
+Keep protocol and credential logic out of this module: it only adapts existing VC-K APIs for Swift callers. Add Apple
+framework adapters here rather than in the other modules.
+
 ### Data-Class Modules
 
 Use data-class modules for published wire models and serializers:
@@ -151,7 +185,8 @@ Use data-class modules for published wire models and serializers:
 - `openid-data-classes`
   OpenID/OAuth2/OIDC, DCQL, DCAPI, token status list, and related wire models. Also owns the complete ISO mDoc
   CBOR/COSE model in `at.asitplus.iso`: device request/response, `MobileSecurityObject`, session transcript and
-  OpenID4VP handover, and the ZKP request types.
+  OpenID4VP handover, the ZKP request types, and the rules of a `DeviceRequest` over `IsoMdocCredential`, like those
+  of a DCQL query in `at.asitplus.openid.dcql`.
 - `csc-data-classes`
   Cloud Signature Consortium REST API v2.* models.
 - `etsi-data-classes`
@@ -175,6 +210,16 @@ parties use `DcApiVerifier`. They dispatch OpenID4VP and ISO/IEC 18013-7 Annex C
 operations. Keep the returned `DcApiPreparationState` through matching, consent, and finalization instead of
 duplicating protocol dispatch or reconstructing state in application code.
 
+Relying parties describe a DC API request with `DcApiRequestOptions`: a typed `RequestedPresentation` or a raw DCQL
+query or ISO `DeviceRequest` (`DcApiPresentationRequest`), with only the parameters the DC API supports. `DcApiVerifier`
+builds the request of each offered protocol only if it is offered, a typed one directly as DCQL and as ISO
+(`RequestedPresentation.toDeviceRequest()`, with purpose hints), and checks every combination before creating any nonce,
+key, or stored request. The registration certificate (WRPRC) is given once, as `RelyingPartyRegistrationCertificate`,
+whose JWT goes into `verifier_info` and whose CWT into `euWrprc`. If `DcApiVerifier` authenticates the reader, i.e. its
+key material has a certificate and the request exactly one expected origin, it signs `readerAuth` for each document
+request, and with a `deviceRequestInfo` `readerAuthAll` too, the only signature covering it. Otherwise wallets see the
+use cases as unauthenticated.
+
 OpenID4VP request construction shared by redirect and DC API transports belongs in `OpenId4VpRequestFactory`.
 Transport-specific request-object claims, response codecs, origin checks, encryption, and ISO session-transcript
 calculation remain in `vck-openid`. A direct ISO Device Retrieval response is a `DeviceResponse`, not an OpenID4VP
@@ -182,7 +227,8 @@ calculation remain in `vck-openid`. A direct ISO Device Retrieval response is a 
 
 Platform-neutral request/response models and codecs belong in `openid-data-classes`. Android `Bundle` conversion,
 Apple framework objects, activity/extension lifecycle, and other SDK-specific adaptation stay in wallet applications.
-In particular, do not add Android or Apple framework dependencies to VC-K for DC API integration. The iOS-specific
+In particular, do not add Android or Apple framework dependencies to VC-K for DC API integration; generic Apple
+framework adapters (keys, certificates) live only in `vck-ios`. The iOS-specific
 pre-request summary is a serializable wire model rather than an Apple framework type, so it remains common code while
 being explicitly named `IosDcApiMdocPreRequestSummary`.
 
@@ -202,7 +248,9 @@ through `LibraryInitializer.registerExtensionLibrary()`. Metadata-derived scheme
 produces an `ExtractedVcJwt`/`ExtractedSdJwt`/`ExtractedIsoMdocCredentialScheme`. Both paths coexist by design; do not
 replace one with the other. ISO metadata claim paths must already include their namespace; the derived scheme
 sets `isoClaimPathsAreQualified` so both required-claims validation and issuer configurations preserve them unchanged.
-Code-defined ISO schemes can opt in too; otherwise relative paths are qualified with `isoNamespace`.
+Code-defined ISO schemes can opt in too; otherwise relative paths are qualified with `isoNamespace`. Likewise, VC-JWT
+metadata claim paths must start at the root of the VC (e.g. `["credentialSubject", "given_name"]` or `["issuer"]`), and
+the derived scheme sets `vcJwtClaimPathsAreQualified`; otherwise relative paths are qualified with `credentialSubject`.
 
 `AttributeIndex` coordinates scheme lookup, resolving from its registered `schemeSet` first, then through the
 registries, then through a fallback scheme. `CredentialMetadataRegistry` is its extension boundary:
@@ -232,8 +280,7 @@ is used instead of Kotlin's inline `Result` for Swift-friendly public APIs, and
 [Signum](https://github.com/a-sit-plus/signum) provides crypto, ASN.1, JOSE, and COSE types.
 
 The primary application entry points are `HolderAgent` and `IssuerAgent`, following the
-[W3C VC Data Model](https://w3c.github.io/vc-data-model/) nomenclature. Verifiers validate with `CredentialValidator`;
-the deprecated `VerifierAgent` only remains for migration.
+[W3C VC Data Model](https://w3c.github.io/vc-data-model/) nomenclature. Verifiers validate with `CredentialValidator`.
 
 ### Credential Formats
 
@@ -247,6 +294,22 @@ VC-K supports three main credential families:
   CBOR/COSE-backed structures use types such as `IssuerSignedItem`, `Document`, `DeviceRequest`, and
   `MobileSecurityObject`. ISO version and digest fields use typed values while serializers preserve the specified
   CBOR representation.
+
+Claim paths are OpenID4VP claims path pointers (`DCQLClaimsPathPointer`, OpenID4VP 1.0 §7), and processing one yields
+`DCQLSelectedClaim`s at concrete paths. `OpenId4VciClaimsPathPointer`, `SdJwtTypeMetadataClaimInformationPath`, and
+`WrpClaimPathSegment` are the wire types of their modules. ISO mDoc data elements are `MdocClaimReference`s (name space
+and data element identifier), never paths. Verifiers request credentials as `RequestedCredential.SdJwt`, `VcJwt`, or
+`Mdoc`, each with a `ClaimSelection` of `JsonClaimReference`s (VC-JWT paths from the root of the VC) or
+`MdocClaimReference`s, combined into a `RequestedPresentation` of `RequestedCredentialSet`s;
+`CredentialPresentationRequestBuilder` turns them into a DCQL query, and `RequestedPresentation.toDeviceRequest()` into
+an ISO `DeviceRequest` of ISO/IEC DIS 18013-5:2026: credential sets become use cases, claim alternatives become
+alternative data elements, `multiple` becomes `uniqueDocSetRequired = !multiple`, and trusted authorities become
+`issuerIdentifiers`. Both reduce to the same
+helpers in `openid-data-classes` (`ItemsRequest.ofCombinations`, `DeviceRequest.forUseCases`), which the DCQL to ISO
+conversion (`toIso180137AnnexCDeviceRequest`) uses too. The deprecated
+`RequestOptionsCredential` only converts to a `RequestedCredential` (`toRequestedCredential`). Read the claims and
+disclosures of an SD-JWT through `SdJwtDecoded`. Do not add JSONPath: no implemented specification uses it, and
+draft-ietf-oauth-sd-jwt-vc-19 §5.6.1.2 rejects it for its complexity and security concerns.
 
 Feature work often needs tests across at least one core agent flow and one protocol flow. For example, a disclosure
 selection change may touch `vck` DCQL matching and `vck-openid` OpenID4VP response validation.
@@ -267,7 +330,20 @@ CredentialPresentationRequest (DCQL or ISO Device Retrieval)
 
 Wire/query models live in `openid-data-classes`; matching, submission validation, and presentation creation live in
 `vck`; OpenID protocol projection and validation live in `vck-openid`. Keep the request and its typed matching result
-together through user selection so repeated ISO document requests and DCQL submission rules are not lost.
+together through user selection so repeated ISO document requests and DCQL submission rules are not lost: both holder
+matching results hold their request, and offer its choices (`HolderDCQLQueryMatchingResult.credentialSets`,
+`HolderIsoDeviceRetrievalQueryMatchingResult.useCases`) and a `toSubmission` of the chosen ones.
+
+ISO Device Retrieval follows the module split of DCQL. The rules of a `DeviceRequest` (use cases, alternative data
+elements, issuer identifiers) live in `openid-data-classes` (`DeviceRequestMatching.kt` in `at.asitplus.iso`), over
+`IsoMdocCredential`, the counterpart of `DCQLCredential`: matching (`findDocRequestMatches`, keeping a failure per
+credential and document request), the use cases (`checkUseCaseRequirements`), the exact disclosure a holder submits
+(`ItemsRequest.checkDisclosure`), and the verifier's response check (`checkAcceptedDocuments`). Change them there for
+both sides at once. Document requests are identified by `DocRequestId`, their position in `docRequests`, above the
+wire only: `UseCase.documentSets` keeps the CDDL's unsigned integers. In `vck`, `DeviceRequestAdapter`, the
+counterpart of `DCQLQueryAdapter`, only adapts stored credentials and response documents to `IsoMdocCredential`
+(computing the authority key identifiers of their `x5chain`), and turns a submission into `IsoPresentationParameters`
+with their ZK metadata.
 
 
 ### ISO mDoc Zero-Knowledge Proofs
@@ -350,10 +426,13 @@ a credential that only fails checks the policy may relax (`isIntactCredential`),
   A registered scheme supplies metadata even with empty or entirely optional claim descriptions; it then declares
   no mandatory claims and the check passes. Presentations disclose selectively, so the check does not apply to
   presented credentials.
-- A received credential is validated once, by the `HolderAgent` that stores it, with its key and validator: protocol
-  clients only decrypt and decode it into a `ReceivedCredential`, and one that can not be decoded is prepared as
-  rejected (`HolderAgent.rejectUndecodable`) instead of failing its batch. The stored credential is the validated one,
-  e.g. the `IssuerSigned` decoded from the issuer's bytes, which keeps every signed byte.
+- A received credential is validated once, by the `HolderAgent` that stores it, with its validator and bound to a
+  proof key of its request (`expectedHolderKeys`, OpenID4VCI 1.0, 8.3): protocol clients only decrypt and decode it
+  into a `ReceivedCredential`, and one that can not be decoded is prepared as rejected (`HolderAgent.rejectUndecodable`)
+  instead of failing its batch. A credential whose issuer requires no key binding (OpenID4VCI 1.0, 12.2.4) is
+  validated under `HolderBindingPolicy.RequireNoKey`, which still runs and rejects every holder-bound credential. The
+  stored credential is the validated one, e.g. the `IssuerSigned` decoded from the issuer's bytes, which keeps every
+  signed byte.
 - Legacy entry points (`HolderAgent.storeCredential`, `ProofValidator.validateProofExtractSubjectPublicKeys`,
   `AttestationBasedClientAuthenticationService.authenticateClient`, `AuthorizationRequestValidator`, the legacy
   results of the OpenID4VP verifiers) delegate to the new validation under a compatibility policy or the configured
@@ -388,7 +467,9 @@ work with any HTTP stack. Code is placed by where its output goes:
 
 - Everything inside a request or response body stays in the parameter builders `OAuth2Client` and `OpenId4VciClient`,
   and in `OpenId4VpHolder` and `RequestParser` for OpenID4VP: PKCE, JAR, scope and authorization details, credential
-  request proofs, key attestations, encryption, request object parsing and decryption, presentations.
+  request proofs, key attestations, encryption, request object parsing and decryption, presentations. The proof
+  creators take the key of every credential request, also of a retry, from a `ProofKeySupplier`, as a key may be in
+  only one key attestation (TS3, 2.2.2.1).
 - Everything that ends up in an HTTP header or depends on HTTP responses lives in `OAuth2ProtocolClient`,
   `OpenId4VciProtocolClient` and `OpenId4VpProtocolClient`: `Authorization`, DPoP proofs and nonces, client
   attestation and its PoP, attestation challenges, retries, and response parsing, e.g. the `redirect_uri` in the
@@ -445,6 +526,18 @@ the integrator's controllers, e.g. `Cache-Control: no-store`, `DPoP-Nonce`, `OAu
 VC-K uses Signum for crypto, ASN.1, JOSE, and COSE types. Do not introduce parallel crypto representations unless an
 external API requires an adapter. Application-facing signing hooks usually flow through `KeyMaterial`, `Signer`, or
 specific signing/verification function types.
+
+A holder may bind every credential to its own key. `HolderAgent` and `VerifiablePresentationFactory` find the key of a
+credential with a `HolderKeyResolver`, from the key the credential is bound to (`StoreEntry.holderKey()`), and sign
+each presentation with it, e.g. the KB-JWT with the key in `cnf` (SD-JWT VC, 2.2.2.3). `HolderKeyResolver.single`
+serves a holder with one key.
+
+A VC-JWT is bound to a key only through a `did:key` in `sub`; any other subject identifier, including a JWK
+thumbprint, is no key binding, and `StoreEntry.holderKey()` is `null` for it. Credential validation checks the binding
+with that same key: under `HolderBindingPolicy.RequireExpectedKey`, the key of the `did:key` has to be one of the
+expected keys, so a VC-JWT with another `sub` is rejected, while `HolderBindingPolicy.RequireNoKey` accepts it as
+unbound. Storage checks that the holder's `HolderKeyResolver` resolves the key the credential is bound to, and a
+presentation is signed with the key resolved from it.
 
 Use `KmmResult` for public multiplatform APIs that need Swift-friendly result handling. Avoid replacing it with
 Kotlin's inline `Result` in public APIs. Use `catching` to produce `KmmResult`, and `catchingUnwrapped` when an internal
@@ -552,8 +645,10 @@ Useful focused tests:
 - Core agent and presentation flows:
   `vck/src/commonTest/kotlin/at/asitplus/wallet/lib/agent/Agent*Test.kt`
 - ISO Device Retrieval and Annex C:
-  `vck/src/commonTest/kotlin/at/asitplus/wallet/lib/agent/AgentIsoMdoc*Test.kt` and
-  `vck-openid/src/commonTest/kotlin/at/asitplus/wallet/lib/openid/{Iso180137AnnexCProtocolTest,IsoMdocDcapiResponseBuilderTest}.kt`
+  `vck/src/commonTest/kotlin/at/asitplus/wallet/lib/agent/{AgentIsoMdoc*,HolderIsoDeviceRetrieval}Test.kt`,
+  `vck/src/commonTest/kotlin/at/asitplus/wallet/lib/procedures/iso/DeviceRequestAdapterTest.kt`,
+  `openid-data-classes/src/commonTest/kotlin/at/asitplus/iso/{DeviceRequestUseCases,ItemsRequestCombinations}Test.kt`, and
+  `vck-openid/src/commonTest/kotlin/at/asitplus/wallet/lib/openid/{Iso180137AnnexCProtocolTest,IsoMdocDcapiResponseBuilderTest,DcApiVerifierIsoConversionTest,DcApiRequestOptionsTest}.kt`
 - OpenID4VP:
   `vck-openid/src/commonTest/kotlin/at/asitplus/wallet/lib/openid/OpenId4Vp*Test.kt`
 - OpenID4VCI:

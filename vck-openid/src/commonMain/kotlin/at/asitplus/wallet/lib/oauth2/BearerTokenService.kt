@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.oauth2
 
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
+import io.github.aakira.napier.Napier
 
 /**
  * Combines simple bearer tokens from [BearerTokenGenerationService] and [BearerTokenVerificationService].
@@ -20,9 +21,11 @@ class BearerTokenService(
         if (authorizationHeader.startsWith(OpenIdConstants.TOKEN_TYPE_BEARER, ignoreCase = true)) {
             val token = authorizationHeader.removePrefix(OpenIdConstants.TOKEN_PREFIX_BEARER).split(" ").last()
             generation.verifyAccessToken(token)
-                ?: throw OAuth2Exception.InvalidToken("access token not valid: $token")
+                ?: throw OAuth2Exception.InvalidToken("access token not valid")
+                    .also { Napier.v { "readUserInfo: access token not valid: $token" } }
         } else {
-            throw OAuth2Exception.InvalidToken("authorization header not valid: $authorizationHeader")
+            Napier.v { "readUserInfo: no Bearer access token in authorization header $authorizationHeader" }
+            throw OAuth2Exception.InvalidToken("authorization header not valid: no Bearer access token")
         }
 
 }

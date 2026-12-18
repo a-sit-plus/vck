@@ -4,6 +4,7 @@ import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.JarRequestParameters
 import at.asitplus.openid.RequestObjectParameters
 import at.asitplus.openid.RequestParametersFrom
+import at.asitplus.openid.decodeFromQuery
 import at.asitplus.signum.indispensable.josef.JweAlgorithm
 import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JweHeader
@@ -12,13 +13,13 @@ import at.asitplus.signum.indispensable.josef.JwsTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.toJwsFlattened
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
-import at.asitplus.openid.decodeFromQuery
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -33,7 +34,7 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
     val walletUrl = "https://example.com/wallet/${uuid4()}"
     val holderKeyMaterial = EphemeralKeyWithoutCert()
     val holderOid4vp = OpenId4VpHolder(
-        holder = HolderAgent(holderKeyMaterial),
+        holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)),
         randomSource = RandomSource.Default,
     )
     val verifierOid4vp = OpenId4VpVerifier(
@@ -43,10 +44,13 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
     val byReference = CreationOptions.SignedRequestByReference("https://example.com", "https://example.com")
 
     representations.forEach { representation ->
+        val requestedCredential = when (representation) {
+            PLAIN_JWT -> RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
+            SD_JWT -> RequestedCredential.SdJwt(ConstantIndex.AtomicAttribute2023)
+            ISO_MDOC -> RequestedCredential.Mdoc(ConstantIndex.AtomicAttribute2023)
+        }
         val reqOptions = OpenId4VpRequestOptions(
-            presentationRequest = CredentialPresentationRequestBuilder(
-                RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, representation)
-            ).toDCQLRequest()
+            presentationRequest = CredentialPresentationRequestBuilder(requestedCredential).toDCQLRequest()
         )
 
         "URL test $representation" {
@@ -62,15 +66,14 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
                 .shouldBe(params)
         }
 
-        @Suppress("DEPRECATION")
-        "Json test $representation" {
+"Json test $representation" {
             val authnRequest = joseCompliantSerializer.encodeToString(
                 verifierOid4vp.createAuthnRequest(reqOptions, byReference).getOrThrow()
                     .loadRequestObject.shouldNotBeNull().invoke(RequestObjectParameters()).getOrThrow().run {
                         JwsCompactTyped<AuthenticationRequestParameters>(this).payload
                     }
             )
-            val params = holderOid4vp.startAuthorizationResponsePreparation(authnRequest).getOrThrow().request
+            val params = holderOid4vp.prepareAuthorizationResponse(authnRequest).getOrThrow().request
                 .shouldBeInstanceOf<RequestParametersFrom.Json<AuthenticationRequestParameters>>()
 
             val serialized =
@@ -173,7 +176,7 @@ val AuthenticationRequestParameterFromSerializerTest by matrixSuite {
         val authnRequestUrl = verifierOid4vp.createAuthnRequest(
             OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
+                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                 ).toDCQLRequest()
             ),
             CreationOptions.SignedRequestByValue(walletUrl)

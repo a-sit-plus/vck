@@ -123,9 +123,7 @@ object BuildClientAttestationPoPJwt {
             nonce = nonce,
             challenge = nonce,
             issuedAt = issuedAt,
-        ).also {
-            Napier.d("Building client attestation PoP JWT: $it")
-        },
+        ),
         serializer = JsonWebToken.serializer(),
     ).getOrThrow()
 }

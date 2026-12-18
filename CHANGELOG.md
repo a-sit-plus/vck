@@ -1,5 +1,543 @@
 # Changelog
 
+Release 10.0.0:
+
+Removes JSONPath as a dependency, because OpenID4VP relies on DCQL paths only. Strengthens implementation of SD-JWT
+processing. Adds typed presentation requests (`RequestedCredential`, `RequestedPresentation`) with claims requested if
+available, claim alternatives, and credential sets, replacing the deprecated `RequestOptionsCredential`. Supports the
+extended device requests of ISO/IEC DIS 18013-5:2026 (use cases, alternative data elements, issuer identifiers) in the
+wallet and the verifier, with their rules in `openid-data-classes` and matches and submissions keyed by `DocRequestId`,
+like DCQL, and adds `DcApiRequestOptions` for typed requests over the Digital Credentials API. Adds a module for usage
+in Swift apps called `vck-ios`.
+
+- Core:
+    - Add `at.asitplus.wallet.lib.BuildProperties.vckVersion`, a compile-time constant generated from `artifactVersion`.
+    - Logs each step of the OpenID4VCI, OpenID4VP, OAuth 2.0, Digital Credentials API and RQES flows at level info,
+      with a summary of identifiers such as `client_id`, `grant_type` or credential configuration IDs, but without
+      secrets or personal data
+    - Logs the details of each step at level verbose, i.e. token requests and responses, authorization headers,
+      codes, PKCE verifiers, nonces, credentials, presentations and validation reports, and the reasons for rejected
+      tokens and grants: enable level verbose only where logs are protected like these secrets
+    - Exception messages, and so the `error_description` of OAuth 2.0 error responses, no longer contain access
+      tokens, `Authorization` headers, token requests, authorization or pre-authorized codes, PKCE verifiers or
+      credentials, which are logged at level verbose instead
+- iOS:
+    - Add module `vck-ios` and the root `Package.swift`, publishing `VckIos.xcframework` as Swift package from this
+      repository, moved from `a-sit-plus/vck-ios`, with its Swift code as target `VckIosSwift`: Adapters for `SecKey`,
+      `SecCertificate` and `NSData`, builders for `HolderAgent` and `OpenId4VpHolder`, factories with Swift default
+      arguments, `HttpExchange.run(as:)`, `SwiftCredentialStore`, and Swift wrappers for suspend callbacks. The Kotlin
+      package is now `at.asitplus.wallet.ios`, Swift names are unchanged. The product `VckIos` contains both
+      targets; `import VckIosSwift` imports the Swift adapters and re-exports `VckIos`. Tested in
+      `Tests/VckIosSwiftTests`, in CI by the `swiftRunner` of the test matrix
+    - Add `JoseCodec` and `CoseCodec` to encode and decode any serializable type from Swift, and `JwsCompactCodec` to
+      parse a compact JWS with any serializable payload
+    - Add `KotlinDefaults` for Swift with Kotlin's defaults that Swift can not construct (`mapStore`, `ephemeralKey`,
+      `ephemeralKeyWithSelfSignedCert`), and `DurationBridge` to pass seconds to `Duration` parameters
+    - BREAKING: Compared to `a-sit-plus/vck-ios`:
+        - Remove `VckSerializer`, use `JoseCodec` and `CoseCodec`, e.g.
+          `JoseCodec<IssuerMetadata>(serializer: IssuerMetadata.companion.serializer())`, and `JwsCompactCodec` for
+          compact JWS, e.g. `JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())`
+        - `OpenId4VpHolderBuilder`, `OpenId4VciClientAdapter` and `OpenId4VciClientDefaults` no longer have a
+          `remoteResourceRetriever` (see the removals below)
+        - Remove the deprecated `OpenId4VciClientAdapter(keyMaterial:loadKeyAttestation:...)`, use
+          `proofCreators: [JwtProofCreator(...), AttestationProofCreator(...)]`, its `service`, and the aliases
+          `WalletServiceAdapter` and `WalletServiceDefaults`
+        - `SubjectCredentialStoreAdapter` implements only `getCredentials` and `storeCredential(entry:)`, like
+          `SubjectCredentialStore`
+        - `OpenId4VciClientAdapter` has no `clientId` any more: pass it to `JwtProofCreator(keyMaterial:clientId:...)`,
+          which now requires it, and to `protocolClient(clientId:...)`, which no longer takes an `oauth2Client` (use
+          `OpenId4VciProtocolClient.create(vciClient:oauth2Client:...)` for that)
+        - Remove `OpenId4VciClientDefaults.keyMaterial` and `OpenId4VciProtocolClientDefaults.dpopKeyMaterial`, use
+          `KotlinDefaults.ephemeralKey`
+        - The demo `BasicWallet`, `BasicWalletFactory` and `WalletProviderClient` are not part of VC-K
+- Removals:
+    - Remove code elements deprecated in 9.0.0: `Verifier` and its legacy validation classes
+    - Remove `RemoteResourceRetrieverFunction` and `RemoteResourceRetrieverInput` as types and parameter values, e.g. in
+     `RequestParser` and `OpenId4VciClient`
+    - BREAKING: `csc-data-classes` no longer depends on `at.asitplus:jsonpath4k`
+    - BREAKING: Remove the constructor `JsonClaimReference(normalizedJsonPath: NormalizedJsonPath)`, use
+      `JsonClaimReference(DCQLClaimsPathPointer(...))`
+    - BREAKING: Remove `SdJwtTypeMetadataClaimInformationPath.process`, which no code in VC-K used;
+      `sd-jwt-type-metadata` no longer depends on `at.asitplus:jsonpath4k`
+    - BREAKING: No module depends on `at.asitplus:jsonpath4k` and its transitive `antlr-kotlin-runtime` any more, and
+      no XCFramework exports them. Applications that used them through VC-K must declare them
+- Validation:
+    - BREAKING: Replace the timeliness validators of credentials and their results (`VcJwsTimelinessValidator`,
+      `SdJwtTimelinessValidator`, `MdocTimelinessValidator`, `MobileSecurityObjectTimelinessValidator`,
+      `VcJwsTimelinessValidationDetails`, `SdJwtTimelinessValidationDetails`, `MdocTimelinessValidationDetails`,
+      `MobileSecurityObjectTimelinessValidationSummary`, `CredentialTimelinessValidationSummary`, `TimelinessIndicator`,
+      `EntityExpiredError`, `EntityNotYetValidError`) with `ValidityPeriod`: use the `validityPeriod` of a
+      `VerifiableCredentialJws`, `VerifiableCredentialSdJwt`, or `MobileSecurityObject`, and check it with
+      `ValidityPeriod.check(timeScope, artifact)`. `TimelinessValidation.details` is replaced by `validity`, the period
+      the `timeliness` check of a credential has been decided on. A VC-JWT is valid within the JWT's `nbf` and `exp`
+      and the credential's `issuanceDate` and `expirationDate`, which its semantics require to agree
+    - The timeliness of key and client attestations, signed issuer metadata, request objects, verifier attestations,
+      WRPRCs, WRPAC chains, and status list tokens is checked with a `ValidityPeriod` too: their `TimelinessException`
+      says "The <artifact> is expired" or "is not yet valid", and carries the whole validity period, as does the one
+      of a credential, which carried only the violated bound
+    - The validity of certificates in trust checks tolerates the `timeLeeway` of the `ValidationPolicy`, as the
+      timeliness checks of the artifacts they sign do: the signers of credentials, status list tokens, key and client
+      attestations, and verifier attestations, and the chains of WRPACs and WRPRCs, whose `timeliness` check used no
+      leeway either. Add the parameter `leeway` (`Duration.ZERO` by default) to `isTrustedBy`, `isValidAt`,
+      `isExpired`, and `isNotYetValid` of `X509Certificate`, and `timeLeeway` to `RelyingPartyValidator.clientTrust`
+- SD-JWT:
+    - Fix: `SdJwtDecoded.reconstructedJsonObject` holds the claims as RFC 9901, 7.1 step 3 processes them: empty
+      objects and arrays are kept, arrays nested in arrays and in array element disclosures are processed, and only
+      the top-level `_sd_alg` is removed. It is no longer nullable. `SdJwtDecoded` and the validation of SD-JWT VCs now
+      share one implementation
+    - Add `SdJwtDecoded.disclosuresByPath` (the position of each disclosed claim as a claims path pointer, counting no
+      decoy digests), `arraysWithElementDigests`, `disclosuresFor(pointers)` (the disclosures of the selected claims
+      with their ancestors and sub-claims), and `sdJwtSigned`. Add `StoreEntry.SdJwt.decoded`, derived from
+      `vcSerialized` on first use and not serialized
+    - BREAKING: `ValidatedCredential.SdJwtVc` is constructed from `credential` and `decoded: SdJwtDecoded`; its
+      `sdJwtSigned`, `reconstructedJsonObject`, and `disclosures` remain as properties, but are deprecated: read
+      `decoded.sdJwtSigned`, `decoded.reconstructedJsonObject`, and `decoded.validDisclosures` instead
+    - BREAKING: `SelectiveDisclosureItem.salt` is a `String`, the salt exactly as in the disclosure, as RFC 9901, 4.2.1
+      only requires a string: a disclosure whose salt is not base64url, e.g. contains `+`, `/`, `=`, or `.`, is no
+      longer rejected. The constructor taking a `ByteArray` salt base64url-encodes it
+    - Fix: A disclosure whose salt or claim name is not a JSON string, e.g. a number, a boolean, or `null`, is rejected
+      (RFC 9901, 4.2.1) instead of being read as its text
+- Status lists:
+    - Add: `DefaultZlibService` compression with fixed Huffman codes and back-references (RFC 1951), as Token Status
+      List draft 21 section 4.1 recommends, instead of emitting only stored blocks. Data that does not compress is still
+      emitted as stored blocks.
+- `vck-longfellow`:
+    - Upgrade to Multipaz 0.102.0, which moves its Longfellow ZK backend to the more efficient Rust port (accessed
+      through JNA). This also fixes Android x86_64 builds of `vck-longfellow`, which previously bundled an incorrect
+      32-bit binary for x86_64.
+    - Re-enable the Android tests of `vck-longfellow` in the CI test matrix.
+- Build:
+    - Raise the JVM target to Java 21, because Multipaz 0.102.0 now builds its JVM artifacts for Java 21. Android
+      targets stay on Java 17.
+- OAuth 2.0:
+    - BREAKING: Remove the constructor parameter `supportedSigningAlgorithms` of `SimpleAuthorizationService`
+    - Remove support for [OAuth 2.0 Token Exchange](https://datatracker.ietf.org/doc/html/rfc8693) in `TokenService`,
+      `SimpleAuthorizationService`, `OAuth2KtorClient` and `OAuth2ProtocolClient`. Deprecate what remains of its API:
+      `TokenService.tokenExchange`, `OAuth2ProtocolClient.requestTokenWithTokenExchange`,
+      `OAuth2KtorClient.requestTokenWithTokenExchange` and `OAuth2Client.AuthorizationForToken.TokenExchange`
+    - `SimpleAuthorizationService` answers unknown grant types, Token Exchange included, with `unsupported_grant_type`
+      instead of `invalid_request`
+    - Add `TokenIntrospectionResponse.additionalClaims`: members that RFC 7662 does not define, e.g. user claims,
+      (de)serialized as top-level members of the response, which were dropped on parsing before.
+    - Remove support for calling user info endpoints in `OAuth2ProtocolClient`, `OAuth2KtorClient` and `HttpExchange`,
+      as this functionality for using a remote authorization server for the OpenID4VciServer has been migrated to
+      call token introspection instead.
+    - `RemoteOAuth2AuthorizationServerAdapter.getUserInfo` reads the user claims from the token introspection response,
+      or loads them with the new constructor parameter `loadOidcUserInfo` (`LoadOidcUserInfoFun`)
+    - Do not turn back the clock 3 minutes when issuing proofs for DPoP and others
+- OpenID for Verifiable Presentations client:
+    - BREAKING: `RequestParser` no longer fetches request objects passed by reference in `request_uri`:
+      `parseRequestParameters` fails with `InvalidRequest` for a request referencing its request object only in
+      `request_uri`. Wallets fetch such request objects with `OpenId4VpProtocolClient.prepareAuthorizationResponse`.
+- Trust List filtering:
+    - In `LoteProfile` deprecate members `statusDeterminationApproach`, `schemeCommunityRules` and `schemeCountryCode`,
+      and don't validate their values as it has never been required by the specification.
+    - Add `VerifyLoTE` (`VerifyLoTEFun`), verifying a List of Trusted Entities as published, i.e. a compact JAdES
+      baseline B signed JWS, against the pinned certificates the scheme operator publishes for its lists, before
+      returning the `ListOfTrustedEntities` for `LoTEFilterService` or `LoTETrustAnchorProvider`. It requires the
+      Organization of the signing certificate to be a `SchemeOperatorName` of the list, rejects a list whose
+      `NextUpdate` is in the past, and optionally one with a lower `LoTESequenceNumber` than the list in force
+- DCQL:
+    - Fix: `DCQLCredentialQueryIdentifier` and `DCQLClaimsQueryIdentifier` accept only ASCII letters and digits besides
+      `_` and `-`, reading the "alphanumeric" characters of OpenID4VP 1.0, 6.1 and 6.3 as ALPHA and DIGIT of RFC 5234,
+      instead of every Unicode letter and digit, e.g. `ä`
+    - `DCQLCredentialQueryIdentifier.toString()` is the identifier itself, e.g. in error messages
+    - Fix: Every claims query of a claim combination has to match, also several queries of one claim, e.g. with
+      different `values`, instead of only the first query of each claim: OpenID4VP 1.0 has no rule to ignore duplicate
+      claims queries, which its drafts had. An mdoc presentation returns a data element selected by several claims
+      queries once (ISO/IEC 18013-5:2021, 8.3.2.1.2.2)
+    - Fix: A holder matches DCQL claims queries on the claims of an SD-JWT VC as RFC 9901, 7.1 processes them
+      (`SdJwtDecoded.reconstructedJsonObject`), without `_sd` and `_sd_alg` and with empty objects and arrays, and
+      presents the disclosures of exactly the selected claims with their ancestors and sub-claims (RFC 9901, 7.2;
+      OpenID4VP 1.0, 6.4, 7.3). It no longer discloses another element of an array claim whose issuer added decoy
+      digests to it, or that contains an object without disclosed claims, than the one requested. A stored SD-JWT
+      that can not be processed matches no credential query, instead of one without claims, and no longer keeps the
+      other credentials from being matched: `CredentialToJsonConverter.toJsonElement` throws for it
+    - Fix: `DCQLQueryAdapter.checkAcceptedSubmissions` accepts SD-JWT VC claims requested by an index into an array
+      that, as issued, contains array element digests, checking the index as a wildcard: the position of a disclosed
+      element can not be determined, as withheld elements and decoys can not be told apart (RFC 9901, 4.2.5). An index
+      into another array is still checked at its position
+    - A credential not satisfying any combination of claims queries fails with an `IllegalArgumentException` naming
+      the credential query, with the failure of each combination, instead of a `NoSuchElementException`
+    - BREAKING: Fix: `trusted_authorities` of type `aki` match a VC-JWT in the verifier's check (`DCQLQueryAdapter`)
+      too, by the certificates of the `x5c` of its JWS header the validation vouches for, see
+      `ValidatedCredential.issuerChain`, instead of no VC-JWT at all.
+      `ValidatedCredential.VcJwt` holds the VC-JWT as received, `signed`, instead of only its payload, which
+      `credential` still returns
+    - Fix: `trusted_authorities` of type `aki` match an mdoc whose `x5chain` is in the protected header of its
+      `IssuerAuth`, in the wallet's matching and in the verifier's check (`DCQLQueryAdapter`), instead of only one in
+      the unprotected header: "An mdoc reader should support the presence of the x5chain element in the protected
+      header" (ISO/IEC DIS 18013-5:2026, 12.3.4). The chain is read as signature validation reads it, from either
+      header, and not at all if both headers carry different chains
+    - Fix: In the verifier's check (`DCQLQueryAdapter`), `trusted_authorities` of type `aki` match only the
+      certificates the validation vouches for, the new `ValidatedCredential.issuerChain`: the path of the transported
+      chain the issuer trust check authenticated, i.e. the signing certificate alone if it is listed itself, instead
+      of every transported certificate, which anyone can add to the unsigned `x5chain` of an mdoc. Under
+      `TrustPolicy.IntegrityOnly`, the whole transported chain
+    - Fix: `DCQLQuery.toIso180137AnnexCDeviceRequest()` fails for what an ISO `DeviceRequest` can not express, instead
+      of requesting more or other than the query: `credential_sets` that are all optional, a credential set with an
+      option contained in another one, which ISO can not satisfy, as "Exactly one DocumentSet has to be satisfied",
+      `trusted_authorities` of another type than `aki`, and expected claim `values` of a claims query that counts.
+      `credential_sets` are use cases (ISO/IEC DIS 18013-5:2026, 10.2.5) with the new `DeviceRequest.forUseCases`, in
+      version 1.1, unless they only require every credential query; credential queries no set requests are left out.
+      `multiple` is `uniqueDocSetRequired = !multiple`, which is always set, and `trusted_authorities` of type `aki` are
+      the `issuerIdentifiers` (ibid., 10.2.4). `claim_sets` are requested as alternative data elements (ISO/IEC DIS
+      18013-5:2026, 10.2.4) with the new `ItemsRequest.ofCombinations`: the data elements all options share and the
+      first option are requested, the data element of the first option with the other options as its alternatives, e.g.
+      `age_over_18` with the alternative `birth_date`. An option contained in every other one is requested alone, as the
+      verifier accepts it, e.g. the required claims of claims requested if available, as ISO can not mark a data element
+      as optional. A first option with several data elements apart from the shared ones fails if another option has
+      any, e.g. `[given_name, family_name]` and `[full_name]`, as ISO replaces each requested data element on its own
+      (ibid., 10.2.8 step 1d), so that a response could keep `given_name` and replace only `family_name`, which is none
+      of the options. Alternative data elements are retained like the data element they are alternatives to, so claims
+      queries retaining them differently fail. A data element queried twice is requested once, retained if any of its
+      claims queries retains it. Only the claims queries of the `claim_sets` options the `DocRequest` can be answered
+      with count for `intent_to_retain` and expected `values`, as the others request nothing (OpenID4VP 1.0, 6.4.1):
+      not those no option references, nor, if only the option every other one contains is requested, those of the
+      others. `DcApiVerifier.createAuthnRequest` converts the request for ISO/IEC 18013-7 Annex C
+      before creating any request, so a query that can not be converted creates no nonce, ephemeral key, or stored
+      request for any exchange protocol
+    - BREAKING: `DCQLClaimsPathPointer.query` returns a `List<DCQLSelectedClaim>`, each selected claim with its
+      `value` and its concrete `path`, a `DCQLClaimsPathPointer` of names and indices (OpenID4VP 1.0, 7.1), instead of
+      a JSONPath `NodeList`. `DCQLClaimsQueryResult.JsonResult.nodeList` is replaced by `selectedClaims`, and
+      `DCQLClaimsPathPointerSegment.query` is removed, as processing a claims path pointer needs the whole selection
+    - BREAKING: `HolderDCQLQueryMatchingResult` holds the `dcqlQuery` it matches, a new constructor parameter, which
+      `HolderAgent` sets. Deprecate `toDefaultSubmission(dcqlQuery)` in favor of `toDefaultSubmission()`
+    - Add `HolderDCQLQueryMatchingResult.credentialSets`, the credential sets of its DCQL query with whether the
+      holder can satisfy each option, for wallets to let the End-User choose options and optional sets
+      (OpenID4VP 1.0, 6.4.2, 6.4.3), and `toSubmission(selection)`, the submission of the option chosen for each set
+      in `selection`, a map of these sets to their options, which may leave out an optional set.
+      `toDefaultSubmission` is the selection of the first satisfiable option of each required set, as before
+- ISO mdoc:
+    - BREAKING: Data elements to present are `MdocClaimReference`s (name space and data element identifier,
+      ISO/IEC 18013-5:2021, 8.3.2.1.2.1) instead of JSONPath `NormalizedJsonPath`s of two names, in
+      `IsoPresentationParameters.claims` and `IsoMdocZkBackend.generate(requestedClaims)`
+    - BREAKING: Remove `NormalizedJsonPath.toIsoNamespaceAttribute()`. A requested claim can no longer have another
+      shape than a name space and a data element identifier, so none is ignored with a warning any more
+    - BREAKING: `RequestOptionsCredential` with the representation `ISO_MDOC` reads its `attributePaths` and
+      `optionalAttributePaths` once, as `requestedMdocClaims` and `requestedOptionalMdocClaims`
+      (`MdocClaimReference`s): a pointer holds a data element identifier in the `isoNamespace` of the credential
+      scheme, or a name space and a data element identifier (ISO/IEC 18013-5:2021, 8.3.2.1.2.1). Any other pointer,
+      e.g. one with three names or an index, fails constructing the `RequestOptionsCredential`. `toDocRequest()` no
+      longer ignores pointers with three or more names, and the DCQL query of `CredentialPresentationRequestBuilder`
+      no longer puts a data element identifier into the name space `mdoc` when the credential scheme has no
+      `isoNamespace`. Remove `DCQLClaimsPathPointer.toIsoMdocClaimPath(scheme)` and
+      `DCQLClaimsPathPointer.toSingleItemsRequest()`
+    - `RequestOptionsCredential.toDocRequest()` fails for another representation than `ISO_MDOC`. A data element
+      requested twice, e.g. once with and once without its name space, is requested once. It still requests only the
+      data elements of `attributePaths`, as a `DocRequest` marks no data element as optional (ISO/IEC 18013-5:2021,
+      8.3.2.1.2.1)
+    - BREAKING: The mdoc request classes reject what the CDDL of ISO/IEC DIS 18013-5:2026, 10.2 does not allow, also
+      when decoding: a `DeviceRequest` without `docRequests`, with an empty `readerAuthAll`, with `deviceRequestInfo`
+      or `readerAuthAll` in a version below 1.1, or with a use case referencing a document request that does not
+      exist; an `ItemsRequest` without name spaces, or with alternatives for a data element it does not request; an
+      `ItemsRequestList` without data elements; empty `alternativeDataElements` or `issuerIdentifiers` of
+      `DocRequestInfo`; an `AlternativeDataElementsSet` without alternative sets or with an empty one; empty
+      `useCases` of `DeviceRequestInfo`; a `UseCase` without document sets, with an empty one, or with empty
+      `purposeHints`. Add `IsoConstants.VERSION_1_0` and `VERSION_1_1`, and the purposes of
+      `UseCase.PURPOSE_CONTROLLER_ISO` (`PURPOSE_IDENTITY_VERIFICATION`, `PURPOSE_DRIVING_PRIVILEGE_VERIFICATION`,
+      `PURPOSE_AGE_VERIFICATION`)
+    - The holder answers alternative data elements and issuer identifiers of an ISO `DocRequest` (ISO/IEC DIS
+      18013-5:2026, 10.2.4): it discloses each requested data element, or, if the credential lacks it, the first of
+      its alternative element sets the credential has, each data element once, but leaves out requested data elements
+      that an alternative element set replacing another one makes unnecessary, e.g. `given_name` if `full_name`
+      replaces a missing `family_name` and `given_name` too, and matches only credentials with a
+      certificate in the `x5chain` of their `IssuerAuth` whose authority key identifier is one of the
+      `issuerIdentifiers`. `DocRequestMatch.disclosedItems` are the data elements to disclose
+    - BREAKING: The holder follows the use cases of an ISO `DeviceRequest` (ISO/IEC DIS 18013-5:2026, 10.2.5):
+      `HolderIsoDeviceRetrievalQueryMatchingResult` holds the `deviceRequest` it matches, a new constructor parameter,
+      which `HolderAgent` sets, and gains `useCases` with their purpose hints and whether the holder can satisfy each
+      document set, and `toSubmission(selection)` for the document set the End-User chooses for each use case to
+      present, a map of these use cases to their document sets. `toDefaultSubmission()` presents the first satisfiable
+      document sets of the mandatory use cases, or, without one, of the first satisfiable use case, and every matching
+      credential of a `DocRequest` whose `uniqueDocSetRequired` is `false`. A submission, also one the wallet builds,
+      has to satisfy exactly one document set of each use case it satisfies, as "Exactly one DocumentSet has to be
+      satisfied", and the default submission takes a later choice to avoid satisfying several. It may disclose, for each
+      requested data element, the element or one of its alternative element sets, e.g. a later one, instead of exactly
+      those the holder selects itself, but nothing else
+    - BREAKING: `AuthenticatedReader` gains `deviceRequestInfoAuthenticated`: whether a `readerAuthAll` signature,
+      the only one whose payload contains the `deviceRequestInfo` (ISO/IEC DIS 18013-5:2026, 12.5.4), covers it.
+      `RelyingPartyValidator` fails `requestData` of a device request with a `deviceRequestInfo`, e.g. use cases, that
+      only the `readerAuth` of its document requests authenticates, like one with unauthenticated document requests
+    - The WRPRC check of an ISO `DocRequest` also requires the data elements of its alternative element sets to be
+      registered, as the mdoc may return any of them instead of the requested data element (ISO/IEC DIS
+      18013-5:2026, 10.2.4)
+    - BREAKING: Fix: `DocRequestInfo.docResponseEncryption` is a `ByteStringWrapper<EncryptionParameters>`, encoded as
+      `EncryptionParametersBytes`, a tag-24 byte string (ISO/IEC DIS 18013-5:2026, 10.2.4), instead of a map
+    - Add the rules of an ISO `DeviceRequest` to `openid-data-classes`, like those of a `DCQLQuery`, over the new
+      `IsoMdocCredential` (docType, issuer-signed items by `ElementReference`, authority key identifiers):
+      `DeviceRequest.findDocRequestMatches` (a `DeviceRequestMatchingResult` of one `KmmResult<DocRequestMatch>` per
+      credential and document request, failures included), `requestedUseCases`, `checkUseCaseRequirements`,
+      `checkAcceptedDocuments`, and `ItemsRequest.match`, `checkDisclosure`, `isAnsweredBy`. Document requests are
+      identified by `DocRequestId`, their position in `docRequests`; `DocRequestSubmissionOption` is a credential
+      chosen for one, with the data elements to disclose, serialized as `[namespace, dataElementIdentifier]` arrays
+      with the new `ElementReference.ArraySerializer`
+    - BREAKING: The holder matches an ISO `DeviceRequest` by `DocRequestId`, like a DCQL query by credential query
+      identifier: `HolderIsoDeviceRetrievalQueryMatchingResult(deviceRequestMatchingResult, credentials,
+      deviceRequest)` holds the `DeviceRequestMatchingResult` of the new `DeviceRequestAdapter.select`, which keeps a
+      failure for each credential that does not match, e.g. one that is not an ISO mdoc, instead of
+      `queryMatchingResult`, and `docRequestMatches`, a map of `DocRequestSubmissionOption`s by `DocRequestId`, instead
+      of the positional `documentMatches`. `HolderDocumentSet.docRequestIds` replaces `docRequestIndices`. Remove
+      `IsoDeviceRetrievalQueryMatchingResult`, `IsoDeviceRetrievalCredentialMatch` and `IsoDeviceRetrievalClaimMatch`:
+      the data elements to disclose and their values are the `ElementReference`s and `IssuerSignedItem`s of
+      `DocRequestMatch.disclosedItems`
+    - BREAKING: The holder submits an ISO Device Retrieval presentation by `DocRequestId`, like a DCQL presentation by
+      credential query identifier: `HolderIsoDeviceRetrievalQueryMatchingResult.toSubmission` and
+      `toDefaultSubmission` return a `Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>`, which
+      `CredentialPresentation.IsoDeviceRetrievalPresentation.docRequestSubmissions` and
+      `CredentialPresentationRequest.IsoDeviceRetrieval.toCredentialPresentation(docRequestSubmissions)` take instead
+      of `submissions`, a flat list of `DeviceRequestCredentialDisclosure`s, which is removed. Its JSON is an object
+      of the document request positions, each with its options, their data elements as
+      `[namespace, dataElementIdentifier]` arrays. `DeviceRequestAdapter.createPresentationParameters` checks the
+      submission, now also rejecting a document request submitted without a credential. Remove
+      `MdocClaimReference.ArraySerializer`, see `ElementReference.ArraySerializer`
+    - BREAKING: ISO Device Retrieval matching and submission follow DCQL; migrate the released ISO types:
+        - `IsoDeviceRetrievalQueryMatchingResult.documentMatches` is
+          `DeviceRequestMatchingResult.docRequestMatchingResults`, or `docRequestMatches` for the matches only
+        - `IsoDeviceRetrievalCredentialMatch(credentialIndex, requestedClaims)` is a `Pair<UInt, DocRequestMatch>` of
+          the index of the credential and its match in `DeviceRequestMatchingResult.docRequestMatches`
+        - `IsoDeviceRetrievalClaimMatch(namespace, claimName, claimValue)` is an `ElementReference` and its
+          `IssuerSignedItem` in `DocRequestMatch.disclosedItems`
+        - `HolderIsoDeviceRetrievalQueryMatchingResult.queryMatchingResult` and `documentMatches` are
+          `deviceRequestMatchingResult` and `docRequestMatches`, its first constructor parameter is
+          `deviceRequestMatchingResult`
+        - `DeviceRequestCredentialDisclosure(docRequestIndex, credential, disclosedAttributes)` is a
+          `DocRequestSubmissionOption(credential, disclosedElements)` under `DocRequestId(docRequestIndex)` in a map
+        - `HolderDocumentSet.docRequestIndices` is `docRequestIds`
+        - `CredentialPresentation.IsoDeviceRetrievalPresentation.submissions` is `docRequestSubmissions`
+- OpenID for Verifiable Presentations verifier
+    - An ISO mdoc request whose WRPRCs have different subjects keeps its WRPRCs: each is validated and reported, and
+      returned in `untrustedRegistrations`. A WRPRC that does not link to the WRPAC fails its own `linkage`, no
+      longer `registration`. WRPRCs that all link, but have different subjects, still fail `registration`, now
+      reported as having different subjects rather than identifying different relying parties, as one relying party
+      can be registered with several identifiers (ETSI TS 119 475 V1.2.1, B.2.2). The shared subject stands in for
+      the association of the WRPAC of an intermediary to one relying party (CIR (EU) 2025/848, Annex I, point 16, as
+      amended by CIR (EU) 2026/1730), which ETSI TS 119 411-8 V1.1.1 defines no field for
+    - Fix: `OpenId4VpRequestOptions` rejects `verifier_info` whose `credential_ids` are empty or reference no credential
+      query, as they are, if present, "A non-empty array of strings each referencing a Credential requested by the
+      Verifier" (OpenID4VP 1.0, 5.1). The wallet's `AuthorizationRequestValidator` rejects such requests with
+      `invalid_request`
+    - Fix: `DcApiVerifier` accepts an ISO/IEC 18013-7 Annex C response only if every document request is answered by
+      its own accepted document that returns each requested data element issuer-signed, instead of by any accepted
+      document of the requested docType: the mdoc may withhold requested data elements (ISO/IEC 18013-5:2021,
+      8.3.2.1.2.2), but VC-K requests only those it requires. Documents are assigned to requests regardless of their
+      order, so two requests of one docType need two documents
+    - `DcApiVerifier` signs `readerAuthAll` over an ISO/IEC 18013-7 Annex C request with a `deviceRequestInfo`, e.g.
+      use cases, the only signature that covers it (ISO/IEC DIS 18013-5:2026, 12.5.4), so that wallets accept the use
+      cases as authenticated, and keeps the `readerAuth` of every document request for mdocs of ISO/IEC 18013-5:2021
+    - Add `DcApiRequestOptions` for `DcApiVerifier.createAuthnRequest`, with a typed `RequestedPresentation` or a raw
+      DCQL query or ISO `DeviceRequest` (`DcApiPresentationRequest`), built for each offered exchange protocol only:
+      a typed request is its DCQL query for OpenID4VP, and its `RequestedPresentation.toDeviceRequest()` for ISO/IEC
+      18013-7 Annex C, with the purpose hints of its credential sets. `responseMode` is `dc_api.jwt` by default (HAIP
+      1.0, 5.2). Deprecate `DcApiVerifier.createAuthnRequest(OpenId4VpRequestOptions, …)`, which converts its options
+      with the new `DcApiRequestOptions.from`. That fails for a `responseUrl`, a `responseType` other than `vp_token`,
+      and `verifierInfo` other than a `registration_cert`, which the DC API does not support (OpenID4VP 1.0, A.2), and
+      moves the WRPRC of `euWrprc` and `verifierInfo` into `registrationCertificate`. `populateClientId` is ignored, as
+      only signed requests have a `client_id`. A raw ISO `DeviceRequest` offered over OpenID4VP fails, instead of
+      sending an OpenID4VP request without a query
+    - Add `OpenId4VpRequestOptions.registrationCertificate`, a `RelyingPartyRegistrationCertificate` with the JWT and
+      the CWT of the relying party's WRPRC (ETSI TS 119 475 V1.2.1, GEN-5.2.1-01), given in one place: the JWT is sent
+      in a `verifier_info` element of the format `registration_cert`, base64url-encoded (ETSI TS 119 472-2 V1.3.1,
+      OIDFVP-HAIP-COMMON-REQ-RO-15, RO-16), the CWT in the `euWrprc` of every document request of ISO/IEC 18013-7
+      Annex C. Requesting over a protocol without its encoding fails, as does a `registration_cert` in `verifierInfo`
+      or a CWT in `euWrprc` next to it. Deprecate `OpenId4VpRequestOptions.euWrprc` in favor of it, and
+      `OpenId4VpRequestOptions.verifierInfo`, as VC-K supports no other attestation in `verifier_info`
+    - BREAKING: `DcApiVerifier.createAuthnRequest` fails for `transactionData` offered over ISO/IEC 18013-7 Annex C,
+      whose `DeviceRequest` carries none, so that its response could not authorize the transaction (OpenID4VP 1.0,
+      5.1), before creating any request, instead of sending the Annex C request without it
+    - `DcApiVerifier` checks an Annex C response against the extended request (ISO/IEC DIS 18013-5:2026, 10.2.4,
+      10.2.5) with the new `DeviceRequestAdapter.checkAcceptedDocuments` in `vck`, the counterpart of
+      `DCQLQueryAdapter.checkAcceptedSubmissions`: the accepted documents answer document requests that satisfy the use
+      cases, exactly one document set of each satisfied one, every mandatory one and at least one, and each accepted
+      document answers its own one of these document requests, so that a response satisfying several document sets of
+      one use case, or with a document that answers none of them, fails (ISO/IEC DIS 18013-5:2026, 10.2.8 step 4); a
+      document answers a document request with each requested data element or all data elements of one of its
+      alternative element sets, and, with `issuerIdentifiers`, only if a certificate of its
+      `ValidatedCredential.issuerChain` has one of them as its authority key identifier. It adapts the accepted
+      `ValidatedPresentation.MdocDocument`s to `IsoMdocCredential`s and delegates to
+      `DeviceRequest.checkAcceptedDocuments` in `openid-data-classes`
+    - Fix: `OpenId4VpRequestOptions` accepts transaction data whose `credential_ids` reference only some of the
+      credential queries, e.g. not an optional one, as each of them only has to reference a requested credential
+      "that can be used to authorize this transaction" (OpenID4VP 1.0, 5.1). It still rejects `credential_ids` that
+      reference no credential query, and rejects empty `credential_ids` of any transaction data, a "Non-empty array"
+      (ibid.)
+    - Fix: Signed request objects carry the client identifier, with its prefix, as `iss` for every client identifier
+      prefix, as in the example of OpenID4VP 1.0, 5, instead of `https://self-issued.me/v2`, the value of `aud`.
+      Wallets ignore `iss` (ibid.). Deprecate `ClientIdScheme.issuerUri`, now always `null`, and the constructor
+      `ClientIdScheme.PreRegistered(clientId, redirectUri, issuerUri)`, which ignores `issuerUri`
+    - Fix: `client_metadata` no longer carries `redirect_uris` for the `redirect_uri` prefix, a parameter that wallets
+      ignore, as it is none of those OpenID4VP 1.0, 5.1 allows there
+- Trusted relying parties:
+    - WRPRC authorization exempts, besides `vct`, every root claim of an SD-JWT VC that must not be selectively
+      disclosed, with its sub-claims: `iss`, `nbf`, `exp`, `cnf`, `vct#integrity`, `aka_vcts`, and `status`
+      (draft-ietf-oauth-sd-jwt-vc-19, 2.2.2.3), since the holder can not withhold them. A request for e.g. `["iss"]` or
+      `["cnf", "jwk"]` no longer needs to be registered; `sub`, `iat`, and nested claims of these names still do
+    - Fix: An SD-JWT VC that selectively discloses a claim or an array element below one of these claims, e.g. in
+      `cnf` or `aka_vcts`, is rejected, as it does for these claims themselves: they must not be selectively disclosed
+      "including any of their sub-claims" (draft-ietf-oauth-sd-jwt-vc-19, 2.2.2.3)
+    - BREAKING: `JsonClaimReference` is a `data class` instead of a `@JvmInline value class`, so it can be passed as
+      `vararg` and its constructors can be called from Java; its JSON form is unchanged. Add the constructors
+      `JsonClaimReference(name, vararg names)` for a path of names and `MdocClaimReference(scheme, claimName)` for a
+      data element in the `isoNamespace` of an `IsoMdocCredentialScheme`
+- OpenID4VP:
+    - BREAKING: Match DCQL claims paths for W3C VCs (`jwt_vc_json`) on the root of the VC, as OpenID4VP 1.0, B.1.2
+      requires, e.g. `["credentialSubject", "given_name"]`, instead of on the credential subject, so VC-K wallets and
+      verifiers interoperate with others. `CredentialToJsonConverter.toJsonElement` returns the VC itself for
+      `StoreEntry.Vc` and `VerifiableCredentialJws`, without the flattened subject claims, the `vc` array, and the
+      scheme identifier as `type`. VC-JWT queries with claims of VC-K 9.x verifiers (e.g. `["given_name"]`) no longer
+      match, queries without claims are not affected
+    - `RequestOptionsCredential.toRequestedCredential()` prefixes `credentialSubject` to the `attributePaths` and
+      `optionalAttributePaths` of a VC-JWT `RequestOptionsCredential`, unless they already start with it, so callers
+      keep naming claims about the subject as for the other representations; `RequestedCredential.VcJwt` takes paths
+      from the root of the VC
+    - Add typed requests: `RequestedCredential.SdJwt`, `VcJwt`, and `Mdoc`, each with a `ClaimSelection`
+      (`All` with required claims and claims requested `ifAvailable`, or `Alternatives` with `common` claims and
+      options in the order of preference), and `RequestedPresentation` with `RequestedCredentialSet`s (`oneOf`,
+      `optional`, `RequestedPresentation.allOf`). `CredentialPresentationRequestBuilder` builds them into the DCQL
+      `claims`, `claim_sets`, and `credential_sets` (OpenID4VP 1.0, 6.1 to 6.4). The claims requested `ifAvailable`
+      are one bundle: if the holder's credential lacks one of them, none of them is presented
+    - Typed requests convert directly to an ISO `DeviceRequest` with the new `RequestedPresentation.toDeviceRequest()`,
+      which `CredentialPresentationRequestBuilder.toIsoDeviceRetrievalRequest()` uses: alternative and optional
+      credential sets are use cases (ISO/IEC DIS 18013-5:2026, 10.2.5), with the new
+      `RequestedCredentialSet.purposeHints`, which OpenID4VP can not express; a set with an option contained in another
+      one fails, as ISO can not satisfy it. `RequestedCredential.Mdoc.toDocRequest()` requests
+      `ClaimSelection.Alternatives` as alternative data elements (ibid., 10.2.4) with `ItemsRequest.ofCombinations`, as
+      `DCQLQuery.toIso180137AnnexCDeviceRequest()` does
+    - Add `multiple` and `trustedAuthorities` to `RequestedCredential`: the DCQL `multiple`, and the certificates of
+      the authorities that certify accepted issuers, requested by their subject key identifiers (RFC 5280, 4.2.1.2) as
+      `trusted_authorities` of type `aki` (OpenID4VP 1.0, 6.1, 6.1.1). `RequestedCredential.Mdoc.toDocRequest()` sets
+      `uniqueDocSetRequired = !multiple`, always, and the same key identifiers as `issuerIdentifiers` (ISO/IEC DIS
+      18013-5:2026, 10.2.4). A trusted authority without a subject key identifier fails constructing the request. Add
+      `X509Certificate.subjectKeyIdentifier`
+    - BREAKING: `CredentialPresentationRequestBuilder` holds a `RequestedPresentation` instead of
+      `credentials: Collection<RequestOptionsCredential>`. It takes `RequestedCredential`s as vararg or collection,
+      and `RequestOptionsCredential`s as vararg or with `fromRequestOptions(collection)`, converted with the new
+      `RequestOptionsCredential.toRequestedCredential()`. `toDCQLRequest()` returns a non-null `DCQLRequest`. It is a
+      plain class instead of a data class, without `equals`, `copy`, and `componentN`
+    - BREAKING: `optionalAttributePaths` of a `RequestOptionsCredential` are requested only if the holder's credential
+      contains them, as the claim combinations `[required + optional]` and `[required]` in `claim_sets`, instead of
+      being required too. They are one bundle: if the holder's credential lacks one optional path, none of them is
+      presented. A credential scheme without the type identifier of the requested representation fails
+      building the request, instead of its Credential Query being dropped. `toIsoDeviceRetrievalRequest()` and
+      `RequestOptionsCredential.toDocRequest()` request only the required data elements, as an ISO `ItemsRequest`
+      marks none as optional, and fail for an mdoc without any, which an `ItemsRequest` requires (ISO/IEC
+      18013-5:2021, 8.3.2.1.2.1), and `toIsoDeviceRetrievalRequest()` also for other credentials than mdocs.
+      `RequestOptionsCredential.toDocRequest()` accepts any credential scheme
+      with an `isoDocType`, as the DCQL query does, not only an `IsoMdocCredentialScheme`
+    - Deprecate `RequestOptionsCredential`, `RequestedAttributePaths`, the `CredentialPresentationRequestBuilder`
+      constructor taking `RequestOptionsCredential`s, and `CredentialPresentationRequestBuilder.fromRequestOptions`.
+      Migrate by requesting a `RequestedCredential` of the representation: name VC-JWT claims from the root of the VC,
+      e.g. `JsonClaimReference("credentialSubject", "given_name")` for the attribute path `["given_name"]`, mdoc data
+      elements as `MdocClaimReference(scheme, "given_name")`, and `optionalAttributePaths` as
+      `ClaimSelection.All(required, ifAvailable)`; `RequestOptionsCredential.toRequestedCredential()` converts as a
+      first step
+    - BREAKING: Remove the unused typealias `RequestedAttributes`
+    - The required claims of a VC-JWT type (`CredentialScheme.requiredClaims`) are qualified with `credentialSubject`
+      too, see `vcJwtQualifiedClaimDescriptions`, unless the new `VcJwtCredentialScheme.vcJwtClaimPathsAreQualified`
+      is true. Schemes derived from type metadata (`ExtractedVcJwtCredentialScheme`) set it, so their claim paths
+      start at the root of the VC and may name e.g. `["issuer"]`
+    - Present a VC-JWT as a whole also if the DCQL query requests claims of it, since its claims are not selectively
+      disclosable (OpenID4VP 1.0, 6.4.1), instead of failing with "Credential type only allows disclosure of all
+      attributes". `DCQLCredentialQuery.match` reports such a credential that satisfies the requested claims as
+      `AllClaimsMatchingResult` instead of `ClaimsQueryResults`, so a wallet asking for consent shows that every claim
+      is disclosed
+    - Add `VcDataModelConstants.CREDENTIAL_SUBJECT`
+    - BREAKING: `CredentialPresentation.DCQLPresentation.credentialQuerySubmissions` and
+      `IsoDeviceRetrievalPresentation.docRequestSubmissions` are no longer nullable, so a presentation always carries
+      the holder's choice, and the holder no longer derives a default submission while creating the response. Build
+      one with the new `CredentialMatchingResult.toDefaultCredentialPresentation()`, which fails if no stored
+      credential satisfies the request. Deprecate `CredentialPresentationRequest.toCredentialPresentation()` without
+      submissions (level `ERROR`); `IsoDeviceRetrieval.toCredentialPresentation(docRequestSubmissions)` has no default
+    - `Holder.createDefaultPresentation` builds its submission with `toDefaultCredentialPresentation`, as do
+      `OpenId4VpHolder.createAuthnResponse` and `finalizeAuthorizationResponse` without a `credentialPresentation`,
+      from `getMatchingCredentials`. `DcApiHolder.finalizeAuthorizationResponse` (also through `OpenId4VpKtorHolder`)
+      builds it from its own `getMatchingCredentials` and passes it on, so only from the credentials in
+      `credentialIds`, which the default ignored before, and does so for an ISO/IEC 18013-7 Annex C request too,
+      which required a presentation before. A request without matching credentials is answered with `access_denied`
+      (OpenID4VP 1.0, 8.5), one without a DCQL query with `invalid_request`, instead of a response without `vp_token`
+    - `DcApiHolder.getMatchingCredentials` restricts the matches to the credentials the platform selected
+      (`credentialIds`) with the new `filterCredentials(predicate)` of `CredentialMatchingResult`,
+      `HolderDCQLQueryMatchingResult` and `HolderIsoDeviceRetrievalQueryMatchingResult`, which keeps each match with
+      its credential. Deprecate `SubjectCredentialStore.StoreEntry.getDcApiId()`, use `calcDcApiId()` of `vck-openid`
+    - BREAKING: Only `DcApiHolder` restricts the matches to the credentials the platform selected:
+      `OpenId4VpHolder.getMatchingCredentials` and `finalizeAuthorizationResponse` without a `credentialPresentation`
+      (also through `OpenId4VpKtorHolder` with an `AuthorizationResponsePreparationState`), and
+      `Iso180137AnnexCHolder.getMatchingCredentials`, match all stored credentials, also for a DC API request.
+      Deprecate `Holder.matchPresentationRequestAgainstCredentialStore` with `filterByIds`, which still filters but
+      has no default for it any more, so a call without it is one of the new overload, which implementations of
+      `Holder` have to implement. Filter in `DcApiHolder.getMatchingCredentials`, or with the overload without it
+      and `filterCredentials`. Remove `filterByIds` from `HolderAgent.matchDeviceRetrievalAgainstCredentialStore`
+- OpenID4VCI:
+    - BREAKING: Advertise the claims of a `jwt_vc_json` credential configuration as paths into the VC (OpenID4VCI
+      1.0, C), e.g. `["credentialSubject", "given_name"]` instead of `["given_name"]`, see
+      `toPlainJwtSupportedCredentialFormat`
+    - `CredentialAuthorizationServiceStrategy.validateAuthorizationDetails` rejects authorization details with
+      `invalid_authorization_details` if any of them is invalid, as RFC 9396 requires, not only if all of them are
+- OpenID for Verifiable Credential Issuance client:
+    - For `OpenId4VciProtocolClient` switch position of constructor arguments `vciClient` and `oauth2Client` which is
+      renamed to `oauth2ProtocolClient` deprecating the old constructor
+    - In `OpenId4VciProtocolClient` hide the instances of the internal classes it uses, `oauth2Client` being an
+      `OAuth2ProtocolClient` and `vciClient` being an `OpenId4VciClient`
+    - In the constructor for `OpenId4VciClient` remove the parameter `clientId`, which moves to `JwtProofCreator`
+    - Several methods in `OpenId4VciClient` lose the parameter `clientId`, as it moves to `JwtProofCreator`
+    - Constructor of `JwtProofCreator` needs a `clientId` to generate the proof JWT correctly
+    - In `OpenId4VciClient` move method `selectSupportedCredentialFormat` into the companion object
+
+- Holder keys:
+    - Add `HolderKeyResolver` for resolving a credential's key, `HolderKeyResolver.single` for one-key holders, and
+      `StoreEntry.holderKey()` / `isHolderBound()` for identifying credential key binding. Keys come from an SD-JWT VC's
+      `cnf`, an mdoc's `deviceKey`, or a VC-JWT's `did:key` in `sub`.
+    - BREAKING: A VC-JWT is holder-bound only through a `did:key` in `sub` (VCDM 1.1 defines `sub` as the subject's
+      identifier), in `CredentialValidator` and DCQL matching. Stored VC-JWTs with another `sub`, e.g. a JWK
+      thumbprint, no longer match holder-bound queries.
+    - `HolderAgent` and `VerifiablePresentationFactory` sign with the key each credential is bound to. Add
+      `holderKeyResolver` constructors; deprecate `Holder.keyMaterial`, the single-key `HolderAgent` constructor, and
+      the fixed-key `VerifiablePresentationFactory` constructor. Presenting fails without a credential's key, or for a
+      VC-JWT presentation of credentials bound to different keys.
+    - Deprecate the constructors of `DcApiHolder`, `Iso180137AnnexCHolder` and `OpenId4VpKtorHolder` taking
+      `keyMaterial`, which at most created their default holder; pass the holder instead.
+    - Add `HolderAgent.storeCredentialBoundTo` and `prepareCredentialStorageBoundTo` with the keys a credential has to
+      be bound to, e.g. its request's proof keys; deprecate `storeCredentialWithReport` and `prepareCredentialStorage`,
+      which fail for a holder with a `HolderKeyResolver`. `PreparedCredentialStorage.holderKey` is public.
+    - Deprecate `Holder.storeCredential`, which expects the key of a holder with one key: use
+      `HolderAgent.storeCredentialBoundTo` with the expected holder keys.
+    - BREAKING: Add `HolderBindingPolicy.RequireNoKey`, which accepts only credentials without holder binding, so
+      exhaustive `when` expressions over `HolderBindingPolicy` need a new branch. `HolderAgent` stores credentials
+      under it, e.g. from issuers that require no binding.
+- Holder:
+    - BREAKING: In `HolderAgent` remove the constructor parameter `orderingValidator` as ordering of credentials for
+      default submissions for presentations relies on the timeliness validity and age from now on.
+- OpenID4VP holder binding:
+    - An SD-JWT VC without `cnf` is presented without KB-JWT; one with `cnf` needs a KB-JWT with its holder key.
+    - BREAKING: Wallets reject transaction data naming a DCQL query without holder binding, and
+      `OpenId4VpRequestOptions` refuses to create such requests (OpenID4VP 1.0, B.3.3).
+- OpenID4VCI proofs:
+    - Proof creators get a key per request, and `ProofCreator.createProof` returns the proof with the keys it proves
+      (`CreatedProof.keys`, empty if unknown); received credentials have to be bound to their request's proof keys.
+      From issuers that require no binding, only credentials without holder key can be stored. Add
+      `KeyAttestationInput.keys`; deprecate `CredentialValidationContext.expectedHolderKey` for `expectedHolderKeys`.
+      As a constructor property, it gets no deprecation warning where it is passed to the constructor or to `copy`:
+      move to `expectedHolderKeys` before it is removed. New fields change `copy` and `componentN` of
+      `CredentialValidationContext`, `ReceivedCredential.Decoded`,
+      `OpenId4VciClient.CredentialRequest.Plain` / `.Encrypted`, and `KeyAttestationInput`.
+    - BREAKING: A key attestation has to attest exactly the proof key supplied to its request; 9.0.0 only required the
+      first of its `attested_keys` to be the signing key, so a loader attesting several keys now fails.
+    - BREAKING: A holder with a `HolderKeyResolver` fails preparing a credential, and with it its batch, if the proof
+      key of its request is unknown, e.g. with `AttestationProofCreator` without key supplier or a `ProofCreator`
+      implementing only `invoke`.
+    - BREAKING: Issuance fails if the issuer lists `cryptographic_binding_methods_supported` but no proof can be
+      created, also if it lists no `proof_types_supported` (OpenID4VCI 1.0, 12.2.4).
+    - BREAKING: Proofs and key attestations use only an algorithm of `proof_signing_alg_values_supported`
+      (OpenID4VCI 1.0, F.1, F.3), also those of custom `ProofCreator`s; creation fails if the issuer lists none. The
+      attested key of an `attestation` proof may use any algorithm. Add `ProofKeyRequest.supportedSigningAlgorithms`,
+      as `SignatureAlgorithm`s, see `CredentialRequestProofSupported.supportedSigningAlgorithmsParsed`.
+- Credential issuer:
+    - Reject requests with more than one proof type with `invalid_credential_request` (OpenID4VCI 1.0, 8.2).
+    - Publish and enforce key storage requirements: `ProofValidator.keyAttestationRequirements` is published as
+      `key_attestations_required`, and `KeyAttestationValidator.validate(requirements)` checks `key_storage` and
+      `user_authentication` against it (`invalid_proof` otherwise).
+    - BREAKING: `KeyAttestationChecks` has the new parameter `keyStorage`, changing `copy` and `componentN`.
+
 Release 9.0.0:
 
 The new validation API (`CredentialValidator`, `RelyingPartyValidator`, `IssuerMetadataValidator`) reports every check
@@ -44,11 +582,12 @@ check the entries marked BREAKING when migrating.
       `ReceivedCredential.prepareCredentialStorage(holder, scheme, policy, renewalInfo)`, validating it for storage by
       the `HolderAgent`, which reports a credential that can not be decoded as rejected
     - Add `ValidationPolicy.requiredClaims` (`RequiredClaimsPolicy.Skip` by default, or `RequireMandatory`) and the
-      check `CredentialChecks.requiredClaims` (`RequiredClaimsValidation`, failing with `MissingRequiredClaimException`): whether a
-      credential received on its own contains every claim the metadata of its signed type describe as `mandatory`
-      (draft-ietf-oauth-sd-jwt-vc-19, 5.6.3), resolved by the new `requiredClaimsResolver` of `CredentialValidator`
-      (`RequiredClaimsResolver.Default` uses the credential metadata registries and schemes of `AttributeIndex`, and
-      blocks the check for a type without metadata). Not applicable to presented credentials
+      check `CredentialChecks.requiredClaims` (`RequiredClaimsValidation`, failing with
+      `MissingRequiredClaimException`): whether a credential received on its own contains every claim the metadata of
+      its signed type describe as `mandatory` (draft-ietf-oauth-sd-jwt-vc-19, 5.6.3), resolved by the new
+      `requiredClaimsResolver` of `CredentialValidator` (`RequiredClaimsResolver.Default` uses the credential metadata
+      registries and schemes of `AttributeIndex`, and blocks the check for a type without metadata). Not applicable to
+      presented credentials
     - Add `CredentialValidationResult.unacceptedCredential` and `ValidationReport.isIntactCredential()`: the
       credential whatever the decision, if only checks a policy may relax are not satisfied (issuer trust, timeliness,
       required claims, status), so that a wallet can store it after the user accepts the report
@@ -79,7 +618,7 @@ check the entries marked BREAKING when migrating.
       certificate need not carry the identifier of a WRPAC, and `ValidatedRelyingParty.identifier` is `null`
     - Add `ReaderAuthenticationVerifier.authenticate(request, transcript)`, returning an `AuthenticatedReader` with the
       chain of every `readerAuthAll` signature that verifies, and the document requests without reader
-      authentication (ISO/IEC DIS 18013-5:2025, 12.5.4). Deprecate its `invoke`, which returns only the first chain.
+      authentication (ISO/IEC DIS 18013-5:2026, 12.5.4). Deprecate its `invoke`, which returns only the first chain.
       A `readerAuthAll` that does not verify fails as such, instead of falling back to the `readerAuth` of document
       requests
     - Add `AuthorizationRequestValidator.validate(request, policy)`, and
@@ -125,7 +664,8 @@ check the entries marked BREAKING when migrating.
           `UnsupportedWrpRequestException`, and their WRPRCs are not evaluated, while a reader authentication that does
           not verify fails the `signature`, so that a wallet can tell an unauthenticated reader from a forged one
         - A relying party reports its WRPRCs in the new named check `registration` of `RelyingPartyChecks`, required
-          unless `ValidationPolicy.registration` is `ValidateIfPresent`: a missing WRPRC (`MissingRegistrationCertificateException`) or one that can not be parsed
+          unless `ValidationPolicy.registration` is `ValidateIfPresent`: a missing WRPRC
+          (`MissingRegistrationCertificateException`) or one that can not be parsed
           (`InvalidRegistrationCertificateException`) fails `registration` instead of `requestData`, which keeps the
           extraction of the request, e.g. its `client_id` and DCQL query, and fails for unsigned requests, whose
           `registration` is blocked
@@ -168,7 +708,8 @@ check the entries marked BREAKING when migrating.
       binding JWT. `VerifyPresentationResult.SuccessSdJwt.sdJwtSigned` is the latter, so it contains no key binding JWT
       the request did not require, as such a key binding JWT is not checked
     - `StatusValidation` requires mechanisms for a passed `agreement`
-    - Reduce certificate trust-check allocations by reusing the BasicConstraints OID and encoding the top certificate once when comparing it with trust anchors.
+    - Reduce certificate trust-check allocations by reusing the BasicConstraints OID and encoding the top certificate
+      once when comparing it with trust anchors.
     - Known limitations:
         - Certificate paths: trust is evaluated by walking the transported chain, without RFC 5280 path building,
           `pathLenConstraint` or `keyUsage`, and without certificate revocation (CRL, OCSP). So a chain missing an
@@ -186,23 +727,50 @@ check the entries marked BREAKING when migrating.
       `StoreEntry.SdJwt.fromString(...)`, and `StoreEntry.Iso.fromString(...)` (base64url as in OpenID4VCI, or
       base64), parsing a serialized credential without validating it
 - Trusted relying parties:
-    - Fix JSON serialization of `JsonClaimReference` as `SingleClaimReference`, e.g. in `RequestDataValidity`, which produced invalid JSON since `NormalizedJsonPath` became a list in JsonPath4K 4.0.0. It is now serialized as an object holding `normalizedJsonPath`
-    - BREAKING: `JsonClaimReference` now wraps `path: DCQLClaimsPathPointer`, preserving wildcards during WRPRC authorization. The concrete-path
-      constructor is retained; deprecate `normalizedJsonPath`, which cannot represent wildcards. Its JSON member name
-      remains `normalizedJsonPath`
+    - Fix JSON serialization of `JsonClaimReference` as `SingleClaimReference`, e.g. in `RequestDataValidity`, which
+      produced invalid JSON since `NormalizedJsonPath` became a list in JsonPath4K 4.0.0. It is now serialized as an
+      object holding `normalizedJsonPath`
+    - BREAKING: `JsonClaimReference` now wraps `path: DCQLClaimsPathPointer`, preserving wildcards during WRPRC
+      authorization. The concrete-path constructor is retained; deprecate `normalizedJsonPath`, which cannot represent
+      wildcards. Its JSON member name remains `normalizedJsonPath`
     - WRPRC authorization exempts only the root `vct` claim; nested claims named `vct` must be registered
-    - `WrprcValidator` no longer drops the cause when a registration certificate can not be validated, e.g. for a missing or unparseable certificate chain: `WrprcValidationResult.certificateValidationResults` holds a `KmmResult` for each certificate. Deprecate `WrprcValidationResult.certificateValidation`, which maps such certificates to `null`
-    - `WrprcValidator` validates each credential request on its own, so a request that can not be validated (e.g. a DCQL claims path with a `null` segment) no longer fails the whole validation: `WrprcValidationResult.requestDataValidationResults` holds a `KmmResult` for each request. Deprecate `WrprcValidationResult.requestDataValidation`, which maps such requests to an invalid credential type without attributes, `WrprcValidator.validateRequest()` in favor of `validateCredentialRequests()`, and the `WrprcValidationResult` constructor taking the old types
-    - `WrpAuthenticationRequestValidator` tells apart why it can not extract a WRPRC, with exceptions extending `IllegalArgumentException`: `MissingRegistrationCertificateException` if the request contains none, `InvalidRegistrationCertificateException` with the parsing error as cause if it can not be parsed, and `UnsupportedWrpRequestException` for requests it can not validate, e.g. unsigned ones
-    - `WrpAuthenticationRequestValidator` rejects requests with more than one `registration_cert` entry in `verifier_info`, also if only one of them can be parsed, and ISO requests that carry an `euWrprc` in only some of their `DocRequest`s
-    - `WrpAuthenticationRequestValidator` rejects a `registration_cert` entry in `verifier_info` whose data is a JSON object instead of a string
-    - `RelyingPartyValidator`, `IssuerMetadataValidator`, and `WrpAuthenticationRequestValidator` accept a `registration_cert` in `verifier_info` or `issuer_info` given as the base64url encoding of the compact JWS (ETSI TS 119 472-2 V1.1.1, OIDFVP-HAIP_COMMON_RO_REQ-09), which could not be parsed before, as well as the compact JWS itself
-    - Add `WrpRegistrationCertificateValidation.tokenStatus`, which holds the status of the WRPRC from its status list, or why it could not be obtained, so that a revoked or suspended WRPRC can be told apart from one whose status is unknown
+    - `WrprcValidator` no longer drops the cause when a registration certificate can not be validated, e.g. for a
+      missing or unparseable certificate chain: `WrprcValidationResult.certificateValidationResults` holds a `KmmResult`
+      for each certificate. Deprecate `WrprcValidationResult.certificateValidation`, which maps such certificates to
+      `null`
+    - `WrprcValidator` validates each credential request on its own, so a request that can not be validated (e.g. a DCQL
+      claims path with a `null` segment) no longer fails the whole validation:
+      `WrprcValidationResult.requestDataValidationResults` holds a `KmmResult` for each request. Deprecate
+      `WrprcValidationResult.requestDataValidation`, which maps such requests to an invalid credential type without
+      attributes, `WrprcValidator.validateRequest()` in favor of `validateCredentialRequests()`, and the
+      `WrprcValidationResult` constructor taking the old types
+    - `WrpAuthenticationRequestValidator` tells apart why it can not extract a WRPRC, with exceptions extending
+      `IllegalArgumentException`: `MissingRegistrationCertificateException` if the request contains none,
+      `InvalidRegistrationCertificateException` with the parsing error as cause if it can not be parsed, and
+      `UnsupportedWrpRequestException` for requests it can not validate, e.g. unsigned ones
+    - `WrpAuthenticationRequestValidator` rejects requests with more than one `registration_cert` entry in
+      `verifier_info`, also if only one of them can be parsed, and ISO requests that carry an `euWrprc` in only some of
+      their `DocRequest`s
+    - `WrpAuthenticationRequestValidator` rejects a `registration_cert` entry in `verifier_info` whose data is a JSON
+      object instead of a string
+    - `RelyingPartyValidator`, `IssuerMetadataValidator`, and `WrpAuthenticationRequestValidator` accept a
+      `registration_cert` in `verifier_info` or `issuer_info` given as the base64url encoding of the compact JWS (ETSI
+      TS 119 472-2 V1.1.1, OIDFVP-HAIP_COMMON_RO_REQ-09), which could not be parsed before, as well as the compact JWS
+      itself
+    - Add `WrpRegistrationCertificateValidation.tokenStatus`, which holds the status of the WRPRC from its status list,
+      or why it could not be obtained, so that a revoked or suspended WRPRC can be told apart from one whose status is
+      unknown
 - Trust List filtering:
-    - BREAKING: `LoteProfile.fromSchemeIdentifier()` returns `null` for a credential identifier without a known list, instead of `LoteProfile.EAA`, so that `LoTETrustAnchorProvider` no longer authorizes every Pub-EAA provider for arbitrary credential types. Identifiers match case-sensitively, and the mDL `docType` `org.iso.18013.5.1.mDL` matches exactly instead of by prefix
-    - BREAKING: Remove `additionalAnchors` of `LoTETrustAnchorProvider`, which was added to the anchors of every credential type and every list, and so merged trust sources across types. Trust further sources for a type with a `CredentialTrustScope` instead
+    - BREAKING: `LoteProfile.fromSchemeIdentifier()` returns `null` for a credential identifier without a known list,
+      instead of `LoteProfile.EAA`, so that `LoTETrustAnchorProvider` no longer authorizes every Pub-EAA provider for
+      arbitrary credential types. Identifiers match case-sensitively, and the mDL `docType` `org.iso.18013.5.1.mDL`
+      matches exactly instead of by prefix
+    - BREAKING: Remove `additionalAnchors` of `LoTETrustAnchorProvider`, which was added to the anchors of every
+      credential type and every list, and so merged trust sources across types. Trust further sources for a type with a
+      `CredentialTrustScope` instead
 - Status lists:
-    - Add `StatusListCwt.encodeForPublication()` to encode a CWT as a tagged COSE_Sign1 (CBOR tag 18), as required by Token Status List draft 21. Generic COSE serialization remains unchanged.
+    - Add `StatusListCwt.encodeForPublication()` to encode a CWT as a tagged COSE_Sign1 (CBOR tag 18), as required by
+      Token Status List draft 21. Generic COSE serialization remains unchanged.
     - `StatusValidator` keeps what it verified of the last 32 status list tokens, by identity: their media type,
       signature, and decompressed list, so that validating many credentials referencing one token parses it,
       verifies its signature, and decompresses it once. Its signer, subject, and time are still checked on every
@@ -210,16 +778,35 @@ check the entries marked BREAKING when migrating.
       instead of encoding every identifier for every lookup
 - DCQL:
     - Claim paths preserve numeric object keys as strings and reject invalid or overflowing indices
-    - `DCQLClaimsPathPointer.query` processes claims path pointers as OpenID4VP 1.0, 7.1.1 specifies: if any selected element is not an object for a name component, or not an array for an index or `null` component, the result is empty, i.e. the claim does not match, instead of continuing with the other selected elements; other options of `claim_sets` that do not request the claim may still match
-    - Reject queries that OpenID4VP 1.0 does not allow: empty `values` of a claims query, empty `vct_values`, empty arrays in `type_values` or in the `options` of `credential_sets`, `options` that reference an unknown Credential Query and `claim_sets` that reference an unknown claims query; a claims query that points to the same claim again is ignored when matching
-    - Match the `values` of a claims query against the JSON value of an ISO mdoc data element as OpenID4VP 1.0, 6.3 requires, converted with `CredentialToJsonConverter`, so that a full-date or date-time matches its string, e.g. `"1990-01-01"` for `birth_date`, a byte string its base64url encoding, and a value of a scheme-specific type the JSON encoding of the serializer registered for its data element with `CborCredentialSerializer`, e.g. the integer code of `IsoSexEnum`, or else of its registered `JsonValueEncoder`; such elements matched no value before. Add `CredentialToJsonConverter.toJsonElementOrNull`, which returns null instead of the `toString()` of a value of a type without a known encoding. `DCQLCredentialClaimStructure.IsoMdocStructure` holds the JSON values of the data elements (`Map<String, Map<String, JsonElement>>` instead of `Any`), with `JsonNull` for an element without a JSON value, and `DCQLClaimsQueryResult.IsoMdocResult.claimValue` is that JSON value
-    - `HolderDCQLQueryMatchingResult.toDefaultSubmission` selects the first option of a required credential set whose queries all match a credential, instead of always the first option, which produced an empty submission when no credential matched it; it fails if no option of a required credential set is satisfiable
+    - `DCQLClaimsPathPointer.query` processes claims path pointers as OpenID4VP 1.0, 7.1.1 specifies: if any selected
+      element is not an object for a name component, or not an array for an index or `null` component, the result is
+      empty, i.e. the claim does not match, instead of continuing with the other selected elements; other options of
+      `claim_sets` that do not request the claim may still match
+    - Reject queries that OpenID4VP 1.0 does not allow: empty `values` of a claims query, empty `vct_values`, empty
+      arrays in `type_values` or in the `options` of `credential_sets`, `options` that reference an unknown Credential
+      Query and `claim_sets` that reference an unknown claims query; a claims query that points to the same claim again
+      is ignored when matching
+    - Match the `values` of a claims query against the JSON value of an ISO mdoc data element as OpenID4VP 1.0, 6.3
+      requires, converted with `CredentialToJsonConverter`, so that a full-date or date-time matches its string, e.g.
+      `"1990-01-01"` for `birth_date`, a byte string its base64url encoding, and a value of a scheme-specific type the
+      JSON encoding of the serializer registered for its data element with `CborCredentialSerializer`, e.g. the integer
+      code of `IsoSexEnum`, or else of its registered `JsonValueEncoder`; such elements matched no value before. Add
+      `CredentialToJsonConverter.toJsonElementOrNull`, which returns null instead of the `toString()` of a value of a
+      type without a known encoding. `DCQLCredentialClaimStructure.IsoMdocStructure` holds the JSON values of the data
+      elements (`Map<String, Map<String, JsonElement>>` instead of `Any`), with `JsonNull` for an element without a JSON
+      value, and `DCQLClaimsQueryResult.IsoMdocResult.claimValue` is that JSON value
+    - `HolderDCQLQueryMatchingResult.toDefaultSubmission` selects the first option of a required credential set whose
+      queries all match a credential, instead of always the first option, which produced an empty submission when no
+      credential matched it; it fails if no option of a required credential set is satisfiable
     - Add request-side X.509 DCQL support for ETSI TS 119 432 Annex A.6: `CredentialFormatEnum.X509`,
       `DCQLX509CredentialQuery`, and `X509MetadataQuery` implementing `DCQLCredentialMetadataAndValidityConstraints`.
 - QES approvals:
-    - Bind each approval transaction to one selected DCQL credential submission, allowing separate approvals for distinct queries without adding approvals to unrelated identity presentations
-    - Treat multiple `credential_ids` as alternatives and reject missing, empty, or unknown query references in OpenID4VP transaction data with `invalid_transaction_data`
-    - Add optional `PresentationRequestParameters.qesApprovalTransactionData` for selecting approval data independently of the general SD-JWT transaction-data integrity hashes
+    - Bind each approval transaction to one selected DCQL credential submission, allowing separate approvals for
+      distinct queries without adding approvals to unrelated identity presentations
+    - Treat multiple `credential_ids` as alternatives and reject missing, empty, or unknown query references in
+      OpenID4VP transaction data with `invalid_transaction_data`
+    - Add optional `PresentationRequestParameters.qesApprovalTransactionData` for selecting approval data independently
+      of the general SD-JWT transaction-data integrity hashes
 - Credential schemes:
     - Add `IsoMdocCredentialScheme.isoQualifiedClaimDescriptions` in `vck`, the claim descriptions of a scheme with their
       paths qualified by its ISO namespace, as the ISO mdoc credential configurations of `DefaultCredentialSchemeMapper` use
@@ -401,7 +988,8 @@ check the entries marked BREAKING when migrating.
     - Add `OAuth2KtorClient.clientAttestation`, deprecate `OAuth2KtorClient.loadInstanceAttestation`
     - Form-encoded requests (PAR, token, token introspection) are sent as `application/x-www-form-urlencoded` without
       `charset` in the `Content-Type`, as the media type defines no such parameter
-    - Change: `BuildDPoPHeader`/`BuildClientAttestationJwt`/`BuildClientAttestationPoPJwt` get a parameter `issuedAt` that is set without applying the clock skew, so callers need to set it on their own
+    - Change: `BuildDPoPHeader`/`BuildClientAttestationJwt`/`BuildClientAttestationPoPJwt` get a parameter `issuedAt`
+      that is set without applying the clock skew, so callers need to set it on their own
 - Token introspection with JWT responses (RFC 9701):
     - BREAKING: Remove `TokenIntrospectionRequest.responseFormat` and `TokenIntrospectionRequest.ResponseFormat`, as
       no specification defines the form parameter `response_format`: a JWT response is requested with the header

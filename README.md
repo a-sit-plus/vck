@@ -13,7 +13,7 @@
 [![GitHub license](https://img.shields.io/badge/license-Apache%20License%202.0-brightgreen.svg?style=flat)](http://www.apache.org/licenses/LICENSE-2.0)
 [![Kotlin](https://img.shields.io/badge/kotlin-multiplatform--mobile-orange.svg?logo=kotlin)](http://kotlinlang.org)
 [![Kotlin](https://img.shields.io/badge/kotlin-2.4.10-blue.svg?logo=kotlin)](http://kotlinlang.org)
-[![Java](https://img.shields.io/badge/java-17-blue.svg?logo=OPENJDK)](https://www.oracle.com/java/technologies/downloads/#java17)
+[![Java](https://img.shields.io/badge/java-21-blue.svg?logo=OPENJDK)](https://www.oracle.com/java/technologies/downloads/#java21)
 [![Android](https://img.shields.io/badge/Android-SDK--30-37AA55?logo=android)](https://developer.android.com/tools/releases/platforms#11)
 [![Maven Central](https://img.shields.io/maven-central/v/at.asitplus.wallet/vck)](https://mvnrepository.com/artifact/at.asitplus.wallet/vck)
 
@@ -127,11 +127,12 @@ VC-K uses a modular structure to separate concerns. Hence, depending on the use 
 |      `vck-openid`      | OAuth 2.0, OpenID4VCI, and OpenID4VP for wallets, issuers, and verifiers, with protocol clients returning `HttpExchange`s for any HTTP stack, and servers returning `PreparedHttpResponse`s.                             |
 |   `vck-openid-ktor`    | Contains ktor-based OAuth 2.0 and OpenID4VCI client and OpenID4VP holder implementations.                                                                                                                               |
 |    `vck-longfellow`    | Implementation of a registerable backend for ISO mDoc zero-knowledge proofs using [LongfellowZk](https://github.com/longfellow-zk/longfellow-zk)                                                                        |
+|       `vck-ios`        | Swift package for iOS apps with all of the above, plus adapters for `SecKey` and `SecCertificate`. Not published to Maven, see [Swift Package](#swift-package).                                                         |
 | `openid-data-classes`  | OpenID data classes. **Only depends on `csc-data-classes`, `etsi-data-classes` and `rfc3986-uri-syntax`** and can hence be used independently of VC-K!                                                                  |
 |   `csc-data-classes`   | [CSC](https://cloudsignatureconsortium.org/wp-content/uploads/2025/01/csc-api-2.1.0.1.pdf) API and data model data classes. **Does not depend on any other vck artefact** and can hence be used independently of VC-K!  |
-|  `etsi-data-classes`   | [ETSI TS 119 602](https://www.etsi.org/deliver/etsi_ts/119600_119699/119602/01.01.01_60/ts_119602v010101p.pdf) (LoTE) and ETSI TS 119 475 (WRPAC, WRPRC) data classes. **Only depends on `rfc3986-uri-syntax`** and can hence be used independently of VC-K! |
+|  `etsi-data-classes`   | [ETSI TS 119 602](https://www.etsi.org/deliver/etsi_ts/119600_119699/119602/01.01.01_60/ts_119602v010101p.pdf) (LoTE) and ETSI TS 119 475 (WRPAC, WRPRC) data classes. **Depends on no vck artefact besides `rfc3986-uri-syntax`** and can hence be used independently of VC-K! |
 |  `rfc3986-uri-syntax`  | [RFC 3986 URI Syntax](https://datatracker.ietf.org/doc/html/rfc3986) data classes. **Does not depend on any other vck artefact** and can hence be used independently of VC-K!                                           |
-| `sd-jwt-type-metadata` | [SD-JWT VC](https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/) type metadata data classes. **Only depends on `rfc3986-uri-syntax`** and can hence be used independently of VC-K!                             |
+| `sd-jwt-type-metadata` | [SD-JWT VC](https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/) type metadata data classes. **Depends on no vck artefact besides `rfc3986-uri-syntax`** and can hence be used independently of VC-K!                             |
 
 Simply declare the desired dependency to get going. This will usually be one of:
 
@@ -186,15 +187,10 @@ val verifier = OpenId4VpVerifier(
 val request = verifier.createAuthnRequest(
     requestOptions = OpenId4VpRequestOptions(
         presentationRequest = CredentialPresentationRequestBuilder(
-            credentials = setOf(
-                RequestOptionsCredential(
-                    credentialScheme = EuPidSdJwtScheme,
-                    representation = SD_JWT,
-                    attributePaths = setOf(
-                        DCQLClaimsPathPointer("given_name"),
-                        DCQLClaimsPathPointer("family_name"),
-                    ),
-                )
+            RequestedCredential.SdJwt(
+                EuPidSdJwtScheme,
+                JsonClaimReference("given_name"),
+                JsonClaimReference("family_name"),
             )
         ).toDCQLRequest(),
     ),
@@ -356,7 +352,7 @@ With Ktor, load the offer (or, without one, start with `loadIssuerMetadata(issue
 val client = OpenId4VciKtorClient(
     httpClient = httpClient, // your app's Ktor HttpClient, ideally with a persistent cookie storage
     oauth2Client = OAuth2Client(clientId = walletClientId, redirectUrl = walletRedirectUrl),
-    vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial))),
+    vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial, walletClientId))),
     // Optional: attestation-based client authentication, e.g. with a WIA; its key is also the DPoP key
     clientAttestation = ClientAttestation(attestedKeyMaterial) { loadWalletInstanceAttestation(it) },
     // Anchors of the providers of access certificates (WRPAC) and registration certificates (WRPRC)
@@ -407,9 +403,8 @@ suspend fun <T> execute(exchange: HttpExchange<T>): T {
 }
 
 val vci = OpenId4VciProtocolClient(
-    vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial))),
-    oauth2Client = OAuth2ProtocolClient(oAuth2Client = OAuth2Client(clientId = walletClientId)),
-    issuerMetadataValidator = issuerMetadataValidator,
+    oauth2ProtocolClient = OAuth2ProtocolClient(oAuth2Client = OAuth2Client(clientId = walletClientId)),
+    openId4VciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKeyMaterial, walletClientId))),
 )
 val offer = execute(vci.loadCredentialOffer(credentialOfferUrl))
 val issuerMetadata = execute(vci.loadIssuerMetadata(offer.credentialIssuer, policy))
@@ -443,8 +438,7 @@ val policy = ValidationPolicy(
 
 Each `ValidationReport` lists its `namedChecks` with the `Requirement` the policy put on each, so that a report can be
 displayed as it has been decided, including the checks a relaxed policy tolerates; `firstRejection()` tells why a
-report has been rejected. The validators and agents that predate this API, e.g. `Validator`, `VerifierAgent`,
-`WrprcValidator`, and `TokenStatusValidator`, are deprecated, see [CHANGELOG.md](CHANGELOG.md).
+report has been rejected.
 
 ### Registering credential schemes
 
@@ -533,11 +527,75 @@ val androidResponseJson = response.toAndroidDcApiResponseJson()
 val iosResponseBytes = response.toIosIsoMdocResponseBytes()
 ```
 
+For an ISO request with use cases (ISO/IEC DIS 18013-5:2026, 10.2.5), the `IsoDeviceRetrievalMatchingResult` lists them
+in `matchingResult.useCases`, with their purpose hints and which document sets the wallet can satisfy. The default
+submission presents a satisfiable document set of each mandatory use case, or, if every use case is optional, of the
+first one the wallet can satisfy, as at least one has to be. To present an optional use case, or another document set,
+pass the document set chosen for each use case to `matchingResult.toSubmission(selection)`.
+
+Like DCQL matches by credential query, ISO matches are keyed by `DocRequestId`, the position of a document request in
+the `DeviceRequest`: `matchingResult.docRequestMatches` lists the matching credentials with the data elements to
+disclose, `matchingResult.deviceRequestMatchingResult` also the values of these data elements and, for each credential
+that does not match, why. A submission maps each presented `DocRequestId` to its `DocRequestSubmissionOption`s, as
+`toSubmission` returns it, and is passed to `IsoDeviceRetrieval.toCredentialPresentation(docRequestSubmissions)`.
+
 On iOS, `IosDcApiMdocPreRequestSummary` represents the system's pre-request disclosure summary without depending on
 Apple frameworks. It can be converted for early matching with `toDeviceRequest()`. Once the full Annex C
 request arrives, require `summary.isConsistentWith(request.parameters.isoMdocRequest)` before continuing so that the
 final request cannot ask for different data than the system showed. The iOS response encoder accepts Annex C
 responses only; OpenID4VP responses use a different platform return path.
+
+#### DC API Verifier integration
+
+Describe the request with `DcApiRequestOptions` and offer it over one or more exchange protocols in one browser call.
+`DcApiVerifier` builds the request of each offered protocol only: a typed `RequestedPresentation` becomes a DCQL query
+for OpenID4VP and an ISO `DeviceRequest` for ISO/IEC 18013-7 Annex C, whose use cases carry the purpose hints of the
+credential sets. Pass a raw DCQL query or `DeviceRequest` as `DcApiPresentationRequest.Raw` instead. The registration
+certificate (WRPRC) of the relying party is given once, in the encoding of each protocol.
+
+```kotlin
+// age_over_18, or else birth_date, of an mDL, and optionally the name of a PID
+val mdl = RequestedCredential.Mdoc(
+    MDL_DOCTYPE,
+    ClaimSelection.Alternatives(
+        setOf(MdocClaimReference(MDL_NAMESPACE, MobileDrivingLicenceDataElements.AGE_OVER_18)),
+        setOf(MdocClaimReference(MDL_NAMESPACE, MobileDrivingLicenceDataElements.BIRTH_DATE)),
+    ),
+)
+val pid = RequestedCredential.Mdoc(
+    EU_PID_DOCTYPE,
+    MdocClaimReference(EU_PID_DOCTYPE, EuPidDataElements.GIVEN_NAME),
+    MdocClaimReference(EU_PID_DOCTYPE, EuPidDataElements.FAMILY_NAME),
+)
+val requestOptions = DcApiRequestOptions(
+    RequestedPresentation(
+        RequestedCredentialSet(
+            options = listOf(setOf(mdl)),
+            purposeHints = mapOf(UseCase.PURPOSE_CONTROLLER_ISO to UseCase.PURPOSE_AGE_VERIFICATION),
+        ),
+        RequestedCredentialSet.optional(setOf(pid)),
+    ),
+    expectedOrigins = listOf("https://verifier.example"),
+    registrationCertificate = RelyingPartyRegistrationCertificate(jwt = wrprcJwt, cwt = wrprcCwt),
+)
+val dcApiVerifier = DcApiVerifier(
+    keyMaterial = wrpacKeyMaterial,
+    clientIdScheme = ClientIdScheme.CertificateHash(wrpacChain, "https://verifier.example/callback"),
+    credentialValidator = credentialValidator,
+)
+val browserRequest = dcApiVerifier.createAuthnRequest(
+    requestOptions,
+    DcApiCreationOptions.OpenId4VpSigned,
+    DcApiCreationOptions.Iso180137AnnexC,
+).getOrThrow()
+
+// Pass browserRequest to navigator.credentials.get(), and its result back:
+val result = dcApiVerifier.validateAuthnResponse(
+    input = browserResponseJson,
+    externalId = requestOptions.state,
+    expectedOrigin = "https://verifier.example",
+).getOrThrow()
+```
 
 ### Registering a Zero-Knowledge Proof backend for ISO mDoc
 On the wallet side use `IsoMdocZkBackendRegistry` to register a zero-knowledge backend capable of generating 
@@ -556,6 +614,52 @@ IsoMdocZkBackendRegistry.Default.register(LongfellowBackend()).fold(
     onFailure = { Napier.e { "Registration failed with ${it.message}" }}
 )
 ```
+
+### Swift Package
+
+iOS apps can use VC-K as a Swift package, without a Kotlin toolchain: In Xcode, add the package
+`https://github.com/a-sit-plus/vck` and select the product `VckIos`, or in your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/a-sit-plus/vck", from: "10.0.0"),
+],
+targets: [
+    .target(name: "MyWallet", dependencies: [.product(name: "VckIos", package: "vck")]),
+]
+```
+
+It ships `VckIos.xcframework`, which exports all VC-K modules and Signum to Swift, and the Swift target
+`VckIosSwift` with helpers for Swift callers. `import VckIosSwift` imports both, which gives e.g. `KeyMaterialAdapter.fromSecKey` to sign with a key held in the Keychain or Secure
+Enclave, `HolderAgentBuilder` and `OpenId4VpHolderBuilder`, factories with Swift default arguments like
+`ValidationPolicy.create` and `OpenId4VciClientAdapter`, `SwiftCredentialStore` to implement a credential store in
+Swift, and `HttpExchange.run(as:)` to send the requests of the protocol clients with `URLSession`:
+
+```swift
+let keyMaterial = try kotlinValue(KeyMaterialAdapter.shared.fromSecKey(privateKey: Unmanaged.passUnretained(secKey).toOpaque()))!
+let store = SubjectCredentialStoreAdapter(mySwiftCredentialStore)
+let holder = OpenId4VpHolderBuilder(keyMaterial: keyMaterial, subjectCredentialStore: store).build()
+let client = OpenId4VpProtocolClient(openId4VpHolder: holder)
+let state = try await client.prepareAuthorizationResponse(input: requestUrl).run(as: AuthorizationResponsePreparationState.self)
+```
+
+Encode and decode any serializable type with `JoseCodec` (JSON) or `CoseCodec` (CBOR), e.g. to persist store entries
+or the state of a flow interrupted by the browser:
+
+```swift
+let codec = JoseCodec<ProvisioningContext>(serializer: ProvisioningContext.companion.serializer())
+let data = try codec.encode(value: context)
+```
+
+Parse a compact JWS with `JwsCompactCodec`, e.g. a key attestation from the wallet provider (without verifying it):
+
+```swift
+let keyAttestation = try JwsCompactCodec<KeyAttestationJwt>(serializer: KeyAttestationJwt.companion.serializer())
+    .decodeFromString(string: response)
+```
+
+The demo app in [a-sit-plus/vck-ios](https://github.com/a-sit-plus/vck-ios) shows issuance and presentation with this
+package.
 
 ## Limitations
 

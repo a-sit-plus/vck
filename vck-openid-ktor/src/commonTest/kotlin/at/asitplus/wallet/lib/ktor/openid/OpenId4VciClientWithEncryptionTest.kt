@@ -215,7 +215,7 @@ val OpenId4VciKtorClientWithEncryptionTest by matrixSuite {
             client = OpenId4VciKtorClient(
                 httpClient = HttpClient(mockEngine),
                 oauth2Client = OAuth2Client(clientId = clientId),
-                vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(credentialKeyMaterial))),
+                vciClient = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(credentialKeyMaterial, clientId))),
                 clientAttestation = ClientAttestation(clientAuthKeyMaterial) {
                     catching {
                         BuildClientAttestationJwt(

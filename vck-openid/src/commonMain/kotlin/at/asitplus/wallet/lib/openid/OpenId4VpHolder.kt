@@ -27,17 +27,16 @@ import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.signum.supreme.UserInitiatedCancellationReason
-import at.asitplus.wallet.lib.RemoteResourceRetrieverFunction
-import at.asitplus.wallet.lib.agent.CredentialMatchingResult as HolderCredentialMatchingResult
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
-import at.asitplus.wallet.lib.agent.KeyMaterial
-import at.asitplus.wallet.lib.agent.PresentationResponseParameters.*
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
+import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DCQLParameters
+import at.asitplus.wallet.lib.agent.PresentationResponseParameters.DeviceRetrievalParameters
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -45,14 +44,18 @@ import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Error
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
+import at.asitplus.wallet.lib.oidvci.OAuth2Exception.AccessDenied
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.InvalidRequest
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.RequestObjectChecks
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import com.benasher44.uuid.uuid4
+import io.github.aakira.napier.Napier
 import kotlin.jvm.JvmOverloads
+import at.asitplus.wallet.lib.agent.CredentialMatchingResult as HolderCredentialMatchingResult
 
 /**
  * Combines Verifiable Presentations with OAuth 2.0.
@@ -68,7 +71,7 @@ import kotlin.jvm.JvmOverloads
  */
 class OpenId4VpHolder @JvmOverloads constructor(
     /** Holds the credentials and creates the verifiable presentation. */
-    private val holder: Holder = HolderAgent(keyMaterial = EphemeralKeyWithoutCert()),
+    private val holder: Holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert())),
     /** Encrypts the authn response to the verifier, if this has been requested. */
     private val encryptJarm: EncryptJweFun = EncryptJwe(),
     /** Advertised in [metadata] and compared against holder's requirements. */
@@ -77,13 +80,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
     private val clientId: String = "https://wallet.a-sit.at/",
     /** Advertised as `authorization_endpoint` in [metadata]. */
     private val authorizationEndpoint: String = "openid4vp:",
-    /**
-     * Fetches a request object passed by reference in `request_uri`, for the deprecated methods taking the
-     * request as `String`; [OpenId4VpProtocolClient.prepareAuthorizationResponse] does not use it.
-     * Implementations need to fetch the url passed in, and return either the body, if there is one,
-     * or the HTTP header `Location`, i.e. if the server sends the request object as a redirect.
-     */
-    private val remoteResourceRetriever: RemoteResourceRetrieverFunction = { null },
     /** Stores our nonce used when fetching authn requests using POST. */
     private val walletNonceMapStore: MapStore<String, String> = DefaultMapStore(),
     /** Source for random bytes, i.e., nonces for encrypted responses. */
@@ -110,50 +106,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
      */
     private val relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator(),
 ) {
-
-    /**
-     * Maps the certificates of [RelyingPartyTrust.Certificates] in [relyingPartyTrust] to the anchors of the access
-     * certificate providers of a [RelyingPartyValidator]; the other sources no longer take effect, so requests with
-     * their client identifier prefixes are rejected if trust is configured.
-     */
-    @Deprecated(
-        "keyMaterial is not used, and trust in relying parties is established by relyingPartyValidator: use the " +
-                "constructor without keyMaterial and relyingPartyTrust"
-    )
-    @Suppress("DEPRECATION")
-    constructor(
-        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
-        holder: Holder = HolderAgent(keyMaterial),
-        encryptJarm: EncryptJweFun = EncryptJwe(),
-        supportedAlgorithms: Set<SignatureAlgorithm> = setOf(SignatureAlgorithm.ECDSAwithSHA256),
-        clientId: String = "https://wallet.a-sit.at/",
-        authorizationEndpoint: String = "openid4vp:",
-        remoteResourceRetriever: RemoteResourceRetrieverFunction = { null },
-        /** How to establish trust in the relying party sending an authorization request, or `null` for trusting all. */
-        relyingPartyTrust: Set<RelyingPartyTrust>? = null,
-        walletNonceMapStore: MapStore<String, String> = DefaultMapStore(),
-        randomSource: RandomSource = RandomSource.Secure,
-        lookupJsonWebKeysForClient: (JsonWebKeyLookupInput) -> JsonWebKeySet? = { null },
-        allowedDcApiOriginSchemes: suspend () -> Set<String> = { DEFAULT_ALLOWED_DC_API_ORIGIN_SCHEMES },
-        ephemeralEncryptionKeyService: EphemeralEncryptionKeyService? = null,
-        supportedJweEncryptionAlgorithms: Set<JweEncryption> = JweEncryption.entries.toSet(),
-        requireEncryptedRequests: Boolean = false,
-    ) : this(
-        holder = holder,
-        encryptJarm = encryptJarm,
-        supportedAlgorithms = supportedAlgorithms,
-        clientId = clientId,
-        authorizationEndpoint = authorizationEndpoint,
-        remoteResourceRetriever = remoteResourceRetriever,
-        walletNonceMapStore = walletNonceMapStore,
-        randomSource = randomSource,
-        lookupJsonWebKeysForClient = lookupJsonWebKeysForClient,
-        allowedDcApiOriginSchemes = allowedDcApiOriginSchemes,
-        ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
-        supportedJweEncryptionAlgorithms = supportedJweEncryptionAlgorithms,
-        requireEncryptedRequests = requireEncryptedRequests,
-        relyingPartyValidator = relyingPartyTrust.toRelyingPartyValidator(),
-    )
 
     init {
         require(!requireEncryptedRequests || ephemeralEncryptionKeyService != null) {
@@ -235,7 +187,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
         } ?: metadata
 
     private val requestParser = RequestParser(
-        remoteResourceRetriever = remoteResourceRetriever,
         ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
         requireEncryptedRequests = requireEncryptedRequests,
     ) {
@@ -243,28 +194,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
             metadata = metadataForRequestObject(),
             nonce = uuid4().toString().also { walletNonceMapStore.put(it, it) })
     }
-
-    /**
-     * Pass in the URL sent by the Verifier (containing the [AuthenticationRequestParameters] as query parameters),
-     * to create [AuthenticationResponseResult] that can be sent back to the Verifier.
-     *
-     * Exceptions thrown during request parsing are caught by [KmmResult],
-     * exceptions during request handling result in the [AuthenticationResponseResult] containing the [OAuth2Error].
-     */
-    @Deprecated(
-        "Fetches the request object with remoteResourceRetriever; use " +
-                "OpenId4VpProtocolClient.prepareAuthorizationResponse, then finalizeAuthorizationResponse"
-    )
-    suspend fun createAuthnResponse(
-        input: String,
-    ): KmmResult<AuthenticationResponseResult> = catching {
-        createAuthnResponse(parse(input)).getOrThrow()
-    }
-
-    private suspend fun parse(
-        input: String,
-    ) = requestParser.parseRequestParameters(input)
-        .getOrThrow().requireAuthenticationRequest()
 
     /**
      * Parses [input] like [startAuthorizationResponsePreparation], but returns where to fetch a request object passed
@@ -286,11 +215,12 @@ class OpenId4VpHolder @JvmOverloads constructor(
         error: Throwable,
         state: AuthorizationResponsePreparationState,
     ): KmmResult<AuthenticationResponseResult> = catching {
+        Napier.i("createAuthnErrorResponse: ${state.request.parameters.logSummary()}", error)
+        val oauth2Error = error.toOAuth2Error(state.request)
+        Napier.v { "createAuthnErrorResponse: $oauth2Error" }
         authenticationResponseFactory.createAuthenticationResponse(
             state = state,
-            response = AuthenticationResponse.Error(
-                error = error.toOAuth2Error(state.request)
-            )
+            response = AuthenticationResponse.Error(oauth2Error)
         )
     }
 
@@ -307,6 +237,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
         val preparationState = startAuthorizationResponsePreparation(request).getOrThrow()
         finalizeAuthorizationResponseParameters(
             state = preparationState,
+            credentialPresentation = null
         ).getOrElse {
             it.getUserSignatureCancellationException()?.let {
                 throw it // DON'T create error response for user initiated signature cancellation, just expose it
@@ -315,34 +246,6 @@ class OpenId4VpHolder @JvmOverloads constructor(
         }.let {
             authenticationResponseFactory.createAuthenticationResponse(preparationState, it)
         }
-    }
-
-    private fun Throwable.getUserSignatureCancellationException(): UserInitiatedCancellationReason? {
-        var current: Throwable? = this
-        while (current != null) {
-            if (current is UserInitiatedCancellationReason) {
-                return current // DON'T send error response for user cancellation
-            }
-            current = current.cause
-        }
-        return null
-    }
-
-    /**
-     * Parses the [AuthenticationRequestParameters] from [input], fetching the request object passed by reference
-     * in `request_uri`, and validates it, see the overload taking parsed parameters.
-     * Clients need to inform the user, get consent, and resume in [finalizeAuthorizationResponse].
-     *
-     * Exceptions thrown during request parsing are caught by [KmmResult],
-     */
-    @Deprecated(
-        "Fetches the request object with remoteResourceRetriever; use " +
-                "OpenId4VpProtocolClient.prepareAuthorizationResponse"
-    )
-    suspend fun startAuthorizationResponsePreparation(
-        input: String,
-    ): KmmResult<AuthorizationResponsePreparationState> = catching {
-        startAuthorizationResponsePreparation(parse(input)).getOrThrow()
     }
 
     /**
@@ -357,6 +260,8 @@ class OpenId4VpHolder @JvmOverloads constructor(
     suspend fun startAuthorizationResponsePreparation(
         params: RequestParametersFrom<AuthenticationRequestParameters>,
     ): KmmResult<AuthorizationResponsePreparationState> = catching {
+        Napier.i("startAuthorizationResponsePreparation: ${params.parameters.logSummary()}")
+        Napier.v { "startAuthorizationResponsePreparation: ${params.parameters}" }
         authorizationRequestValidator.validateAuthorizationRequest(params)
         prepare(params)
     }
@@ -374,6 +279,13 @@ class OpenId4VpHolder @JvmOverloads constructor(
         policy: ValidationPolicy,
     ): KmmResult<AuthorizationRequestValidation> = catching {
         val validation = authorizationRequestValidator.validate(params, policy)
+        Napier.i(
+            "startAuthorizationResponsePreparation: ${params.parameters.logSummary()}, " +
+                    "decision=${validation.report.decision}"
+        )
+        Napier.v(validation.report.firstRejection()) {
+            "startAuthorizationResponsePreparation: ${params.parameters}, report=${validation.report}"
+        }
         AuthorizationRequestValidation(
             validationReport = validation.report,
             preparationState = prepare(params),
@@ -381,7 +293,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
         )
     }
 
-    private suspend fun prepare(
+    private fun prepare(
         params: RequestParametersFrom<AuthenticationRequestParameters>,
     ): AuthorizationResponsePreparationState {
         val loadedKeys = (params.parameters.clientMetadata?.jsonWebKeySet?.keys
@@ -399,7 +311,9 @@ class OpenId4VpHolder @JvmOverloads constructor(
 
     /**
      * Finalize the authorization response, given the [preparationState] from [startAuthorizationResponsePreparation],
-     * and the [credentialPresentation] selected by the user.
+     * and the [credentialPresentation] selected by the user. Without it, this presents the default submission of
+     * [getMatchingCredentials], i.e. of all stored credentials, also for a request through the Digital Credentials
+     * API: use [DcApiHolder.finalizeAuthorizationResponse] to present only the credentials the platform selected.
      */
     suspend fun finalizeAuthorizationResponse(
         preparationState: AuthorizationResponsePreparationState,
@@ -426,30 +340,32 @@ class OpenId4VpHolder @JvmOverloads constructor(
      */
     private suspend fun finalizeAuthorizationResponseParameters(
         state: AuthorizationResponsePreparationState,
-        credentialPresentation: CredentialPresentation? = null,
+        credentialPresentation: CredentialPresentation?,
     ): KmmResult<AuthenticationResponse> = catching {
+        Napier.i(
+            "finalizeAuthorizationResponse: ${state.request.parameters.logSummary()}, " +
+                    "selected=${credentialPresentation != null}"
+        )
+        Napier.v { "finalizeAuthorizationResponse: $credentialPresentation" }
         with(state) {
-            val presentation = credentialPresentation ?: credentialPresentationRequest?.toCredentialPresentation()
-            val resultContainer = presentation?.let {
-                presentationFactory.createPresentation(
-                    state = state,
-                    holder = holder,
-                    credentialPresentation = presentation
-                ).getOrThrow()
-            }
-
+            val presentation = credentialPresentation
+                ?: getMatchingCredentials(state).getOrThrow().toDefaultCredentialPresentation().getOrElse {
+                    throw AccessDenied("No stored credentials satisfy the request", it)
+                }
+            val resultContainer = presentationFactory.createPresentation(
+                state = state,
+                holder = holder,
+                credentialPresentation = presentation
+            ).getOrThrow()
             val parameters = AuthenticationResponseParameters(
                 state = request.parameters.state,
                 vpToken = when (resultContainer) {
-                    null -> null
                     is DCQLParameters -> resultContainer.vpToken
                     is DeviceRetrievalParameters ->
                         throw InvalidRequest("ISO Device Retrieval responses are not OpenID4VP presentations")
                 },
             )
-            AuthenticationResponse.Success(
-                params = parameters
-            )
+            AuthenticationResponse.Success(parameters)
         }
     }
 
@@ -467,17 +383,15 @@ class OpenId4VpHolder @JvmOverloads constructor(
      * [finalizeAuthorizationResponse]. The returned subtype mirrors the request language so its selection rules stay
      * available to the caller.
      *
-     * Credentials preselected by a DC API request are applied as a store filter.
+     * This matches all stored credentials, also for a request through the Digital Credentials API: use
+     * [DcApiHolder.getMatchingCredentials] to match only the credentials the platform selected (`credentialIds`).
      */
     suspend fun getMatchingCredentials(
         preparationState: AuthorizationResponsePreparationState,
     ): KmmResult<HolderCredentialMatchingResult<SubjectCredentialStore.StoreEntry>> = catching {
         val presentationRequest = preparationState.credentialPresentationRequest
             ?: throw InvalidRequest("No credential presentation request is available")
-        holder.matchPresentationRequestAgainstCredentialStore(
-            presentationRequest = presentationRequest,
-            filterByIds = preparationState.request.credentialIds(),
-        ).getOrThrow()
+        holder.matchPresentationRequestAgainstCredentialStore(presentationRequest).getOrThrow()
     }
 
     /**
@@ -499,10 +413,7 @@ class OpenId4VpHolder @JvmOverloads constructor(
             ?: throw InvalidRequest("could not parse audience")
     }
 
-    private fun RequestParametersFrom<AuthenticationRequestParameters>.credentialIds() =
-        (this as? RequestParametersFrom.DcApiRequest)?.credentialIds
-
-    private suspend fun AuthenticationRequestParameters.loadCredentialRequest(): CredentialPresentationRequest? =
+    private fun AuthenticationRequestParameters.loadCredentialRequest(): CredentialPresentationRequest? =
         if (responseType?.contains(VP_TOKEN) == true) {
             dcqlQuery?.let { CredentialPresentationRequest.DCQLRequest(it) }
         } else null
@@ -546,3 +457,8 @@ fun Throwable.toOAuth2Error(
         state = state
     )
 }
+
+/** Identifies the request without logging all of it, e.g. its signed request object and the verifier's metadata. */
+private fun AuthenticationRequestParameters.logSummary() =
+    "client_id=${clientId}, response_mode=${responseMode?.stringRepresentation}, " +
+            "response_uri=${responseUrl}, redirect_uri=${redirectUrl}"

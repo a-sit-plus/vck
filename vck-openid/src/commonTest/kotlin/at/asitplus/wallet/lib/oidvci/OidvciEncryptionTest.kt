@@ -28,6 +28,7 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.agent.RandomSource
@@ -84,13 +85,13 @@ val OidvciEncryptionTest by matrixSuite {
 
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
-            val holder = HolderAgent(holderKey)
+            val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
             val client = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
                     requestResponseEncryption = true, // this is important
                     requireRequestEncryption = true, // this is important
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
 
             // The issuer has no certificate, and its status list is not published in this test
@@ -126,7 +127,8 @@ val OidvciEncryptionTest by matrixSuite {
     } - {
         test("wallet encrypts credential request and decrypts credential response") {
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -159,7 +161,8 @@ val OidvciEncryptionTest by matrixSuite {
             // The response is decrypted with an ephemeral key of its request, so each validation needs an issuance
             suspend fun issueAndValidate(policy: ValidationPolicy): PreparedCredentialStorage {
                 val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-                val credentialFormat = f.client.selectSupportedCredentialFormat(requestOptions, f.issuer.metadata)
+                val credentialFormat = OpenId4VciClient
+                    .selectSupportedCredentialFormat(requestOptions, f.issuer.metadata)
                     .shouldNotBeNull()
                 val token = f.getToken(credentialFormat.scope.shouldNotBeNull())
                 val request = f.client.createCredential(
@@ -195,7 +198,8 @@ val OidvciEncryptionTest by matrixSuite {
          */
         test("wallet refuses to request response encryption when it can't encrypt the request") {
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -227,9 +231,9 @@ val OidvciEncryptionTest by matrixSuite {
             )
 
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
 
@@ -274,10 +278,11 @@ val OidvciEncryptionTest by matrixSuite {
                     requestResponseEncryption = true, // this is important
                     requireRequestEncryption = false, // this is important
                 ),
-                proofCreators = listOf(JwtProofCreator(it.holderKey))
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
             )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
 
@@ -309,9 +314,12 @@ val OidvciEncryptionTest by matrixSuite {
                 credentialSchemes = setOf(ConstantIndex.AtomicAttribute2023),
                 encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(it.holderKey))) // wants nothing
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
+            ) // wants nothing
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
 
@@ -341,9 +349,12 @@ val OidvciEncryptionTest by matrixSuite {
                 encryptionService = IssuerEncryptionService(), // requires nothing, but supports both
             )
             // wants nothing, so it creates a plain request for us to tamper with
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(it.holderKey)))
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
+            )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
             val plainRequest = client.createCredential(
@@ -386,7 +397,8 @@ val OidvciEncryptionTest by matrixSuite {
 
         test("a response encrypted to a key we never announced is not decryptable") {
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
 
@@ -404,21 +416,19 @@ val OidvciEncryptionTest by matrixSuite {
 
             // the wallet that made the request holds the matching key, identified by the JWE `kid`
             response.response.header.keyId.shouldNotBeNull()
-            @Suppress("DEPRECATION")
-            it.client.parseCredentialResponse(response, PLAIN_JWT, ConstantIndex.AtomicAttribute2023)
-                .isFailure shouldBe true
             it.client.decodeCredentialResponse(response, request, PLAIN_JWT).getOrThrow()
             // another wallet, which never announced that key, must not be able to read the credential
             OpenId4VciClient(
                 encryptionService = WalletEncryptionService(requestResponseEncryption = true),
-                proofCreators = listOf(JwtProofCreator(it.holderKey))
+                proofCreators = listOf(JwtProofCreator(it.holderKey, "https://wallet.a-sit.plus/app"))
             ).decodeCredentialResponse(response, request, PLAIN_JWT)
                 .isFailure shouldBe true
         }
 
         test("an encrypted response is bound to its credential request and accepted only once") {
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
             suspend fun createRequest() = it.client.createCredential(
@@ -454,17 +464,18 @@ val OidvciEncryptionTest by matrixSuite {
                     requestResponseEncryption = true,
                     ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(keyStore),
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
             val responseClient = OpenId4VciClient(
                 encryptionService = WalletEncryptionService(
                     requestResponseEncryption = true,
                     ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(keyStore),
                 ),
-                proofCreators = listOf(JwtProofCreator(holderKey))
+                proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app"))
             )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = requestClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
             val request = requestClient.createCredential(
@@ -479,7 +490,12 @@ val OidvciEncryptionTest by matrixSuite {
                 credentialDataProvider = DummyOAuth2IssuerCredentialDataProvider,
             ).getOrThrow()
 
-            responseClient.prepareOnlyCredential(response, request, HolderAgent(holderKey), it.integrityOnly)
+            responseClient.prepareOnlyCredential(
+                response,
+                request,
+                HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)),
+                it.integrityOnly,
+            )
                 .validation.credential.shouldBeInstanceOf<ValidatedCredential.VcJwt>()
         }
 
@@ -538,9 +554,9 @@ val OidvciEncryptionTest by matrixSuite {
                 ),
             )
             val requestOptions = OpenId4VciClient.RequestOptions(ConstantIndex.AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat =
-                it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
-                    .shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
 

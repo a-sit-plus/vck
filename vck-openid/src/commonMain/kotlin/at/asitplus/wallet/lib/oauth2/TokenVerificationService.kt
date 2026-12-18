@@ -22,6 +22,7 @@ import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKey
 import at.asitplus.wallet.lib.jws.VerifyJwsSignatureWithKeyFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.*
 import at.asitplus.wallet.lib.oidvci.TokenInfo
+import io.github.aakira.napier.Napier
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.time.Clock
 import kotlin.time.Clock.System
@@ -114,8 +115,10 @@ class JwtTokenVerificationService(
             tokenOrAuthHeader.removePrefix(TOKEN_PREFIX_DPOP).split(" ").last()
         else tokenOrAuthHeader
         val tokenJwt = validateToken(accessToken, JwsContentTypeConstants.OID4VCI_AT_JWT)
-        if (tokenJwt.payload.jwtId == null)
-            throw InvalidToken("access token not valid: $accessToken")
+        if (tokenJwt.payload.jwtId == null) {
+            Napier.v { "getTokenInfo: no jti in access token $accessToken" }
+            throw InvalidToken("access token not valid: no jti")
+        }
         // No need to validate DPoP JWT, because we are not granting access to anything, just printing infos
         with(tokenJwt.payload) {
             TokenInfo(
@@ -302,7 +305,8 @@ class BearerTokenVerificationService(
             tokenOrAuthHeader.removePrefix(TOKEN_PREFIX_BEARER).split(" ").last()
         else tokenOrAuthHeader
         tokenGenerationService.verifyAccessToken(token)
-            ?: throw InvalidToken("access token not valid: $token")
+            ?: throw InvalidToken("access token not valid")
+                .also { Napier.v { "validateAccessToken: access token not valid: $token" } }
     }
 
     override suspend fun getTokenInfo(
@@ -312,6 +316,7 @@ class BearerTokenVerificationService(
             tokenOrAuthHeader.removePrefix(TOKEN_PREFIX_BEARER).split(" ").last()
         else tokenOrAuthHeader
         tokenGenerationService.verifyAccessToken(token)?.toTokenInfo()
-            ?: throw InvalidToken("authorization header not valid: $tokenOrAuthHeader")
+            ?: throw InvalidToken("access token not valid")
+                .also { Napier.v { "getTokenInfo: access token not valid: $tokenOrAuthHeader" } }
     }
 }

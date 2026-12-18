@@ -49,10 +49,15 @@ val SubjectCredentialStoreTest by matrixSuite {
                 "the holder stores the entry built from the prepared credential" {
                     val issuance = issuance()
                     val store = InMemorySubjectCredentialStore()
-                    val holder = HolderAgent(issuance.holderKey, store, credentialValidator = issuance.validator())
-                    val prepared = holder.prepareCredentialStorage(
+                    val holder = HolderAgent(
+                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                        subjectCredentialStore = store,
+                        credentialValidator = issuance.validator(),
+                    )
+                    val prepared = holder.prepareCredentialStorageBoundTo(
                         issuance.issue(representation).toStoreCredentialInput(),
                         strictPolicy,
+                        setOf(issuance.holderKey.publicKey),
                         renewalInfo,
                     ).getOrThrow()
 
@@ -67,10 +72,15 @@ val SubjectCredentialStoreTest by matrixSuite {
 
                 "the entry of a credential that is not intact can not be built" {
                     val issuance = issuance()
-                    val holder = HolderAgent(EphemeralKeyWithoutCert(), credentialValidator = issuance.validator())
-                    val prepared = holder.prepareCredentialStorage(
+                    val otherKey = EphemeralKeyWithoutCert()
+                    val holder = HolderAgent(
+                        holderKeyResolver = HolderKeyResolver.single(otherKey),
+                        credentialValidator = issuance.validator(),
+                    )
+                    val prepared = holder.prepareCredentialStorageBoundTo(
                         issuance.issue(representation).toStoreCredentialInput(),
                         strictPolicy,
+                        setOf(otherKey.publicKey),
                     ).getOrThrow()
 
                     prepared.validation.unacceptedCredential.shouldBeNull()
@@ -79,10 +89,14 @@ val SubjectCredentialStoreTest by matrixSuite {
 
                 "parsing the serialized credential gives the stored entry" {
                     val issuance = issuance()
-                    val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
-                    val stored = holder.storeCredentialWithReport(
+                    val holder = HolderAgent(
+                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                        credentialValidator = issuance.validator(),
+                    )
+                    val stored = holder.storeCredentialBoundTo(
                         issuance.issue(representation).toStoreCredentialInput(),
                         strictPolicy,
+                        setOf(issuance.holderKey.publicKey),
                     ).getOrThrow().storedEntry.shouldNotBeNull()
 
                     val parsed = when (stored) {
@@ -97,34 +111,6 @@ val SubjectCredentialStoreTest by matrixSuite {
                     parsed.getOrThrow() shouldBe stored
                 }
             }
-
-        "the deprecated methods store through storeCredential(StoreEntry)" {
-            val issuance = issuance()
-            val store = EntryOnlyStore()
-            val sdJwt = issuance.issue(CredentialRepresentation.SD_JWT)
-                .shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
-            val iso = issuance.issue(CredentialRepresentation.ISO_MDOC)
-                .shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
-            val vc = issuance.issue(CredentialRepresentation.PLAIN_JWT)
-                .shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()
-
-            @Suppress("DEPRECATION")
-            val stored = listOf(
-                store.storeCredential(vc.signedVcJws.payload, vc.signedVcJws.toString(), scheme, renewalInfo),
-                store.storeCredential(
-                    sdJwt.signedSdJwtVc.jws.getPayload<VerifiableCredentialSdJwt>().getOrThrow(),
-                    sdJwt.signedSdJwtVc.serialize(),
-                    mapOf(),
-                    scheme,
-                ),
-                store.storeCredential(iso.issuerSigned, scheme),
-            )
-
-            store.entries shouldBe stored
-            stored[0].shouldBeInstanceOf<StoreEntry.Vc>().renewalInfo shouldBe renewalInfo
-            stored[1].shouldBeInstanceOf<StoreEntry.SdJwt>().schemeIdentifier shouldBe scheme.sdJwtType
-            stored[2].shouldBeInstanceOf<StoreEntry.Iso>().schemeIdentifier shouldBe scheme.isoDocType
-        }
     }
 }
 

@@ -19,7 +19,6 @@ import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.signum.indispensable.CryptoPrivateKey
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.SecretExposure
@@ -28,14 +27,17 @@ import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.supreme.asymmetric.HPKE
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.IssuerAgent
+import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.agent.validation.relyingParty.MissingRegistrationCertificateException
 import at.asitplus.wallet.lib.agent.validation.relyingParty.UnsupportedWrpRequestException
@@ -43,6 +45,7 @@ import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.validation.AccessCertificateChecks
@@ -157,19 +160,20 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
     test("encrypted Annex C response validates device signature") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
-        holderAgent.storeCredential(
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        holderAgent.storeForTest(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             ).issueCredential(isoCredential(holderKey.publicKey))
                 .getOrThrow()
-                .toStoreCredentialInput()
+                .toStoreCredentialInput(),
+            holderKey,
         ).getOrThrow()
+        val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = IsoMdocDcapiResponseBuilder.buildEncryptedResponse(
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation() as CredentialPresentation.IsoDeviceRetrievalPresentation,
+            credentialPresentation = presentation,
             isoMdocWalletRequest = fixture.walletRequest,
             holder = holderAgent,
         )
@@ -179,28 +183,27 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             externalId = STATE,
             expectedOrigin = ORIGIN,
         ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>()
-            .documents.shouldNotBeEmpty()
+            .acceptedDocuments().shouldNotBeEmpty()
     }
 
     test("encrypted Annex C response contains all requested documents") {
         val fixture = dcapiFixture(
             listOf(
-                RequestOptionsCredential(
-                    credentialScheme = ConstantIndex.AtomicAttribute2023,
-                    representation = ConstantIndex.CredentialRepresentation.ISO_MDOC,
-                    attributePaths = setOf(
-                        DCQLClaimsPathPointer(ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME)
+                RequestedCredential.Mdoc(
+                    ConstantIndex.AtomicAttribute2023,
+                    MdocClaimReference(
+                        ConstantIndex.AtomicAttribute2023,
+                        ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME,
                     ),
                 ),
-                RequestOptionsCredential(
-                    credentialScheme = SecondAtomicAttribute,
-                    representation = ConstantIndex.CredentialRepresentation.ISO_MDOC,
-                    attributePaths = setOf(DCQLClaimsPathPointer(SecondAtomicAttribute.CLAIM_FAMILY_NAME)),
+                RequestedCredential.Mdoc(
+                    SecondAtomicAttribute,
+                    MdocClaimReference(SecondAtomicAttribute, SecondAtomicAttribute.CLAIM_FAMILY_NAME),
                 ),
             )
         )
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
         val issuer = IssuerAgent(
             keyMaterial = EphemeralKeyWithSelfSignedCert(),
             identifier = "https://issuer.example.com/".toUri(),
@@ -214,14 +217,15 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
                 elementValue = "Meier",
             ),
         ).forEach { credential ->
-            holderAgent.storeCredential(
-                issuer.issueCredential(credential).getOrThrow().toStoreCredentialInput()
+            holderAgent.storeForTest(
+                issuer.issueCredential(credential).getOrThrow().toStoreCredentialInput(),
+                holderKey,
             ).getOrThrow()
         }
+        val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = IsoMdocDcapiResponseBuilder.buildEncryptedResponse(
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation() as CredentialPresentation.IsoDeviceRetrievalPresentation,
+            credentialPresentation = presentation,
             isoMdocWalletRequest = fixture.walletRequest,
             holder = holderAgent,
         )
@@ -230,7 +234,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             input = IsoMdocResponse(DCAPIResponse(encryptedResponse)),
             externalId = STATE,
             expectedOrigin = ORIGIN,
-        ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>().documents.shouldHaveSize(2)
+        ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>().acceptedDocuments().shouldHaveSize(2)
     }
 
     test("Annex C holder creates presentation request") {
@@ -247,23 +251,23 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
     test("Annex C holder finalizes encrypted response") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
-        holderAgent.storeCredential(
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        holderAgent.storeForTest(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             ).issueCredential(isoCredential(holderKey.publicKey))
                 .getOrThrow()
-                .toStoreCredentialInput()
+                .toStoreCredentialInput(),
+            holderKey,
         ).getOrThrow()
+        val presentation = fixture.defaultPresentation(holderAgent)
 
         val encryptedResponse = Iso180137AnnexCHolder(
-            keyMaterial = holderKey,
             holder = holderAgent,
         ).finalizeResponse(
             request = fixture.walletRequest,
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation() as CredentialPresentation.IsoDeviceRetrievalPresentation,
+            credentialPresentation = presentation,
         ).getOrThrow()
 
         fixture.verifier.validateAuthnResponse(
@@ -271,23 +275,23 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             externalId = STATE,
             expectedOrigin = ORIGIN,
         ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>()
-            .documents.shouldNotBeEmpty()
+            .acceptedDocuments().shouldNotBeEmpty()
     }
 
     test("DC API holder dispatches and finalizes Annex C requests") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
-        val holderAgent = HolderAgent(holderKey)
-        holderAgent.storeCredential(
+        val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        holderAgent.storeForTest(
             IssuerAgent(
                 keyMaterial = EphemeralKeyWithSelfSignedCert(),
                 identifier = "https://issuer.example.com/".toUri(),
             ).issueCredential(isoCredential(holderKey.publicKey))
                 .getOrThrow()
-                .toStoreCredentialInput()
+                .toStoreCredentialInput(),
+            holderKey,
         ).getOrThrow()
         val dcApiHolder = DcApiHolder(
-            keyMaterial = holderKey,
             holder = holderAgent,
         )
 
@@ -295,12 +299,12 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             .getOrThrow()
             .shouldBeInstanceOf<DcApiPreparationState.Iso180137AnnexC>()
         state.presentationRequest.shouldBeInstanceOf<CredentialPresentationRequest.IsoDeviceRetrieval>()
-        dcApiHolder.getMatchingCredentials(state).getOrThrow()
-            .shouldBeInstanceOf<IsoDeviceRetrievalMatchingResult<*>>()
+        val matchingResult = dcApiHolder.getMatchingCredentials(state).getOrThrow()
+        matchingResult.shouldBeInstanceOf<IsoDeviceRetrievalMatchingResult<*>>()
+        val presentation = matchingResult.toDefaultCredentialPresentation().getOrThrow()
         val response = dcApiHolder.finalizeAuthorizationResponse(
             state = state,
-            credentialPresentation = fixture.presentationRequestBuilder.toIsoDeviceRetrievalRequest()
-                .toCredentialPresentation(),
+            credentialPresentation = presentation,
         ).getOrThrow().shouldBeInstanceOf<IsoMdocResponse>()
 
         fixture.verifier.validateAuthnResponse(
@@ -308,14 +312,14 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             externalId = STATE,
             expectedOrigin = ORIGIN,
         ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>()
-            .documents.shouldNotBeEmpty()
+            .acceptedDocuments().shouldNotBeEmpty()
     }
 
     test("DC API holder reports the reader of an Annex C request with reader authentication only") {
         val fixture = dcapiFixture()
         val holderKey = EphemeralKeyWithoutCert()
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(fixture.walletRequest, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     // registration certificates are required by default
@@ -338,7 +342,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
         val holderKey = EphemeralKeyWithoutCert()
         val policy = testPresentationPolicy.copy(registration = RegistrationPolicy.ValidateIfPresent)
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(fixture.walletRequest, policy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.ACCEPTED
@@ -363,7 +367,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             )
         )
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(request, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.REJECTED
@@ -382,7 +386,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
         val fixture = dcapiFixture(euWrprc = "not a registration certificate".encodeToByteArray())
         val holderKey = EphemeralKeyWithoutCert()
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(fixture.walletRequest, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.REJECTED
@@ -413,7 +417,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             )
         )
 
-        DcApiHolder(keyMaterial = holderKey, holder = HolderAgent(holderKey))
+        DcApiHolder(holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)))
             .startAuthorizationResponsePreparation(request, testPresentationPolicy).getOrThrow().apply {
                 validationReport.apply {
                     decision shouldBe ValidationDecision.REJECTED
@@ -430,11 +434,10 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
 }
 
 private suspend fun dcapiFixture(
-    requestOptions: List<RequestOptionsCredential> = listOf(
-        RequestOptionsCredential(
-            credentialScheme = ConstantIndex.AtomicAttribute2023,
-            representation = ConstantIndex.CredentialRepresentation.ISO_MDOC,
-            attributePaths = setOf(DCQLClaimsPathPointer(ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME)),
+    requestedCredentials: List<RequestedCredential> = listOf(
+        RequestedCredential.Mdoc(
+            ConstantIndex.AtomicAttribute2023,
+            MdocClaimReference(ConstantIndex.AtomicAttribute2023, ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME),
         )
     ),
     euWrprc: ByteArray? = null,
@@ -450,14 +453,16 @@ private suspend fun dcapiFixture(
         ephemeralEncryptionKeyService = EphemeralEncryptionKeyService(ephemeralKeyStore),
         presentationPolicy = testPresentationPolicy,
     )
-    val presentationRequestBuilder = CredentialPresentationRequestBuilder(requestOptions)
+    val presentationRequestBuilder = CredentialPresentationRequestBuilder(requestedCredentials)
     val isoRequest = verifier.createAuthnRequest(
-        OpenId4VpRequestOptions(
-            presentationRequest = presentationRequestBuilder.toIsoDeviceRetrievalRequest(),
+        DcApiRequestOptions(
+            presentationRequest = DcApiPresentationRequest.Raw(
+                presentationRequestBuilder.toIsoDeviceRetrievalRequest()
+            ),
             responseMode = OpenIdConstants.ResponseMode.DcApi,
             expectedOrigins = listOf(ORIGIN),
             state = STATE,
-            euWrprc = euWrprc,
+            registrationCertificate = euWrprc?.let { RelyingPartyRegistrationCertificate(cwt = it) },
         ),
         DcApiCreationOptions.Iso180137AnnexC,
     ).getOrThrow().digital.requests.single()
@@ -474,6 +479,12 @@ private suspend fun dcapiFixture(
         )
     )
 }
+
+/** What [holder] presents for the request of [DcapiFixture.presentationRequestBuilder] without asking the user. */
+private suspend fun DcapiFixture.defaultPresentation(holder: Holder) = holder
+    .matchPresentationRequestAgainstCredentialStore(presentationRequestBuilder.toIsoDeviceRetrievalRequest())
+    .getOrThrow()
+    .toDefaultCredentialPresentation().getOrThrow() as CredentialPresentation.IsoDeviceRetrievalPresentation
 
 private fun isoCredential(
     subjectPublicKey: CryptoPublicKey,

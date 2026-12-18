@@ -2,15 +2,17 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.csc.bindings.QesApprovalBinding
 import at.asitplus.iso.SessionTranscript
-import at.asitplus.jsonpath.core.NodeListEntry
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult.IsoMdocResult
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult.JsonResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemSpec
 import at.asitplus.openid.dcql.DCQLIsoMdocZkSystemType
+import at.asitplus.openid.dcql.DCQLSelectedClaim
 import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
+import at.asitplus.signum.indispensable.josef.ConfirmationClaim
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.supreme.hash.digest
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -49,6 +51,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlin.random.Random
 
@@ -63,52 +66,27 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             )
             val holderKeyMaterial = EphemeralKeyWithoutCert()
             val holder = HolderAgent(
-                keyMaterial = holderKeyMaterial,
-                // Ensure a clean ZK backend registry is being used for these tests.
-                // By default, IsoMdocZkEngine uses IsoMdocZkBackendRegistry.Default, which is a global singleton.
-                // In a test environment, this can lead to state leakage between tests if backends are registered.
-                mdocZkEngine = IsoMdocZkEngine(IsoMdocZkBackendRegistry())
+                holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+                verifiablePresentationFactory = VerifiablePresentationFactory(
+                    holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+                    // Ensure a clean ZK backend registry is being used for these tests.
+                    // By default, IsoMdocZkEngine uses IsoMdocZkBackendRegistry.Default, which is a global singleton.
+                    // In a test environment, this can lead to state leakage between tests if backends are registered.
+                    mdocZkEngine = IsoMdocZkEngine(IsoMdocZkBackendRegistry()),
+                ),
             )
             val sdJwtCredential = issueAndStoreSdJwt(holder, holderKeyMaterial, issuer)
             val isoCredential = issueAndStoreIsoMdoc(holder, holderKeyMaterial, issuer)
             object {
                 val holder = holder
-                val verifiablePresentationFactory = VerifiablePresentationFactory(holderKeyMaterial)
+                val holderKeyMaterial = holderKeyMaterial
+                val verifiablePresentationFactory =
+                    VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
                 val sdJwtCredential = sdJwtCredential
                 val isoCredential = isoCredential
             }
         }
     } - {
-
-        "sd-jwt createVerifiablePresentation uses disclosedAttributes (collection)" {
-            val disclosedAttributes = listOf(
-                NormalizedJsonPath() + CLAIM_GIVEN_NAME,
-                NormalizedJsonPath() + CLAIM_FAMILY_NAME,
-                NormalizedJsonPath() + CLAIM_DATE_OF_BIRTH,
-            )
-
-            it.verifiablePresentationFactory.createVerifiablePresentation(
-                request = presentationRequest(),
-                credential = it.sdJwtCredential,
-                disclosedAttributes = disclosedAttributes,
-            ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.SdJwt>()
-                .disclosedClaimNames().apply {
-                    this shouldBe setOf(CLAIM_GIVEN_NAME, CLAIM_FAMILY_NAME, CLAIM_DATE_OF_BIRTH) +
-                            setOfDefaultSdJwtClaims
-                    this.shouldNotContain(CLAIM_PORTRAIT)
-                }
-        }
-
-        "sd-jwt createVerifiablePresentation with empty disclosedAttributes discloses nothing" {
-            it.verifiablePresentationFactory.createVerifiablePresentation(
-                request = presentationRequest(),
-                credential = it.sdJwtCredential,
-                disclosedAttributes = emptyList(),
-            ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.SdJwt>()
-                .disclosedClaimNames().apply {
-                    this shouldBe setOfDefaultSdJwtClaims
-                }
-        }
 
         "sd-jwt createVerifiablePresentation discloses claims of foreign credentials with non-canonical disclosures" {
             // A foreign issuer may serialize disclosures with whitespace: digests are computed over
@@ -116,12 +94,15 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             val salt = Random.nextBytes(16).encodeToString(Base64UrlStrict)
             val rawDisclosure = """["$salt", "family_name", "Musterfrau"]"""
                 .encodeToByteArray().encodeToString(Base64UrlStrict)
+            // Bound to the holder key, which signs the KB-JWT
+            val cnf = ConfirmationClaim(jsonWebKey = it.holderKeyMaterial.jsonWebKey)
             val issuerSignedJws = SignJwt<JsonObject>(EphemeralKeyWithoutCert(), JwsHeaderNone())(
                 JwsContentTypeConstants.SD_JWT,
                 buildJsonObject {
                     put("vct", "https://example.com/credentials/unknown")
                     put("_sd", buildJsonArray { add(rawDisclosure.hashDisclosure()) })
                     put("_sd_alg", "sha-256")
+                    put("cnf", joseCompliantSerializer.encodeToJsonElement(cnf))
                 },
                 JsonObject.serializer(),
             ).getOrThrow()
@@ -130,6 +111,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 vcSerialized = "${issuerSignedJws.jws}~$rawDisclosure~",
                 sdJwt = VerifiableCredentialSdJwt(
                     verifiableCredentialType = "https://example.com/credentials/unknown",
+                    confirmationClaim = cnf,
                 ),
                 disclosures = mapOf(
                     rawDisclosure to SelectiveDisclosureItem(
@@ -144,7 +126,13 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             it.verifiablePresentationFactory.createVerifiablePresentation(
                 request = presentationRequest(),
                 credential = credential,
-                disclosedAttributes = listOf(NormalizedJsonPath() + "family_name"),
+                disclosedAttributes = ClaimsQueryResults(
+                    listOf(
+                        JsonResult(
+                            listOf(DCQLSelectedClaim(DCQLClaimsPathPointer("family_name"), JsonPrimitive("Musterfrau")))
+                        )
+                    )
+                ),
             ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.SdJwt>()
                 .disclosedClaimNames() shouldContain "family_name"
         }
@@ -177,10 +165,10 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 disclosedAttributes = ClaimsQueryResults(
                     listOf(
                         JsonResult(
-                            listOf(NodeListEntry(NormalizedJsonPath() + CLAIM_GIVEN_NAME, JsonPrimitive("x")))
+                            listOf(DCQLSelectedClaim(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME), JsonPrimitive("x")))
                         ),
                         JsonResult(
-                            listOf(NodeListEntry(NormalizedJsonPath() + CLAIM_DATE_OF_BIRTH, JsonPrimitive("y")))
+                            listOf(DCQLSelectedClaim(DCQLClaimsPathPointer(CLAIM_DATE_OF_BIRTH), JsonPrimitive("y")))
                         ),
                     )
                 ),
@@ -190,40 +178,6 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 }
         }
 
-        "iso createVerifiablePresentation uses disclosedAttributes (collection)" {
-            val namespace = ConstantIndex.AtomicAttribute2023.isoNamespace.shouldNotBeNull()
-
-            it.verifiablePresentationFactory.createVerifiablePresentation(
-                request = presentationRequest(),
-                credential = it.isoCredential,
-                disclosedAttributes = listOf(
-                    NormalizedJsonPath() + namespace + CLAIM_GIVEN_NAME,
-                    NormalizedJsonPath() + namespace + CLAIM_FAMILY_NAME,
-                    NormalizedJsonPath() + namespace + CLAIM_DATE_OF_BIRTH + "ignored",
-                    NormalizedJsonPath() + CLAIM_PORTRAIT,
-                ),
-            ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().apply {
-                deviceResponse.documents.shouldNotBeNull().shouldHaveSize(1)
-                disclosedIsoClaimNames(namespace).apply {
-                    this shouldBe setOf(CLAIM_GIVEN_NAME, CLAIM_FAMILY_NAME, CLAIM_DATE_OF_BIRTH)
-                    this.shouldNotContain(CLAIM_PORTRAIT)
-                }
-            }
-        }
-
-        "iso createVerifiablePresentation ignores attributes without namespace" {
-            it.verifiablePresentationFactory.createVerifiablePresentation(
-                request = presentationRequest(),
-                credential = it.isoCredential,
-                disclosedAttributes = listOf(
-                    NormalizedJsonPath() + CLAIM_GIVEN_NAME,
-                ),
-            ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().apply {
-                deviceResponse.documents.shouldNotBeNull().shouldHaveSize(1)
-                disclosedIsoClaimNames(ConstantIndex.AtomicAttribute2023.isoNamespace.shouldNotBeNull()).shouldBeEmpty()
-            }
-        }
-
         "iso createVerifiablePresentation throws for unknown disclosedAttributes" {
             val namespace = ConstantIndex.AtomicAttribute2023.isoNamespace.shouldNotBeNull()
 
@@ -231,7 +185,9 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 it.verifiablePresentationFactory.createVerifiablePresentation(
                     request = presentationRequest(),
                     credential = it.isoCredential,
-                    disclosedAttributes = listOf(NormalizedJsonPath() + namespace + "unknown-attribute"),
+                    disclosedAttributes = ClaimsQueryResults(
+                        listOf(IsoMdocResult(namespace, "unknown-attribute", "unknown"))
+                    ),
                 ).getOrThrow()
             }
         }
@@ -278,6 +234,26 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             }
         }
 
+        "iso createVerifiablePresentation returns a data element once, also if several claims queries select it" {
+            val namespace = ConstantIndex.AtomicAttribute2023.isoNamespace.shouldNotBeNull()
+            val disclosedAttributes = ClaimsQueryResults(
+                listOf(
+                    IsoMdocResult(namespace, CLAIM_GIVEN_NAME, "Susanne"),
+                    IsoMdocResult(namespace, CLAIM_GIVEN_NAME, "Susanne"),
+                )
+            )
+
+            val result = it.verifiablePresentationFactory.createVerifiablePresentation(
+                request = presentationRequest(),
+                credential = it.isoCredential,
+                disclosedAttributes = disclosedAttributes,
+            ).getOrThrow()
+
+            result.shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().deviceResponse.documents
+                .shouldNotBeNull().single().issuerSigned.namespaces.shouldNotBeNull().getValue(namespace).entries
+                .map { item -> item.value.elementIdentifier } shouldBe listOf(CLAIM_GIVEN_NAME)
+        }
+
         "iso createVerifiablePresentation uses disclosedAttributes (dcql query results) and ZKP request with plain fallback" {
             val namespace = ConstantIndex.AtomicAttribute2023.isoNamespace.shouldNotBeNull()
 
@@ -313,7 +289,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                         ),
                     ),
                     credential = fixture.isoCredential,
-                    disclosedAttributes = emptyList(),
+                    disclosedAttributes = AllMandatoryClaimsMatchingResult,
                 ).getOrThrow()
                 result.qesApprovalDigest().shouldNotBeNull()
                     .contentEquals(Digest.SHA256.digest(raw.encodeToByteArray())) shouldBe true
@@ -331,7 +307,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 val result = fixture.verifiablePresentationFactory.createVerifiablePresentation(
                     request = request,
                     credential = fixture.isoCredential,
-                    disclosedAttributes = emptyList(),
+                    disclosedAttributes = AllMandatoryClaimsMatchingResult,
                 ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>()
 
                 val deviceNamespaces =
@@ -353,7 +329,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                     fixture.verifiablePresentationFactory.createVerifiablePresentation(
                         request = request,
                         credential = fixture.isoCredential,
-                        disclosedAttributes = emptyList(),
+                        disclosedAttributes = AllMandatoryClaimsMatchingResult,
                     ).getOrThrow()
                 }.message shouldBe "Unsupported qesApproval hash algorithm $unsupportedOid"
             }
@@ -395,7 +371,7 @@ private fun presentationRequest() = PresentationRequestParameters(
 )
 
 private fun CreatePresentationResult.SdJwt.disclosedClaimNames(): Set<String> =
-    SdJwtDecoded(sdJwt).reconstructedJsonObject?.keys ?: emptySet()
+    SdJwtDecoded(sdJwt).reconstructedJsonObject.keys
 
 private fun CreatePresentationResult.DeviceResponse.disclosedIsoClaimNames(namespace: String) =
     deviceResponse.documents.shouldNotBeNull().single()
@@ -404,7 +380,7 @@ private fun CreatePresentationResult.DeviceResponse.disclosedIsoClaimNames(names
         ?.entries
         ?.map { it.value.elementIdentifier }
         ?.toSet()
-        ?: emptySet()
+        .orEmpty()
 
 private val setOfDefaultSdJwtClaims = setOf("iss", "nbf", "exp", "cnf", "vct", "status", "sub", "iat")
 

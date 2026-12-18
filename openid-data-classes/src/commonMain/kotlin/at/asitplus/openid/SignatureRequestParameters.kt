@@ -84,7 +84,7 @@ data class SignatureRequestParameters(
      * An array composed of entries for every
      * document to be signed
      */
-    @SerialName("documentDigests")
+    @Suppress("DEPRECATION") @SerialName("documentDigests")
     val documentDigests: List<OAuthDocumentDigest>,
 
     /**

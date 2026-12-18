@@ -7,11 +7,18 @@ import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.wrapInCborTag
+import at.asitplus.openid.OidcUserInfo
+import at.asitplus.openid.OidcUserInfoExtended
+import at.asitplus.signum.indispensable.Digest
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.signum.indispensable.io.Base64UrlStrict
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.supreme.hash.digest
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.agent.CredentialToBeIssued
+import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.FixedTimePeriodProvider
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
@@ -20,18 +27,23 @@ import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.StatusListAgent
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
-import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.CoseHeaderNone
 import at.asitplus.wallet.lib.cbor.SignCose
+import at.asitplus.wallet.lib.data.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
+import at.asitplus.wallet.lib.data.SdJwtConstants
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
+import at.asitplus.wallet.lib.data.SelectiveDisclosureItem.Companion.hashDisclosure
 import at.asitplus.wallet.lib.data.StatusListJwt
+import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.data.toJsonElement
+import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
 import at.asitplus.wallet.lib.jws.patchHeader
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -39,23 +51,36 @@ import at.asitplus.wallet.lib.validation.CheckOutcome.NotApplicable
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
+import at.asitplus.wallet.sdjwt.SdJwtTypeMetadata
+import at.asitplus.wallet.sdjwt.SdJwtVcType
+import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlinx.serialization.builtins.ByteArraySerializer
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.json.JsonPrimitive
+import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.serialization.builtins.ByteArraySerializer
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import net.orandja.obor.codec.Cbor
 import net.orandja.obor.data.CborMap
 import net.orandja.obor.data.CborObject
+
+/** The digest of [disclosure] with the hash function of this payload's `_sd_alg` (RFC 9901, 4.1.1, 4.2.3). */
+private fun JsonObject.digestOf(disclosure: String) =
+    JsonPrimitive(disclosure.hashDisclosure(sdJwtDigest(this[SdJwtConstants.SD_ALG]?.jsonPrimitive?.content)))
 
 private val integrityOnly = strictPolicy.copy(trust = TrustPolicy.IntegrityOnly, status = StatusPolicy.Skip)
 
@@ -134,7 +159,8 @@ val CredentialValidatorTest by matrixSuite {
                 "a credential bound to another key fails holder binding, unless binding is not required" {
                     val issuance = issuance()
                     val issued = issuance.issue(representation)
-                    val otherKey = CredentialValidationContext(expectedHolderKey = EphemeralKeyWithoutCert().publicKey)
+                    val otherKey =
+                        CredentialValidationContext(expectedHolderKeys = setOf(EphemeralKeyWithoutCert().publicKey))
 
                     issuance.validate(issued, context = otherKey).let {
                         it.checks.holderBinding.shouldBeInstanceOf<Failed>()
@@ -232,6 +258,87 @@ val CredentialValidatorTest by matrixSuite {
             .checks.issuerSignature.shouldBeInstanceOf<Failed>()
     }
 
+    "VC-JWT" - {
+        suspend fun Issuance.validateVcJwt(compact: String) =
+            validator().validate(
+                CredentialValidationInput.VcJwt(compact),
+                strictPolicy.copy(holderBinding = HolderBindingPolicy.RequireExpectedKey),
+                context(),
+            )
+
+        "JWT claims other than those of the credential fail semantics" {
+            val issuance = issuance()
+            listOf<(VerifiableCredentialJws) -> VerifiableCredentialJws>(
+                { it.copy(issuer = "https://other.example.com/") },
+                { it.copy(jwtId = "urn:uuid:${uuid4()}") },
+                { it.copy(subject = EphemeralKeyWithoutCert().publicKey.didEncoded) },
+                { it.copy(notBefore = it.notBefore - 1.hours) },
+                { it.copy(expiration = it.expiration?.plus(1.hours)) },
+                { it.copy(expiration = null) },
+            ).forEach { change ->
+                issuance.validateVcJwt(issuance.vcJwtWithPayload(jwt = change)).let {
+                    it.report.decision shouldBe REJECTED
+                    it.checks.semantics.shouldBeInstanceOf<Failed>()
+                }
+            }
+        }
+
+        "a credential without expiration is accepted" {
+            val issuance = issuance()
+            val compact = issuance.vcJwtWithPayload(
+                vc = { it.copy(expirationDate = null) },
+                jwt = { it.copy(expiration = null) },
+            )
+
+            issuance.validateVcJwt(compact).report.decision shouldBe ACCEPTED
+        }
+
+        "a credential issued in the future is not yet valid" {
+            val issuance = issuance()
+            val compact = issuance.vcJwtWithPayload(
+                vc = { it.copy(issuanceDate = Clock.System.now() + 1.hours) },
+                jwt = { it.copy(notBefore = it.vc.issuanceDate) },
+            )
+
+            issuance.validateVcJwt(compact).let {
+                it.report.decision shouldBe REJECTED
+                it.checks.semantics shouldBe Passed
+                it.checks.timeliness.outcome.shouldBeInstanceOf<Failed>()
+            }
+        }
+    }
+
+    "VC-JWT bound by sub" - {
+        suspend fun Issuance.vcJwtFor(subject: String) = issuer.issueCredential(
+            CredentialToBeIssued.VcJwt(
+                subject = AtomicAttribute2023(subject, ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME, "Susanne").toJsonElement(),
+                expiration = Clock.System.now() + 1.days,
+                scheme = scheme,
+                subjectPublicKey = holderKey.publicKey,
+                userInfo = OidcUserInfoExtended.fromOidcUserInfo(OidcUserInfo("subject")).getOrThrow(),
+            )
+        ).getOrThrow()
+
+        "the did:key of an expected key passes" {
+            val issuance = issuance()
+            issuance.validate(issuance.vcJwtFor(issuance.holderKey.publicKey.didEncoded), policy = integrityOnly)
+                .checks.holderBinding shouldBe Passed
+        }
+
+        "the JWK thumbprint of an expected key is no key binding" {
+            val issuance = issuance()
+            issuance.validate(issuance.vcJwtFor(issuance.holderKey.jsonWebKey.jwkThumbprint), policy = integrityOnly)
+                .checks.holderBinding.shouldBeInstanceOf<Failed>()
+        }
+
+        "the did:key of another key fails" {
+            val issuance = issuance()
+            val other = EphemeralKeyWithoutCert().publicKey.didEncoded
+            issuance.validate(issuance.vcJwtFor(other), policy = integrityOnly)
+                .checks.holderBinding.shouldBeInstanceOf<Failed>()
+        }
+    }
+
     "SD-JWT" - {
         suspend fun Issuance.sdJwt() = issue(CredentialRepresentation.SD_JWT) as Issuer.IssuedCredential.VcSdJwt
 
@@ -249,8 +356,8 @@ val CredentialValidatorTest by matrixSuite {
 
             result.checks.disclosedItems.size shouldBe issued.signedSdJwtVc.rawDisclosures.size
             result.credential.shouldBeInstanceOf<ValidatedCredential.SdJwtVc>().let {
-                it.disclosures.keys shouldBe issued.signedSdJwtVc.rawDisclosures.toSet()
-                it.reconstructedJsonObject.keys.contains("_sd") shouldBe false
+                it.decoded.validDisclosures.keys shouldBe issued.signedSdJwtVc.rawDisclosures.toSet()
+                it.decoded.reconstructedJsonObject.keys.contains("_sd") shouldBe false
             }
         }
 
@@ -297,12 +404,83 @@ val CredentialValidatorTest by matrixSuite {
             result.checks.disclosedItems.last().structure.shouldBeInstanceOf<Failed>()
         }
 
+        "a claim disclosed below a claim that must not be selectively disclosed fails its structure" {
+            val issuance = issuance()
+            val disclosure = SelectiveDisclosureItem(Random.nextBytes(16), "kid", JsonPrimitive("key-1")).toDisclosure()
+            val sdJwt = issuance.sdJwtWithPayload { payload ->
+                val cnf = payload.getValue("cnf").jsonObject
+                val digests = JsonArray(listOf(payload.digestOf(disclosure)))
+                JsonObject(payload + ("cnf" to JsonObject(cnf + (SdJwtConstants.NAME_SD to digests))))
+            } + "$disclosure~"
+
+            val result = issuance.validateSdJwt(sdJwt)
+
+            result.report.decision shouldBe REJECTED
+            result.checks.disclosedItems.last().apply {
+                digest shouldBe Passed
+                structure.shouldBeInstanceOf<Failed>()
+            }
+        }
+
+        "an array element disclosed below a claim that must not be selectively disclosed fails its structure" {
+            val issuance = issuance()
+            val disclosure =
+                SelectiveDisclosureItem(Random.nextBytes(16), null, JsonPrimitive("urn:example")).toDisclosure()
+            val sdJwt = issuance.sdJwtWithPayload { payload ->
+                val element = JsonObject(mapOf("..." to payload.digestOf(disclosure)))
+                JsonObject(payload + ("aka_vcts" to JsonArray(listOf(element))))
+            } + "$disclosure~"
+
+            val result = issuance.validateSdJwt(sdJwt)
+
+            result.report.decision shouldBe REJECTED
+            result.checks.disclosedItems.last().apply {
+                digest shouldBe Passed
+                structure.shouldBeInstanceOf<Failed>()
+            }
+        }
+
         "a key binding JWT on an issued credential fails parsing" {
             val issuance = issuance()
             val issued = issuance.sdJwt().signedSdJwtVc
             val kb = issued.jws.toString()
 
             issuance.validateSdJwt(issued.serialize() + kb).checks.parsing.shouldBeInstanceOf<Failed>()
+        }
+
+        "a credential without cnf fails holder binding" {
+            val issuance = issuance()
+            val result = issuance.validateSdJwt(issuance.sdJwtWithPayload { JsonObject(it - "cnf") })
+
+            result.report.decision shouldBe REJECTED
+            result.checks.holderBinding.shouldBeInstanceOf<Failed>()
+        }
+
+        "a sub that does not identify the holder is fine, as cnf binds the credential" {
+            val issuance = issuance()
+            val sdJwt = issuance.sdJwtWithPayload { JsonObject(it + ("sub" to JsonPrimitive("urn:${uuid4()}"))) }
+
+            issuance.validateSdJwt(sdJwt).report.decision shouldBe ACCEPTED
+        }
+
+        "type metadata in the header is accepted, and kept" {
+            val issuance = issuance()
+            val typeMetadata = SdJwtTypeMetadata(vct = SdJwtVcType("https://www.w3.org/2018/credentials/v1"))
+            val vctm = joseCompliantSerializer.encodeToString(typeMetadata).encodeToByteArray()
+                .encodeToString(Base64UrlStrict)
+            val issued = issuance.issuer.issueCredential(
+                DummyCredentialDataProvider.getCredential(
+                    issuance.holderKey.publicKey,
+                    scheme,
+                    CredentialRepresentation.SD_JWT,
+                ).getOrThrow().shouldBeInstanceOf<CredentialToBeIssued.VcSd>().copy(
+                    modifyHeader = JwsHeaderModifierFun { it.copy(vcTypeMetadata = setOf(vctm)) }
+                )
+            ).getOrThrow().shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
+
+            issuance.validateSdJwt(issued.signedSdJwtVc.serialize()).credential
+                .shouldBeInstanceOf<ValidatedCredential.SdJwtVc>()
+                .decoded.sdJwtSigned.jws.jwsHeader.vcTypeMetadata shouldBe setOf(vctm)
         }
 
         "the legacy type vc+sd-jwt fails parsing" {
@@ -359,6 +537,22 @@ val CredentialValidatorTest by matrixSuite {
             )
 
             issuance.validateMdoc(reissued).report.decision shouldBe ACCEPTED
+        }
+
+        "an MSO with digests of another algorithm than SHA-256 is accepted" {
+            val issuance = issuance()
+            val issuerSigned = issuance.issuer.issueCredential(
+                DummyCredentialDataProvider.getCredential(
+                    issuance.holderKey.publicKey,
+                    scheme,
+                    CredentialRepresentation.ISO_MDOC,
+                ).getOrThrow().shouldBeInstanceOf<CredentialToBeIssued.Iso>().copy(digest = Digest.SHA384)
+            ).getOrThrow().shouldBeInstanceOf<Issuer.IssuedCredential.Iso>().issuerSigned
+            val result = issuance.validateMdoc(issuerSigned)
+
+            issuerSigned.issuerAuth.payload.shouldNotBeNull().digest shouldBe Digest.SHA384
+            result.report.decision shouldBe ACCEPTED
+            result.checks.disclosedItems.shouldNotBeEmpty().forEach { it.digest shouldBe Passed }
         }
 
         "a withheld item is fine" {

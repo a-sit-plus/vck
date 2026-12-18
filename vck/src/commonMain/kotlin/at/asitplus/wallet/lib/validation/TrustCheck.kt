@@ -4,12 +4,13 @@ import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.leaf
+import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.agent.validation.relyingParty.requireChainToAnchor
 import at.asitplus.wallet.lib.etsi.isIssuerOf
 import at.asitplus.wallet.lib.etsi.isValidAt
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
-import kotlin.time.Instant
+import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 
 /**
  * How the certificate chain transported with a signed artifact has to lead to a trust anchor.
@@ -49,8 +50,9 @@ internal enum class TrustRule {
 }
 
 /**
- * Whether [chain] leads to one of [anchors] at [at], following [rule]. Only evaluates: whether the outcome rejects is
- * up to the [TrustPolicy].
+ * Whether [chain] leads to one of [anchors] at [TimeScope.now] of [at], following [rule]. The validity of every
+ * certificate tolerates the [TimeScope.timeLeeway] of the policy, as do the timeliness checks of the artifacts they
+ * sign. Only evaluates: whether the outcome rejects is up to the [TrustPolicy].
  *
  * Blocked if no anchors are configured at all (`null`), failed if there are none, as the configured trust source
  * then authorizes no signer, and failed if the chain does not lead to an anchor.
@@ -60,29 +62,53 @@ internal enum class TrustRule {
 internal suspend fun checkTrust(
     chain: CertificateChain?,
     anchors: Set<X509Certificate>?,
-    at: Instant,
+    at: TimeScope,
     rule: TrustRule,
-): CheckOutcome {
-    if (anchors == null) return Blocked(IllegalStateException("No trust anchors configured"))
-    if (anchors.isEmpty()) return Failed(IllegalArgumentException("No trust anchor authorizes the signer"))
-    val signer = chain?.takeIf { it.isNotEmpty() }
-        ?: return Failed(IllegalArgumentException("No certificate transported with the signed object"))
+): CheckOutcome = authenticate(chain, anchors, at, rule).result
+
+/**
+ * The [result] of a trust check, and the [path] of the transported chain it authenticated, `null` unless it passed:
+ * certificates transported beyond it, e.g. the issuer of a listed signer, are not authenticated, see [TrustRule].
+ */
+internal class AuthenticatedPath<T>(val result: T, val path: CertificateChain? = null)
+
+/** See [checkTrust]. */
+private fun authenticate(
+    chain: CertificateChain?,
+    anchors: Set<X509Certificate>?,
+    at: TimeScope,
+    rule: TrustRule,
+): AuthenticatedPath<CheckOutcome> {
+    fun failed(message: String) = AuthenticatedPath<CheckOutcome>(Failed(IllegalArgumentException(message)))
+    if (anchors == null) return AuthenticatedPath(Blocked(IllegalStateException("No trust anchors configured")))
+    if (anchors.isEmpty()) return failed("No trust anchor authorizes the signer")
+    val signer = chain?.takeIf { it.isNotEmpty() } ?: return failed("No certificate transported with the signed object")
     return catchingUnwrapped {
         when (rule) {
             TrustRule.ISSUED_BY_ANCHOR_OR_LISTED -> requireListedOrIssuedByAnchor(signer, anchors, at)
-            TrustRule.CHAIN_TO_ANCHOR -> requireChainToAnchor(signer, anchors, at)
+            TrustRule.CHAIN_TO_ANCHOR -> signer.also { requireChainToAnchor(it, anchors, at) }
         }
-    }.toOutcome()
+    }.fold(
+        onSuccess = { AuthenticatedPath(Passed, it) },
+        onFailure = { AuthenticatedPath(Failed(it)) },
+    )
 }
 
 /**
- * Requires the signing certificate of [chain] to be one of [anchors], valid at [at], or [chain] to lead to one of them,
- * see [requireChainToAnchor]: every certificate certifies the previous one (RFC 7515, 4.1.6) and is valid at [at], and
- * the last one is issued by one of [anchors]. Then the signing certificate must not be self-signed (OpenID4VC HAIP 1.0,
- * 4.5.1, 6.1, 6.1.1), and no anchor may be transported, as its certificate must be known out-of-band, except as the
- * last certificate of [chain], which is then ignored.
+ * Requires the signing certificate of [chain] to be one of [anchors], valid within [at], or [chain] to lead to one of
+ * them, see [requireChainToAnchor]: every certificate certifies the previous one (RFC 7515, 4.1.6) and is valid within
+ * [at], and the last one is issued by one of [anchors]. Then the signing certificate must not be self-signed
+ * (OpenID4VC HAIP 1.0, 4.5.1, 6.1, 6.1.1), and no anchor may be transported, as its certificate must be known
+ * out-of-band, except as the last certificate of [chain], which is then ignored.
+ *
+ * Returns the authenticated path: the signing certificate alone if it is listed, otherwise [chain] without a
+ * transported anchor.
  */
-private fun requireListedOrIssuedByAnchor(chain: CertificateChain, anchors: Set<X509Certificate>, at: Instant) {
+private fun requireListedOrIssuedByAnchor(
+    chain: CertificateChain,
+    anchors: Set<X509Certificate>,
+    at: TimeScope,
+): CertificateChain {
     // Compare the full certificate, not just its key: a listed signer does not confer trust on other certificates
     // sharing that key
     fun isListed(certificate: X509Certificate) = anchors.any {
@@ -92,8 +118,8 @@ private fun requireListedOrIssuedByAnchor(chain: CertificateChain, anchors: Set<
     // A listed signer is trusted itself, so the certificates transported with it, e.g. its issuer, confer nothing
     val signer = chain.leaf
     if (isListed(signer)) {
-        require(signer.isValidAt(at)) { "Signing certificate is not valid at $at" }
-        return
+        require(signer.isValidAt(at.now, at.timeLeeway)) { "Signing certificate is not valid at ${at.now}" }
+        return listOf(signer)
     }
     // A transported anchor confers no trust, as it is compared to the configured ones anyway, so tolerate it at the
     // end of the chain, where signers transporting it put it
@@ -103,6 +129,7 @@ private fun requireListedOrIssuedByAnchor(chain: CertificateChain, anchors: Set<
     }
     require(signer.isIssuerOf(signer).isFailure) { "The signing certificate must not be self-signed" }
     requireChainToAnchor(path, anchors, at)
+    return path
 }
 
 /**
@@ -116,27 +143,32 @@ internal suspend fun CredentialTrustAnchors?.checkCredentialTrust(
     credentialIdentifier: String,
     purpose: TrustPurpose,
     chain: CertificateChain?,
-    at: Instant,
-): TrustValidation {
-    if (this == null) {
-        return TrustValidation(
-            outcome = Blocked(IllegalStateException("No credential trust anchors configured")),
-            credentialIdentifier = credentialIdentifier,
-        )
-    }
-    val anchors = catchingUnwrapped { resolve(credentialIdentifier, purpose) }.getOrElse {
-        return TrustValidation(
-            outcome = Blocked(it),
-            credentialIdentifier = credentialIdentifier
-        )
-    } ?: return TrustValidation(
-        outcome = Blocked(IllegalArgumentException("No trust scope covers $credentialIdentifier")),
-        credentialIdentifier = credentialIdentifier,
+    at: TimeScope,
+): TrustValidation = authenticateCredentialSigner(credentialIdentifier, purpose, chain, at).result
 
-        )
-    return TrustValidation(
-        outcome = checkTrust(chain, anchors.certificates, at, TrustRule.ISSUED_BY_ANCHOR_OR_LISTED),
-        credentialIdentifier = credentialIdentifier,
-        source = anchors.source
+/** [checkCredentialTrust], with the path of [chain] it authenticated, see [AuthenticatedPath]. */
+internal suspend fun CredentialTrustAnchors?.authenticateCredentialSigner(
+    credentialIdentifier: String,
+    purpose: TrustPurpose,
+    chain: CertificateChain?,
+    at: TimeScope,
+): AuthenticatedPath<TrustValidation> {
+    fun blocked(cause: Throwable) = AuthenticatedPath(
+        TrustValidation(outcome = Blocked(cause), credentialIdentifier = credentialIdentifier)
+    )
+    if (this == null) return blocked(IllegalStateException("No credential trust anchors configured"))
+    val anchors = catchingUnwrapped {
+        resolve(credentialIdentifier, purpose)
+    }.getOrElse {
+        return blocked(it)
+    } ?: return blocked(IllegalArgumentException("No trust scope covers $credentialIdentifier"))
+    val authenticated = authenticate(chain, anchors.certificates, at, TrustRule.ISSUED_BY_ANCHOR_OR_LISTED)
+    return AuthenticatedPath(
+        result = TrustValidation(
+            outcome = authenticated.result,
+            credentialIdentifier = credentialIdentifier,
+            source = anchors.source,
+        ),
+        path = authenticated.path,
     )
 }

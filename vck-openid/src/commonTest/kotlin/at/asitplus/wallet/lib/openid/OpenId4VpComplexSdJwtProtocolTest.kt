@@ -1,20 +1,20 @@
 package at.asitplus.wallet.lib.openid
 
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.ClaimSelection
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
-import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
+import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.extensions.supportedSdAlgorithms
 import com.benasher44.uuid.uuid4
@@ -24,11 +24,11 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 
 val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
 
@@ -37,8 +37,8 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
             val randomRegion = uuid4().toString()
             val randomCountry = uuid4().toString()
             val holderKeyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(holderKeyMaterial).also {
-                it.storeCredential(
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial)).also {
+                it.storeForTest(
                     IssuerAgent(
                         identifier = "https://issuer.example.com/".toUri(),
                         randomSource = RandomSource.Default
@@ -58,7 +58,8 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
                             userInfo = DummyUserProvider.user,
                             sdAlgorithm = supportedSdAlgorithms.random(),
                         )
-                    ).getOrThrow().toStoreCredentialInput()
+                    ).getOrThrow().toStoreCredentialInput(),
+                    holderKeyMaterial,
                 )
             }
             object {
@@ -85,16 +86,12 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
 
         "Nested paths with DCQL in request options" {
             val requestedClaims = setOf(
-                DCQLClaimsPathPointer(CLAIM_ADDRESS, CLAIM_ADDRESS_REGION),
-                DCQLClaimsPathPointer(CLAIM_ADDRESS, CLAIM_ADDRESS_COUNTRY),
+                JsonClaimReference(CLAIM_ADDRESS, CLAIM_ADDRESS_REGION),
+                JsonClaimReference(CLAIM_ADDRESS, CLAIM_ADDRESS_COUNTRY),
             )
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = AtomicAttribute2023,
-                        representation = SD_JWT,
-                        attributePaths = requestedClaims
-                    )
+                    RequestedCredential.SdJwt(AtomicAttribute2023, ClaimSelection.All(requestedClaims))
                 ).toDCQLRequest()
             ).apply {
                 (presentationRequest as? CredentialPresentationRequest.DCQLRequest)?.dcqlQuery.shouldNotBeNull().apply {
@@ -114,18 +111,12 @@ val OpenId4VpComplexSdJwtProtocolTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .vpTokenOrThrow().apply {
-                    shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-                    credentialQueryResponseValidations.values.shouldBeSingleton().first().shouldBeSingleton().first()
-                        .getOrThrow().apply {
-                        shouldBeInstanceOf<Verifier.VerifyPresentationResult.SuccessSdJwt>()
-                        verifiableCredentialSdJwt.shouldNotBeNull()
-                        CLAIM_ADDRESS shouldBeIn reconstructedJsonObject.keys
-                        reconstructedJsonObject[CLAIM_ADDRESS].shouldNotBeNull().jsonObject.apply {
-                            CLAIM_ADDRESS_REGION shouldBeIn this.keys
-                            this[CLAIM_ADDRESS_COUNTRY].shouldNotBeNull().jsonPrimitive.content shouldBe it.randomCountry
-                            this[CLAIM_ADDRESS_REGION].shouldNotBeNull().jsonPrimitive.content shouldBe it.randomRegion
-                        }
+                .singleAcceptedPresentation().sdJwtVc.apply {
+                    CLAIM_ADDRESS shouldBeIn decoded.reconstructedJsonObject.keys
+                    decoded.reconstructedJsonObject[CLAIM_ADDRESS].shouldNotBeNull().jsonObject.apply {
+                        CLAIM_ADDRESS_REGION shouldBeIn this.keys
+                        this[CLAIM_ADDRESS_COUNTRY].shouldNotBeNull().jsonPrimitive.content shouldBe it.randomCountry
+                        this[CLAIM_ADDRESS_REGION].shouldNotBeNull().jsonPrimitive.content shouldBe it.randomRegion
                     }
                 }
         }

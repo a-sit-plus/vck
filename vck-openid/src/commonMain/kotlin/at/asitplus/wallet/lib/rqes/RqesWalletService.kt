@@ -25,6 +25,7 @@ import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.rqes.RqesWalletService.SigningCredential
 import com.benasher44.uuid.uuid4
+import io.github.aakira.napier.Napier
 
 /**
  * Wallet service that implements generation of all data classes necessary
@@ -67,7 +68,7 @@ class RqesWalletService(
      */
     suspend fun getCscAuthenticationDetails(
         signingCredential: SigningCredential,
-        documentDigests: Collection<OAuthDocumentDigest>,
+        @Suppress("DEPRECATION") documentDigests: Collection<OAuthDocumentDigest>,
         hashAlgorithm: Digest,
         documentLocation: Collection<DocumentLocation>? = null,
         signatureProperties: SignatureProperties = SignatureProperties(),
@@ -80,7 +81,7 @@ class RqesWalletService(
     )
 
     suspend fun getCscDocumentDigests(
-        documentDigests: Collection<OAuthDocumentDigest>,
+        @Suppress("DEPRECATION") documentDigests: Collection<OAuthDocumentDigest>,
         signatureAlgorithm: X509SignatureAlgorithm,
         signatureProperties: SignatureProperties = SignatureProperties(),
     ): DocumentDigest = DocumentDigest(
@@ -104,7 +105,10 @@ class RqesWalletService(
     ).enrichAuthRequest(
         redirectUrl = redirectUrl,
         optionalParameters = optionalParameters
-    )
+    ).also {
+        Napier.i("createServiceAuthenticationRequest: redirect_uri=$redirectUrl")
+        Napier.v { "createServiceAuthenticationRequest: $it" }
+    }
 
     /**
      * CSC API v2.0.0.2
@@ -112,7 +116,7 @@ class RqesWalletService(
      */
     suspend fun createCredentialAuthenticationRequest(
         signingCredential: SigningCredential,
-        documentDigests: Collection<OAuthDocumentDigest>,
+        @Suppress("DEPRECATION") documentDigests: Collection<OAuthDocumentDigest>,
         redirectUrl: String = this.redirectUrl,
         hashAlgorithm: Digest,
         optionalParameters: OAuth2RqesParameters.Optional? = null,
@@ -132,7 +136,13 @@ class RqesWalletService(
     ).enrichAuthRequest(
         redirectUrl = redirectUrl,
         optionalParameters = optionalParameters
-    )
+    ).also {
+        Napier.i(
+            "createCredentialAuthenticationRequest: credential_id=${signingCredential.credentialId}, " +
+                    "document_digests=${documentDigests.size}, redirect_uri=$redirectUrl"
+        )
+        Napier.v { "createCredentialAuthenticationRequest: $it" }
+    }
 
     suspend fun createOAuth2TokenRequest(
         state: String,
@@ -142,7 +152,10 @@ class RqesWalletService(
         state = state,
         authorization = authorization,
         authorizationDetails = authorizationDetails,
-    )
+    ).also {
+        Napier.i("createOAuth2TokenRequest: grant_type=${it.grantType}")
+        Napier.v { "createOAuth2TokenRequest: $it" }
+    }
 
     suspend fun createSignHashRequestParameters(
         signingCredential: SigningCredential,
@@ -151,6 +164,8 @@ class RqesWalletService(
         signatureAlgorithm: X509SignatureAlgorithm,
     ): QtspSignatureRequest = signingCredential.let {
         require(it.supportedSigningAlgorithms.contains(signatureAlgorithm))
+        Napier.i("createSignHashRequestParameters: credential_id=${it.credentialId}, hashes=${dtbsr.size}")
+        Napier.v { "createSignHashRequestParameters: sad=$sad, signature_algorithm=$signatureAlgorithm" }
         SignHashRequestParameters(
             credentialId = it.credentialId,
             sad = sad,

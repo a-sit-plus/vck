@@ -22,9 +22,10 @@ on:
 
 jobs:
   test-everything:
-    uses: a-sit-plus/internal-workflows/.github/workflows/test-everything.yml@v3
+    uses: a-sit-plus/internal-workflows/.github/workflows/test-everything.yml@v3.2
     with:
       override-cache: ${{ github.ref_name == 'develop' }}
       matrix-file-name: ".github/config/test-strategy-matrix.json"
       kotlin-version: ${{ inputs.kotlin-version }}
       testballoon-version: ${{ inputs.testballoon-version }}
+      java-version: "21"

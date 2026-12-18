@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.ktor.openid
 
+import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
@@ -9,9 +10,13 @@ import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
+import at.asitplus.wallet.lib.PreparedHttpResponse
 import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
-import at.asitplus.wallet.lib.agent.ValidatorSdJwt
+import at.asitplus.wallet.lib.agent.Holder
+import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.KeyMaterial
+import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.lib.data.CredentialRepresentation
@@ -20,28 +25,55 @@ import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.extensions.supportedSdAlgorithms
-import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.oauth2.toHttpResponse
 import at.asitplus.wallet.lib.oauth2.toResourceServerHttpResponse
 import at.asitplus.wallet.lib.oidvci.CredentialDataProviderFun
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.oidvci.ReceivedCredential
+import at.asitplus.wallet.lib.validation.CredentialValidationContext
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
+import at.asitplus.wallet.lib.validation.CredentialValidator
+import at.asitplus.wallet.lib.validation.HolderBindingPolicy
+import at.asitplus.wallet.lib.validation.StatusPolicy
+import at.asitplus.wallet.lib.validation.TrustPolicy
+import at.asitplus.wallet.lib.validation.ValidatedCredential
+import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import at.asitplus.wallet.lib.PreparedHttpResponse
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
 import io.ktor.http.*
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Test helper: stores [credential] bound to [key], see [HolderAgent.storeCredentialBoundTo], and fails with the cause of
+ * the first check that rejects it. For tests that store credentials only as setup, it checks what the deprecated
+ * [Holder.storeCredential] checks for a validator without trust anchors: integrity only, neither status nor time.
+ */
+internal suspend fun HolderAgent.storeForTest(
+    credential: Holder.StoreCredentialInput,
+    key: KeyMaterial,
+): KmmResult<SubjectCredentialStore.StoreEntry> = catching {
+    val policy = ValidationPolicy(
+        trust = TrustPolicy.IntegrityOnly,
+        status = StatusPolicy.Skip,
+        timeLeeway = 300.seconds,
+        requireTimeliness = false,
+    )
+    val result = storeCredentialBoundTo(credential, policy, setOf(key.publicKey)).getOrThrow()
+    result.storedEntry ?: throw result.validation.report.firstRejection()
+        ?: IllegalStateException("The credential has not been stored")
+}
 
 object TestUtils {
 
@@ -128,8 +160,17 @@ object TestUtils {
         val input = group.receivedCredentials.shouldBeSingleton().first()
             .shouldBeInstanceOf<ReceivedCredential.Decoded>().input
             .shouldBeInstanceOf<CredentialValidationInput.SdJwtVc>()
-        ValidatorSdJwt().verifySdJwt(SdJwtSigned.parseCatching(input.compact).getOrThrow(), credentialKey).getOrThrow()
-            .disclosures.values.any {
+        val policy = ValidationPolicy(
+            trust = TrustPolicy.IntegrityOnly,
+            status = StatusPolicy.Skip,
+            timeLeeway = 5.minutes,
+            requireTimeliness = true,
+            holderBinding = HolderBindingPolicy.RequireExpectedKey,
+        )
+        CredentialValidator()
+            .validate(input, policy, CredentialValidationContext(expectedHolderKeys = setOf(credentialKey)))
+            .credential.shouldBeInstanceOf<ValidatedCredential.SdJwtVc>()
+            .decoded.validDisclosures.values.any {
                 it.claimName == claimName &&
                         it.claimValue.jsonPrimitive.content == expectedClaimValue
             }

@@ -112,7 +112,6 @@ internal class ZkSystemParamsMapSerializer(
                     encoder.encodeSerializableValue(serializer as KSerializer<Any>, value)
                     return
                 }
-                Napier.d("param '$currentKey' not registered, using defaults")
                 when (value) {
                     is String -> encoder.encodeString(value)
                     is Int -> encoder.encodeInt(value)
@@ -123,8 +122,6 @@ internal class ZkSystemParamsMapSerializer(
                     is ByteArray -> encoder.encodeSerializableValue(ByteArraySerializer(), value)
                     else -> error("Unexpected value: $value")
                 }
-
-
             }
 
             override fun deserialize(decoder: Decoder): Any {
@@ -133,7 +130,6 @@ internal class ZkSystemParamsMapSerializer(
                     return decoder.decodeSerializableValue(serializer)
                         ?: error("Null value for param '$currentKey' is not supported")
                 }
-                Napier.d("param '$currentKey' not registered, using fallbacks to")
                 catchingUnwrapped { return decoder.decodeString() }
                 catchingUnwrapped { return decoder.decodeLong() }
                 catchingUnwrapped { return decoder.decodeDouble() }

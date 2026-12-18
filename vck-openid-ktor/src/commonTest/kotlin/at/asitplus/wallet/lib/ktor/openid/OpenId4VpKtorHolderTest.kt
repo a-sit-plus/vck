@@ -35,7 +35,7 @@ import at.asitplus.wallet.eupid.EuPidDataElements
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
 import at.asitplus.wallet.eupidsdjwt.EuPidSdJwtDataElements
 import at.asitplus.wallet.lib.HttpErrorResponseException
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.ClaimToBeIssued
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
@@ -43,10 +43,10 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.data.AtomicAttribute2023
@@ -59,6 +59,8 @@ import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
+import at.asitplus.wallet.lib.data.JsonClaimReference
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
@@ -76,7 +78,6 @@ import at.asitplus.wallet.lib.openid.DcApiPreparationState
 import at.asitplus.wallet.lib.openid.OpenId4VpHolder
 import at.asitplus.wallet.lib.openid.OpenId4VpRequestOptions
 import at.asitplus.wallet.lib.openid.OpenId4VpVerifier
-import at.asitplus.wallet.lib.openid.VpTokenValidationResultDCQL
 import at.asitplus.wallet.lib.openid.directPostHttpResponse
 import at.asitplus.wallet.lib.openid.loadRequestObjectHttpResponse
 import at.asitplus.wallet.lib.validation.RelyingPartyTrustAnchors
@@ -84,6 +85,7 @@ import at.asitplus.wallet.lib.validation.RelyingPartyValidator
 import at.asitplus.wallet.lib.validation.RequestObjectChecks
 import at.asitplus.wallet.lib.validation.StatusPolicy
 import at.asitplus.wallet.lib.validation.TrustPolicy
+import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.ValidationDecision
 import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.mdl.MDL_DOCTYPE
@@ -104,15 +106,15 @@ import io.ktor.http.*
 import io.ktor.util.*
 import io.matthewnelson.encoding.base16.Base16
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.random.Random
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 
 
 val OpenId4VpKtorHolderTest by matrixSuite {
@@ -121,7 +123,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
         object {
             val countdownLatch = Mutex(true)
             val keyMaterial = EphemeralKeyWithoutCert()
-            val holderAgent = HolderAgent(keyMaterial)
+            val holderAgent = HolderAgent(holderKeyResolver = HolderKeyResolver.single(keyMaterial))
             lateinit var wallet: OpenId4VpKtorHolder
             lateinit var url: String
             lateinit var mockEngine: HttpClientEngine
@@ -144,13 +146,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
             ) {
                 val requestOptions = OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        credentials = setOf(
-                            RequestOptionsCredential(
-                                credentialScheme = scheme,
-                                representation = representation,
-                                attributePaths = attributes.keys
-                            )
-                        ),
+                        listOf(requestedCredential(scheme, representation, attributes.keys)),
                     ).toDCQLRequest(),
                     responseMode = responseMode,
                 )
@@ -170,7 +166,6 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 lookupJsonWebKeysForClient: (OpenId4VpHolder.JsonWebKeyLookupInput) -> JsonWebKeySet? = { null },
             ) = OpenId4VpKtorHolder(
                 httpClient = httpClient,
-                keyMaterial = keyMaterial,
                 holder = holderAgent,
                 ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
                 lookupJsonWebKeysForClient = lookupJsonWebKeysForClient,
@@ -190,14 +185,15 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 scheme: CredentialScheme,
                 representation: CredentialRepresentation,
                 attributes: Map<DCQLClaimsPathPointer, Any>,
-            ) = holderAgent.storeCredential(
+            ) = holderAgent.storeForTest(
                 IssuerAgent(
                     keyMaterial = EphemeralKeyWithSelfSignedCert(),
                     identifier = "https://issuer.example.com/".toUri(),
                     randomSource = RandomSource.Default
                 ).issueCredential(
                     representation.toCredentialToBeIssued(scheme, attributes)
-                ).getOrThrow().toStoreCredentialInput()
+                ).getOrThrow().toStoreCredentialInput(),
+                keyMaterial,
             ).getOrThrow()
 
             fun CredentialRepresentation.toCredentialToBeIssued(
@@ -241,11 +237,12 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 val decryptionKeyMaterial = EphemeralKeyWithoutCert()
                 val results = mutableListOf<KmmResult<AuthnResponseResult>>()
                 val scheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)
+                    .shouldBeInstanceOf<SdJwtCredentialScheme>()
                 setupRelyingPartyService(
                     clientId = uuid4().toString(),
                     requestOptions = OpenId4VpRequestOptions(
                         presentationRequest = CredentialPresentationRequestBuilder(
-                            RequestOptionsCredential(scheme, SD_JWT)
+                            RequestedCredential.SdJwt(scheme)
                         ).toDCQLRequest(),
                         responseMode = responseMode,
                     ),
@@ -365,6 +362,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
 
         test("a request_uri of a trusted relying party returns an accepted report") {
             val scheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)
+                .shouldBeInstanceOf<SdJwtCredentialScheme>()
             val attributes = mapOf(DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME) to randomString())
             val clientId = uuid4().toString()
             val verifierKeyMaterial = EphemeralKeyWithoutCert()
@@ -373,7 +371,10 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 clientId = clientId,
                 requestOptions = OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(scheme, SD_JWT, attributePaths = attributes.keys)
+                        RequestedCredential.SdJwt(
+                            scheme,
+                            *attributes.keys.map { JsonClaimReference(it) }.toTypedArray(),
+                        )
                     ).toDCQLRequest(),
                     responseMode = ResponseMode.DirectPost,
                 ),
@@ -492,7 +493,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
             ).createAuthnRequest(
                 OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(ConstantIndex.AtomicAttribute2023)
+                        RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023)
                     ).toDCQLRequest(),
                 ),
                 CreationOptions.SignedRequestByReference("http://wallet.example.com/", requestUrl),
@@ -509,58 +510,6 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 .exceptionOrNull().shouldBeInstanceOf<HttpErrorResponseException>()
                 .status shouldBe HttpStatusCode.Found
             engine.requestHistory.map { request -> request.url.toString() } shouldBe listOf(requestUrl)
-        }
-
-        test("deprecated constructor taking an engine sends the requests too") {
-            it.setup(
-                scheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT),
-                representation = SD_JWT,
-                attributes = mapOf(
-                    DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME) to randomString()
-                ),
-                responseMode = ResponseMode.DirectPost,
-                clientId = uuid4().toString(),
-            )
-            @Suppress("DEPRECATION")
-            val wallet = OpenId4VpKtorHolder(
-                engine = it.mockEngine,
-                keyMaterial = it.keyMaterial,
-                holderAgent = it.holderAgent,
-            )
-
-            val state = wallet.startAuthorizationResponsePreparation(it.url).getOrThrow()
-            wallet.finalizeAuthorizationResponse(state).getOrThrow()
-                .shouldBeInstanceOf<OpenId4VpKtorHolder.AuthenticationSuccess>()
-
-            assertPresentation(it.countdownLatch)
-        }
-
-        test("deprecated OpenId4VpHolder methods fetch request objects with the app's client") {
-            it.setup(
-                scheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT),
-                representation = SD_JWT,
-                attributes = mapOf(
-                    DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME) to randomString()
-                ),
-                responseMode = ResponseMode.DirectPost,
-                clientId = uuid4().toString(),
-                requestUriMethod = JarRequestParameters.RequestUriMethod.POST,
-            )
-            val unknownRequestUri = URLBuilder(it.url)
-                .apply { parameters["request_uri"] = "http://rp.example.com/unknown" }.buildString()
-
-            @Suppress("DEPRECATION")
-            val prepared = it.wallet.openId4VpHolder.startAuthorizationResponsePreparation(it.url)
-            @Suppress("DEPRECATION")
-            val notFound = it.wallet.openId4VpHolder.startAuthorizationResponsePreparation(unknownRequestUri)
-
-            prepared.getOrThrow()
-            notFound.exceptionOrNull().shouldBeInstanceOf<HttpErrorResponseException>()
-                .status shouldBe HttpStatusCode.NotFound
-            (it.mockEngine as MockEngine).requestHistory.first().apply {
-                method shouldBe HttpMethod.Post
-                body.contentType.toString() shouldBe "application/x-www-form-urlencoded"
-            }
         }
 
         test("presentEuPidCredentialSdJwtEncryptedRequestByPost") {
@@ -783,6 +732,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
 
         test("a presentation that can't be encrypted for direct_post.jwt fails, and its error is sent unencrypted") {
             val scheme = AttributeIndex.resolveIdentifier(EU_PID_SD_JWT_VCT, SD_JWT)
+                .shouldBeInstanceOf<SdJwtCredentialScheme>()
             val attributes = mapOf(DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME) to randomString())
             it.storeMockCredentials(scheme, SD_JWT, attributes)
             val results = mutableListOf<KmmResult<AuthnResponseResult>>()
@@ -791,7 +741,10 @@ val OpenId4VpKtorHolderTest by matrixSuite {
                 clientId = uuid4().toString(),
                 requestOptions = OpenId4VpRequestOptions(
                     presentationRequest = CredentialPresentationRequestBuilder(
-                        RequestOptionsCredential(scheme, SD_JWT, attributePaths = attributes.keys)
+                        RequestedCredential.SdJwt(
+                            scheme,
+                            *attributes.keys.map { JsonClaimReference(it) }.toTypedArray(),
+                        )
                     ).toDCQLRequest(),
                     responseMode = ResponseMode.DirectPostJwt,
                 ),
@@ -826,7 +779,7 @@ val OpenId4VpKtorHolderTest by matrixSuite {
             // no option of the required credential set is satisfied by a stored credential.
             it.wallet.getMatchingCredentials(preparationState).getOrThrow()
                 .shouldBeInstanceOf<DCQLMatchingResult<*>>().apply {
-                    matchingResult.toDefaultSubmission(presentationRequest.dcqlQuery).isFailure shouldBe true
+                    matchingResult.toDefaultSubmission().isFailure shouldBe true
                 }
         }
     }
@@ -848,6 +801,33 @@ private fun List<KmmResult<AuthnResponseResult>>.shouldBeProcessedAccessDenied()
     }
 }
 
+/**
+ * Requests the claims at [paths] from a credential of [scheme] in [representation]: paths from the root of a VC-JWT or
+ * an SD-JWT VC, or data element identifiers in the name space of an mdoc [scheme].
+ */
+private fun requestedCredential(
+    scheme: CredentialScheme,
+    representation: CredentialRepresentation,
+    paths: Collection<DCQLClaimsPathPointer>,
+): RequestedCredential = when (representation) {
+    ConstantIndex.CredentialRepresentation.PLAIN_JWT -> RequestedCredential.VcJwt(
+        scheme.shouldBeInstanceOf<VcJwtCredentialScheme>(),
+        *paths.map { JsonClaimReference(it) }.toTypedArray(),
+    )
+
+    SD_JWT -> RequestedCredential.SdJwt(
+        scheme.shouldBeInstanceOf<SdJwtCredentialScheme>(),
+        *paths.map { JsonClaimReference(it) }.toTypedArray(),
+    )
+
+    ISO_MDOC -> scheme.shouldBeInstanceOf<IsoMdocCredentialScheme>().let { mdocScheme ->
+        RequestedCredential.Mdoc(
+            mdocScheme,
+            *paths.map { MdocClaimReference(mdocScheme, (it.single() as NameSegment).name) }.toTypedArray(),
+        )
+    }
+}
+
 // TODO: ClaimToBeIssued with DCQLClaimsPathPointer!
 private fun Map.Entry<DCQLClaimsPathPointer, Any>.toClaimToBeIssued(): ClaimToBeIssued =
     ClaimToBeIssued(key.getFirstName(), value)
@@ -858,37 +838,25 @@ private fun Map.Entry<DCQLClaimsPathPointer, Any>.toIssuerSignedItem(digestId: U
 
 private fun AuthnResponseResult.containsAllAttributes(expectedAttributes: Map<DCQLClaimsPathPointer, String>): Boolean =
     catching {
-        val vpTokenValidationResult = shouldBeInstanceOf<AuthnResponseResult.Success>().vpTokenResult.getOrThrow()
-        when (vpTokenValidationResult) {
-            is VpTokenValidationResultDCQL -> vpTokenValidationResult.credentialQueryResponseValidations.values
-                .shouldBeSingleton().first().shouldBeSingleton().first().getOrThrow()
-                .containsAllAttributes(expectedAttributes)
-
-        }
+        shouldBeInstanceOf<AuthnResponseResult.Success>().presentationValidations.values
+            .shouldBeSingleton().first().shouldBeSingleton().first().presentation.shouldNotBeNull()
+            .containsAllAttributes(expectedAttributes)
     }.getOrElse {
         false
     }
 
-private fun Verifier.VerifyPresentationResult.containsAllAttributes(
-    attributes: Map<DCQLClaimsPathPointer, String>
-): Boolean = when (this) {
-    is Verifier.VerifyPresentationResult.SuccessIso -> containsAllAttributes(attributes)
-    is Verifier.VerifyPresentationResult.SuccessSdJwt -> containsAllAttributes(attributes)
-    is Verifier.VerifyPresentationResult.Success -> false
-    is Verifier.VerifyPresentationResult.SuccessUnsigned -> false
-}
+private fun ValidatedPresentation.containsAllAttributes(attributes: Map<DCQLClaimsPathPointer, String>): Boolean =
+    when (this) {
+        is ValidatedPresentation.MdocDocument -> credential.issuerSigned.namespaces.orEmpty().values
+            .flatMap { list -> list.entries.map { it.value } }
+            .let { items -> attributes.all { attribute -> items.any { it.matchesAttribute(attribute) } } }
 
-private fun Verifier.VerifyPresentationResult.SuccessSdJwt.containsAllAttributes(attributes: Map<DCQLClaimsPathPointer, String>): Boolean =
-    attributes.all { containsAttribute(it) }
+        is ValidatedPresentation.SdJwt -> attributes.all { attribute ->
+            credential.decoded.validDisclosures.values.any { it.matchesAttribute(attribute) }
+        }
 
-private fun Verifier.VerifyPresentationResult.SuccessSdJwt.containsAttribute(attribute: Map.Entry<DCQLClaimsPathPointer, String>): Boolean =
-    disclosures.toList().any { it.matchesAttribute(attribute) }
-
-private fun Verifier.VerifyPresentationResult.SuccessIso.containsAllAttributes(attributes: Map<DCQLClaimsPathPointer, String>): Boolean =
-    attributes.all { containsAttribute(it) }
-
-private fun Verifier.VerifyPresentationResult.SuccessIso.containsAttribute(attribute: Map.Entry<DCQLClaimsPathPointer, String>): Boolean =
-    documents.any { doc -> doc.validItems.any { it.matchesAttribute(attribute) } }
+        is ValidatedPresentation.VpJwt, is ValidatedPresentation.VcJwt -> false
+    }
 
 private fun SelectiveDisclosureItem.matchesAttribute(attribute: Map.Entry<DCQLClaimsPathPointer, String>): Boolean =
     claimName == attribute.key.getFirstName() && claimValue.jsonPrimitive.content == attribute.value

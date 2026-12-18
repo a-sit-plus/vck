@@ -21,11 +21,11 @@ import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.EncryptionInfo
 import at.asitplus.iso.EncryptionParameters
 import at.asitplus.iso.ReaderAuthentication
+import at.asitplus.iso.ReaderAuthenticationAll
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
 import at.asitplus.openid.AuthenticationRequestParameters
-import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RelyingPartyMetadata
 import at.asitplus.openid.ResponseParametersFrom
 import at.asitplus.openid.dcql.toIso180137AnnexCDeviceRequest
@@ -45,12 +45,8 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.NonceChallengeVerifier
-import at.asitplus.wallet.lib.agent.Verifier
-import at.asitplus.wallet.lib.agent.VerifierAgent
 import at.asitplus.wallet.lib.cbor.SignCoseDetached
 import at.asitplus.wallet.lib.cbor.SignCoseDetachedFun
-import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKey
-import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKeyFun
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.IsoDeviceRetrieval
 import at.asitplus.wallet.lib.jws.DecryptJweWithEphemeralKey
@@ -58,16 +54,17 @@ import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
+import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.PresentationContext
 import at.asitplus.wallet.lib.validation.PresentationValidationInput
-import at.asitplus.wallet.lib.validation.PresentationValidationResult
 import at.asitplus.wallet.lib.validation.ProtocolResponseChecks
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.ValidationPolicy
+import at.asitplus.wallet.lib.validation.firstRejection
 import io.github.aakira.napier.Napier
 import io.ktor.utils.io.core.*
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
@@ -136,62 +133,6 @@ class DcApiVerifier @JvmOverloads constructor(
     private val presentationPolicy: ValidationPolicy = defaultPresentationPolicy,
 ) {
 
-    /** The verifier passed to the deprecated constructor, which no longer takes effect. */
-    @Deprecated(
-        "Presentations are validated with credentialValidator, see AuthnResponseResult.Success.validationReport " +
-                "and Iso180137AnnexCWrapper.validationReport. To be removed in the next major release."
-    )
-    @Suppress("DEPRECATION")
-    var verifier: Verifier = VerifierAgent(identifier = clientIdScheme.clientId)
-        private set
-
-    @Deprecated(
-        "verifier and verifyCoseSignature no longer take effect: presentations are validated with " +
-                "credentialValidator under presentationPolicy. To be removed in the next major release.",
-    )
-    @JvmOverloads
-    constructor(
-        clientIdScheme: ClientIdScheme,
-        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert(),
-        verifier: Verifier,
-        decryptionKeyMaterial: KeyMaterial? = null,
-        ephemeralEncryptionKeyService: EphemeralEncryptionKeyService = EphemeralEncryptionKeyService(),
-        signAuthnRequest: SignJwtFun<AuthenticationRequestParameters> =
-            SignJwt(keyMaterial, JwsHeaderClientIdScheme(clientIdScheme)),
-        verifyJwsObject: VerifyJwsObjectFun = VerifyJwsObject(),
-        supportedAlgorithms: Set<SignatureAlgorithm> = setOf(SignatureAlgorithm.ECDSAwithSHA256),
-        @Suppress("UNUSED_PARAMETER")
-        verifyCoseSignature: VerifyCoseSignatureWithKeyFun<ByteArray> = VerifyCoseSignatureWithKey(),
-        nonceService: NonceService = DefaultNonceService(),
-        stateToAuthnRequestStore: MapStore<String, AuthenticationRequestParameters> = DefaultMapStore(),
-        stateToIsoMdocRequestStore: MapStore<String, IsoMdocRequest> = DefaultMapStore(),
-        supportedJweEncryptionAlgorithms: Set<JweEncryption> = JweEncryption.entries.toSet(),
-        signReaderAuth: SignCoseDetachedFun<ByteArray> = SignCoseDetached(
-            keyMaterial = keyMaterial,
-            unprotectedHeaderModifier = CoseHeaderClientIdScheme(clientIdScheme),
-        ),
-        credentialValidator: CredentialValidator = CredentialValidator(),
-        presentationPolicy: ValidationPolicy = defaultPresentationPolicy,
-    ) : this(
-        clientIdScheme = clientIdScheme,
-        keyMaterial = keyMaterial,
-        decryptionKeyMaterial = decryptionKeyMaterial,
-        ephemeralEncryptionKeyService = ephemeralEncryptionKeyService,
-        signAuthnRequest = signAuthnRequest,
-        verifyJwsObject = verifyJwsObject,
-        supportedAlgorithms = supportedAlgorithms,
-        nonceService = nonceService,
-        stateToAuthnRequestStore = stateToAuthnRequestStore,
-        stateToIsoMdocRequestStore = stateToIsoMdocRequestStore,
-        supportedJweEncryptionAlgorithms = supportedJweEncryptionAlgorithms,
-        signReaderAuth = signReaderAuth,
-        credentialValidator = credentialValidator,
-        presentationPolicy = presentationPolicy,
-    ) {
-        @Suppress("DEPRECATION")
-        this.verifier = verifier
-    }
-
     /** Cipher suite to decrypt responses acc. to ISO/IEC 18013-7 Annex C */
     private val hpke = HPKE(HPKE.KEM.DHKEM_P256_HKDF_SHA256, HPKE.KDF.HKDF_SHA256, HPKE.AEAD.AES_128_GCM)
 
@@ -239,40 +180,134 @@ class DcApiVerifier @JvmOverloads constructor(
      * Creates a new authentication request for the W3C Digital Credentials API, i.e. the object that the
      * relying party's frontend needs to pass to the browser in `navigator.credentials.get()`.
      *
-     * [requestOptions] must use [OpenIdConstants.ResponseMode.DcApi] or [OpenIdConstants.ResponseMode.DcApiJwt].
-     *
      * Pass more than one [creationOptions] to offer the same request over several exchange protocols in one
      * browser call, e.g. [DcApiCreationOptions.OpenId4VpSigned] and [DcApiCreationOptions.Iso180137AnnexC].
      * Do not combine [DcApiCreationOptions.OpenId4VpSigned] and [DcApiCreationOptions.OpenId4VpUnsigned],
      * as the stored requests to validate the response would overwrite each other.
+     *
+     * Each offered exchange protocol gets the request it expresses, built from
+     * [DcApiRequestOptions.presentationRequest] only if the protocol is offered: OpenID4VP a DCQL query, see
+     * [CredentialPresentationRequestBuilder.toDCQLRequest] for a typed request; ISO/IEC 18013-7 Annex C an ISO
+     * `DeviceRequest`, see [at.asitplus.wallet.lib.RequestedPresentation.toDeviceRequest] for a typed request, with
+     * the purpose hints of its credential sets, and [toIso180137AnnexCDeviceRequest] for a DCQL query.
+     *
+     * Fails for what an offered protocol can not express:
+     * - an ISO `DeviceRequest` offered over OpenID4VP;
+     * - a request a `DeviceRequest` can not express offered over Annex C;
+     * - [DcApiRequestOptions.transactionData] offered over Annex C, as its `DeviceRequest` carries none, so its
+     * response could not authorize the transaction (OpenID4VP 1.0, 5.1);
+     * - a [DcApiRequestOptions.registrationCertificate] without the encoding of an offered protocol, the JWT for
+     * OpenID4VP or the CWT for Annex C.
+     *
+     * These checks happen before any request is created, so a request that fails them creates no nonce, key, or stored
+     * request for any exchange protocol. Other failures, e.g. an invalid expected origin or a failing `readerAuth`
+     * signature, occur while the requests are created, and may leave the nonce, key, or stored request of an earlier
+     * exchange protocol behind.
      */
+    suspend fun createAuthnRequest(
+        requestOptions: DcApiRequestOptions,
+        vararg creationOptions: DcApiCreationOptions,
+    ): KmmResult<CredentialRequestOptions> = catching {
+        require(creationOptions.isNotEmpty()) {
+            "at least one creation option is required"
+        }
+        Napier.i("createAuthnRequest: creation_options=${creationOptions.map { it::class.simpleName }}")
+        Napier.v { "createAuthnRequest: $requestOptions" }
+        val annexC = DcApiCreationOptions.Iso180137AnnexC in creationOptions
+        val openId4VpOptions = creationOptions.filter { it != DcApiCreationOptions.Iso180137AnnexC }
+        require(!annexC || requestOptions.transactionData.isNullOrEmpty()) {
+            "Transaction data can not be requested over ISO/IEC 18013-7 Annex C, which can not authorize it"
+        }
+        requestOptions.registrationCertificate?.let { registrationCertificate ->
+            require(!annexC || registrationCertificate.cwt != null) {
+                "An ISO/IEC 18013-7 Annex C request needs the CWT of the WRPRC"
+            }
+            require(openId4VpOptions.isEmpty() || registrationCertificate.jwt != null) {
+                "An OpenID4VP request needs the JWT of the WRPRC"
+            }
+        }
+        val deviceRequest = if (annexC) requestOptions.toDeviceRequest() else null
+        val dcqlRequest = if (openId4VpOptions.isNotEmpty()) requestOptions.toDCQLRequest() else null
+        // built here, as their checks may fail too
+        val openId4VpRequestOptions = openId4VpOptions.associateWith {
+            requestOptions.toOpenId4VpRequestOptions(
+                dcqlRequest = requireNotNull(dcqlRequest),
+                signed = it == DcApiCreationOptions.OpenId4VpSigned,
+            )
+        }
+        CredentialRequestOptions.create(
+            creationOptions.map { it.toGetRequest(requestOptions, openId4VpRequestOptions, deviceRequest) }
+        )
+    }
+
+    /**
+     * Creates a new authentication request for the W3C Digital Credentials API, see the overload taking
+     * [DcApiRequestOptions], which [DcApiRequestOptions.from] converts [requestOptions] to.
+     */
+    @Deprecated(
+        "Pass DcApiRequestOptions, which can hold a typed request too",
+        ReplaceWith("createAuthnRequest(DcApiRequestOptions.from(requestOptions), *creationOptions)"),
+    )
     suspend fun createAuthnRequest(
         requestOptions: OpenId4VpRequestOptions,
         vararg creationOptions: DcApiCreationOptions,
     ): KmmResult<CredentialRequestOptions> = catching {
-        require(requestOptions.isAnyDcApi) {
-            "responseMode must be ${OpenIdConstants.ResponseMode.DcApi} or ${OpenIdConstants.ResponseMode.DcApiJwt}"
-        }
-        require(creationOptions.isNotEmpty()) {
-            "at least one creation option is required"
-        }
-        CredentialRequestOptions.create(
-            creationOptions.map { it.toGetRequest(requestOptions) }
-        )
+        createAuthnRequest(DcApiRequestOptions.from(requestOptions), *creationOptions).getOrThrow()
     }
 
+    /** The ISO `DeviceRequest` of ISO/IEC 18013-7 Annex C, see [createAuthnRequest]. */
+    private fun DcApiRequestOptions.toDeviceRequest(): DeviceRequest = when (presentationRequest) {
+        is DcApiPresentationRequest.Typed -> presentationRequest.presentation.toDeviceRequest()
+        is DcApiPresentationRequest.Raw -> when (val request = presentationRequest.request) {
+            is DCQLRequest -> request.dcqlQuery.toIso180137AnnexCDeviceRequest()
+            is IsoDeviceRetrieval -> request.deviceRequest
+        }
+    }
+
+    /** The DCQL query of OpenID4VP, see [createAuthnRequest]. */
+    private fun DcApiRequestOptions.toDCQLRequest(): DCQLRequest = when (presentationRequest) {
+        is DcApiPresentationRequest.Typed ->
+            CredentialPresentationRequestBuilder(presentationRequest.presentation).toDCQLRequest()
+
+        is DcApiPresentationRequest.Raw -> when (val request = presentationRequest.request) {
+            is DCQLRequest -> request
+            is IsoDeviceRetrieval -> throw IllegalArgumentException(
+                "An ISO DeviceRequest can only be offered over ISO/IEC 18013-7 Annex C, not over OpenID4VP"
+            )
+        }
+    }
+
+    /**
+     * The options of the OpenID4VP request for [dcqlRequest], which has `client_id` only if [signed], as "The
+     * `client_id` parameter MUST be omitted in unsigned requests" (OpenID4VP 1.0, A.2).
+     */
+    private fun DcApiRequestOptions.toOpenId4VpRequestOptions(
+        dcqlRequest: DCQLRequest,
+        signed: Boolean,
+    ) = OpenId4VpRequestOptions(
+        presentationRequest = dcqlRequest,
+        responseMode = responseMode,
+        state = state,
+        transactionData = transactionData,
+        expectedOrigins = expectedOrigins,
+        populateClientId = signed,
+        verifierMetadataMode = verifierMetadataMode,
+        registrationCertificate = registrationCertificate,
+    )
+
     private suspend fun DcApiCreationOptions.toGetRequest(
-        requestOptions: OpenId4VpRequestOptions,
+        requestOptions: DcApiRequestOptions,
+        openId4VpRequestOptions: Map<DcApiCreationOptions, OpenId4VpRequestOptions>,
+        isoDeviceRequest: DeviceRequest?,
     ): DigitalCredentialGetRequest = when (this) {
         is DcApiCreationOptions.OpenId4VpUnsigned -> OpenId4VpUnsigned(
-            // client_id MUST be omitted in unsigned requests, per OpenID4VP 1.0 Appendix A.3.1
-            requestFactory.createPlainAuthnRequest(requestOptions.copy(populateClientId = false))
+            requestFactory.createPlainAuthnRequest(openId4VpRequestOptions.getValue(this))
         )
 
         is DcApiCreationOptions.OpenId4VpSigned -> OpenId4VpSigned(
             SignedDataElement(
                 requestFactory.createSignedRequestObject(
-                    requestOptions,
+                    openId4VpRequestOptions.getValue(this),
                     RequestObjectSigning.DcApi,
                 ).getOrThrow().jws
             )
@@ -288,13 +323,9 @@ class DcApiVerifier @JvmOverloads constructor(
                         .publicKey.toCoseKey().getOrThrow()
                 )
             )
-            val deviceRequest = when (requestOptions.presentationRequest) {
-                is DCQLRequest -> requestOptions.presentationRequest.dcqlQuery.toIso180137AnnexCDeviceRequest()
-                is IsoDeviceRetrieval -> requestOptions.presentationRequest.deviceRequest
-                else -> throw IllegalArgumentException(
-                    "ISO 18013-7 Annex C requires a Device Request or DCQL presentation"
-                )
-            }.withRegistrationCertificate(requestOptions.euWrprc)
+            val deviceRequest = requireNotNull(isoDeviceRequest) { "The ISO DeviceRequest has not been converted" }
+                .withRegistrationCertificate(requestOptions.registrationCertificate?.cwt)
+                // after setting euWrprc, as the signatures cover the items request
                 .withReaderAuthentication(encryptionInfo, requestOptions.expectedOrigins)
             IsoMdoc(
                 IsoMdocRequest(deviceRequest = deviceRequest, encryptionInfo = encryptionInfo)
@@ -317,6 +348,11 @@ class DcApiVerifier @JvmOverloads constructor(
      * Signs `readerAuth` of every document request (ISO/IEC 18013-5, 12.5), bound to the DC API session transcript,
      * which the wallet calculates from [encryptionInfo] and the calling origin, i.e. the single entry of
      * [expectedOrigins]. Without a certificate in [keyMaterial] there is nothing to authenticate the reader with.
+     *
+     * With a `deviceRequestInfo`, e.g. use cases, signs `readerAuthAll` too, the only signature whose payload contains
+     * it (ISO/IEC DIS 18013-5:2026, 12.5.4), as a wallet would otherwise not accept the use cases as authenticated.
+     * The `readerAuth` of each document request stays, for mdocs of ISO/IEC 18013-5:2021, which know no
+     * `readerAuthAll`.
      */
     private suspend fun DeviceRequest.withReaderAuthentication(
         encryptionInfo: EncryptionInfo,
@@ -324,23 +360,31 @@ class DcApiVerifier @JvmOverloads constructor(
     ): DeviceRequest {
         if (keyMaterial.getCertificate() == null) return this
         val origin = expectedOrigins?.singleOrNull()
-            ?: return this.also { Napier.w("Not signing readerAuth, requires one expected origin: $expectedOrigins") }
+            ?: return this.also { Napier.w("Not signing readerAuth, requires exactly one expected origin: $expectedOrigins") }
         val serializedOrigin = origin.serializeOrigin()
             ?: throw IllegalArgumentException("Expected origin invalid: $origin")
         val sessionTranscript = createDcApiSessionTranscriptAnnexC(DCAPIInfo(encryptionInfo, serializedOrigin))
-        return copy(
+        val withReaderAuth = copy(
             docRequests = docRequests.map { docRequest ->
                 docRequest.copy(
-                    readerAuth = signReaderAuth(
-                        protectedHeader = null,
-                        unprotectedHeader = CoseHeader(),
-                        payload = ReaderAuthentication.detachedPayload(docRequest, sessionTranscript),
-                        serializer = ByteArraySerializer(),
-                    ).getOrThrow()
+                    readerAuth = readerAuthOf(ReaderAuthentication.detachedPayload(docRequest, sessionTranscript))
                 )
             }.toTypedArray()
         )
+        if (deviceRequestInfo == null)
+            return withReaderAuth
+        return withReaderAuth.copy(
+            readerAuthAll = arrayOf(readerAuthOf(ReaderAuthenticationAll.detachedPayload(this, sessionTranscript)))
+        )
     }
+
+    /** The detached signature over [payload] by [keyMaterial], see [signReaderAuth]. */
+    private suspend fun readerAuthOf(payload: ByteArray) = signReaderAuth(
+        protectedHeader = null,
+        unprotectedHeader = CoseHeader(),
+        payload = payload,
+        serializer = ByteArraySerializer(),
+    ).getOrThrow()
 
     /**
      * Validates an Authentication Response from the Wallet, where [input] is a signed or unsigned DC API response.
@@ -389,6 +433,11 @@ class DcApiVerifier @JvmOverloads constructor(
         externalId: String,
         expectedOrigin: String? = null,
     ): KmmResult<DcApiResponseResult> = catching {
+        Napier.i(
+            "validateAuthnResponse: ${input::class.simpleName}, external_id=$externalId, " +
+                    "expected_origin=$expectedOrigin"
+        )
+        Napier.v { "validateAuthnResponse: $input" }
         when (input) {
             is IsoMdocResponse -> validateIsoResponse(
                 receivedData = input.data,
@@ -420,11 +469,14 @@ class DcApiVerifier @JvmOverloads constructor(
         externalId: String,
         expectedOrigin: String,
     ): KmmResult<AuthnResponseResult> = catching {
-        Napier.d("validateAuthnResponse: $input")
         with(responseProcessor.consume(input, externalId)) {
             // the request has been consumed, so a response over the wrong transport or origin ends it, too
             validateTransport(request, input, expectedOrigin)
-            error?.let { AuthnResponseResult.Error(it, request) } ?: vpTokenValidator.validateVpToken(
+            error?.let {
+                Napier.i("validateAuthnResponse: error=${it.error}")
+                Napier.v { "validateAuthnResponse: $it for $request" }
+                AuthnResponseResult.Error(it, request)
+            } ?: vpTokenValidator.validateVpToken(
                 authnRequest = request,
                 responseParameters = input,
                 origin = expectedOrigin,
@@ -432,8 +484,9 @@ class DcApiVerifier @JvmOverloads constructor(
                 expectedOrigin = if (input.clientIdRequired) CheckOutcome.Passed else CheckOutcome.NotApplicable,
                 session = session,
             ).let {
+                Napier.i("validateAuthnResponse: decision=${it.report.decision}")
+                Napier.v(it.report.firstRejection()) { "validateAuthnResponse: ${it.report}" }
                 AuthnResponseResult.Success(
-                    vpTokenResult = it.result,
                     request = request,
                     validationReport = it.report,
                     presentationValidations = it.presentationValidations,
@@ -477,6 +530,8 @@ class DcApiVerifier @JvmOverloads constructor(
                     "Device response with status $status must not contain documents"
                 }
             }
+            Napier.i("validateIsoResponse: status=${deviceResponse.status}")
+            Napier.v { "validateIsoResponse: $deviceResponse" }
             return@catching Iso180137AnnexCError(deviceResponse.status)
         }
 
@@ -498,8 +553,9 @@ class DcApiVerifier @JvmOverloads constructor(
         val presentationValidations = deviceResponse.documents.orEmpty().map {
             credentialValidator.validate(PresentationValidationInput.MdocDocument(it), context, presentationPolicy)
         }
+        Napier.i("validateIsoResponse: decisions=${presentationValidations.map { it.report.decision }}")
+        Napier.v { "validateIsoResponse: ${presentationValidations.map { it.report }}" }
         Iso180137AnnexCWrapper(
-            documents = legacyIsoDocuments(presentationValidations),
             presentationValidations = presentationValidations,
             validationReport = credentialValidator.reportResponse(
                 checks = ProtocolResponseChecks(
@@ -509,25 +565,16 @@ class DcApiVerifier @JvmOverloads constructor(
                     encryption = CheckOutcome.Passed,
                     expectedOrigin = CheckOutcome.Passed,
                     requestState = CheckOutcome.Passed,
-                    submissionRequirements = requestedDocTypes.submissionRequirements(presentationValidations),
+                    submissionRequirements = DeviceRequestAdapter(isoMdocRequest.deviceRequest)
+                        .checkAcceptedDocuments(
+                            presentationValidations.mapNotNull {
+                                it.presentation as? ValidatedPresentation.MdocDocument
+                            }
+                        ),
                 ),
                 presentations = presentationValidations.map { it.report },
             ),
         )
-    }
-
-    /**
-     * Every requested document has to be answered by an accepted one: the mdoc may return only some of the requested
-     * documents (ISO/IEC 18013-5:2021, 8.3.2.1.2.2), which does not satisfy the request.
-     */
-    private fun Set<String>.submissionRequirements(presentations: List<PresentationValidationResult>): CheckOutcome {
-        val accepted = presentations.mapNotNull { it.presentation as? ValidatedPresentation.MdocDocument }
-            .map { it.document.docType }.toSet()
-        val missing = this - accepted
-        return if (missing.isEmpty())
-            CheckOutcome.Passed
-        else
-            CheckOutcome.Failed(IllegalArgumentException("No accepted document of the requested types $missing"))
     }
 
     /**

@@ -25,7 +25,7 @@ internal fun ObjectIdentifier.getSignAlgorithm(signAlgoParams: Asn1Element?): Si
             )
         }
     }.getOrElse {
-        Napier.w { "Could not resolve $this" }
+        Napier.w("Could not resolve signature algorithm for OID $this", it)
         null
     }
 

@@ -1,26 +1,27 @@
 package at.asitplus.wallet.lib.openid
 
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
+import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.FixedTimePeriodProvider
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemoryIssuerCredentialStore
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.StatusListAgent
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
-import at.asitplus.wallet.lib.agent.Verifier
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
-import at.asitplus.wallet.lib.agent.validation.CredentialFreshnessSummary
 import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
+import at.asitplus.wallet.lib.data.JsonClaimReference
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.StatusListJwt
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListInfo
+import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.openid.DummyCredentialDataProvider.getCredential
 import at.asitplus.wallet.lib.validation.CheckOutcome
@@ -53,10 +54,12 @@ val OpenId4VpValidationReportTest by matrixSuite {
                     result.validationReport.decision shouldBe ACCEPTED
                     result.presentationValidations.values.shouldBeSingleton().first()
                         .shouldBeSingleton().first().presentation.shouldNotBeNull()
-                    result.legacyResult().getOrThrow().freshness().isFresh shouldBe true
+                    result.validationReport.children.shouldBeSingleton().first().children.shouldBeSingleton().first()
+                        .checks.shouldBeInstanceOf<CredentialChecks>().status.mechanisms.shouldBeSingleton().first()
+                        .observed shouldBe TokenStatus.Valid
                 }
 
-                "rejects a revoked credential, also in the legacy result" {
+                "rejects a revoked credential" {
                     val issuance = trustedIssuance()
                     val result = issuance.present(representation, issuance.verifier(issuance.validator())) {
                         issuance.revoke(it)
@@ -75,7 +78,6 @@ val OpenId4VpValidationReportTest by matrixSuite {
                                 .outcome.shouldBeInstanceOf<CheckOutcome.Failed>()
                         }
                     }
-                    result.legacyResult().exceptionOrNull().shouldNotBeNull()
                 }
 
                 "rejects every presentation by default, without trust anchors" {
@@ -88,23 +90,9 @@ val OpenId4VpValidationReportTest by matrixSuite {
                         report.children.shouldBeSingleton().first().checks.shouldBeInstanceOf<CredentialChecks>()
                             .issuerTrust.outcome.shouldBeInstanceOf<CheckOutcome.Blocked>()
                     }
-                    result.legacyResult().exceptionOrNull().shouldNotBeNull()
                 }
             }
     }
-}
-
-/** The deprecated result of the single presentation of this response, projected from its validation. */
-@Suppress("DEPRECATION")
-private fun AuthnResponseResult.Success.legacyResult() =
-    vpTokenResult.getOrThrow().shouldBeInstanceOf<VpTokenValidationResultDCQL>()
-        .credentialQueryResponseValidations.values.shouldBeSingleton().first().shouldBeSingleton().first()
-
-private fun Verifier.VerifyPresentationResult.freshness(): CredentialFreshnessSummary = when (this) {
-    is Verifier.VerifyPresentationResult.SuccessSdJwt -> freshnessSummary
-    is Verifier.VerifyPresentationResult.SuccessUnsigned -> vc.freshnessSummary
-    is Verifier.VerifyPresentationResult.Success -> vp.freshVerifiableCredentials.single().freshnessSummary
-    is Verifier.VerifyPresentationResult.SuccessIso -> documents.single().freshnessSummary
 }
 
 private suspend fun trustedIssuance(): TrustedIssuance {
@@ -128,7 +116,7 @@ private class TrustedIssuance(
     val issuer: IssuerAgent,
 ) {
     val holderKey = EphemeralKeyWithoutCert()
-    val holder = HolderAgent(holderKey)
+    val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
 
     fun validator() = CredentialValidator(
         trustAnchors = CredentialTrustScopes(
@@ -172,17 +160,27 @@ private class TrustedIssuance(
             getCredential(holderKey.publicKey, AtomicAttribute2023, representation).getOrThrow()
         ).getOrThrow()
         afterIssuance(issued)
-        holder.storeCredential(issued.toStoreCredentialInput()).getOrThrow()
+        holder.storeForTest(issued.toStoreCredentialInput(), holderKey).getOrThrow()
         val authnRequest = verifier.createAuthnRequest(
             OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = AtomicAttribute2023,
-                        representation = representation,
-                        // VC-JWTs are presented as a whole
-                        attributePaths = setOf(DCQLClaimsPathPointer(CLAIM_GIVEN_NAME))
-                            .takeUnless { representation == CredentialRepresentation.PLAIN_JWT },
-                    )
+                    when (representation) {
+                        // the claim name of the subject of a VC-JWT, see DummyCredentialDataProvider
+                        CredentialRepresentation.PLAIN_JWT -> RequestedCredential.VcJwt(
+                            AtomicAttribute2023,
+                            JsonClaimReference("credentialSubject", "name"),
+                        )
+
+                        CredentialRepresentation.SD_JWT -> RequestedCredential.SdJwt(
+                            AtomicAttribute2023,
+                            JsonClaimReference(CLAIM_GIVEN_NAME),
+                        )
+
+                        CredentialRepresentation.ISO_MDOC -> RequestedCredential.Mdoc(
+                            AtomicAttribute2023,
+                            MdocClaimReference(AtomicAttribute2023, CLAIM_GIVEN_NAME),
+                        )
+                    }
                 ).toDCQLRequest(),
             ),
             CreationOptions.Query("https://example.com/wallet/${uuid4()}")

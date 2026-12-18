@@ -31,6 +31,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.AttributeIndex
@@ -99,7 +100,9 @@ val OidvciCodeFlowTest by matrixSuite {
                 credentialSchemes = AttributeIndex.schemeSet,
                 credentialSchemeMapper = mapper,
             )
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
+            val client = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.a-sit.plus/app"))
+            )
             val oauth2Client = OAuth2Client()
             val state = uuid4().toString()
 
@@ -178,7 +181,8 @@ val OidvciCodeFlowTest by matrixSuite {
 
         test("request one credential, using scope") {
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -203,7 +207,7 @@ val OidvciCodeFlowTest by matrixSuite {
                 serializedCredential
             ).payload.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
                 shouldNotThrowAny {
-                    Json.decodeFromJsonElement(
+                    val _ = Json.decodeFromJsonElement(
                         at.asitplus.wallet.lib.data.AtomicAttribute2023.serializer(),
                         credentialSubject
                     )
@@ -216,7 +220,7 @@ val OidvciCodeFlowTest by matrixSuite {
                 RequestOptions(AtomicAttribute2023, SD_JWT),
                 RequestOptions(AtomicAttribute2023, ISO_MDOC),
             ).associateBy { requestOption ->
-                it.client.selectSupportedCredentialFormat(requestOption, it.issuer.metadata)!!
+                OpenId4VciClient.selectSupportedCredentialFormat(requestOption, it.issuer.metadata).shouldNotBeNull()
             }
             val scope = requestOptions.keys.joinToString(" ") { it.scope.shouldNotBeNull() }
             val token = it.getToken(scope)
@@ -241,7 +245,8 @@ val OidvciCodeFlowTest by matrixSuite {
 
         test("nonce can only be used for one call to credential endpoint") {
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -278,7 +283,7 @@ val OidvciCodeFlowTest by matrixSuite {
 
         test("proof over different keys leads to different credentials") {
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
             val scope = credentialFormat?.scope.shouldNotBeNull()
             val clientNonce = it.issuer.nonceWithDpopNonce().getOrThrow().response.clientNonce
             val token = it.getToken(scope)
@@ -286,19 +291,18 @@ val OidvciCodeFlowTest by matrixSuite {
                 clientNonce = clientNonce,
                 metadata = it.issuer.metadata,
                 credentialFormat = credentialFormat,
-                clientId = "https://wallet.a-sit.plus/app"
-            ).shouldNotBeNull()
-            val differentProof = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert())))
-                .createCredentialProof(
-                    clientNonce = clientNonce,
-                    metadata = it.issuer.metadata,
-                    credentialFormat = credentialFormat,
-                    clientId = "https://wallet.a-sit.plus/app"
-                ).shouldNotBeNull()
+            )?.proofs.shouldNotBeNull()
+            val differentProof = OpenId4VciClient(
+                proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "https://wallet.a-sit.plus/app"))
+            ).createCredentialProof(
+                clientNonce = clientNonce,
+                metadata = it.issuer.metadata,
+                credentialFormat = credentialFormat,
+            )?.proofs.shouldNotBeNull()
             val credentialRequest = CredentialRequestParameters(
                 credentialConfigurationId = scope,
                 proofs = CredentialRequestProofContainer(
-                    jwt = proof.jwt!! + differentProof.jwt!!
+                    jwt = proof.jwt.shouldNotBeNull() + differentProof.jwt.shouldNotBeNull()
                 )
             )
 
@@ -333,7 +337,8 @@ val OidvciCodeFlowTest by matrixSuite {
                 credentialSchemes = setOf(AtomicAttribute2023),
             )
             val requestOptions = RequestOptions(AtomicAttribute2023, PLAIN_JWT)
-            val scope = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)?.scope
+            val scope = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)?.scope
                 .shouldNotBeNull()
 
             shouldThrow<OAuth2Exception> {
@@ -343,7 +348,8 @@ val OidvciCodeFlowTest by matrixSuite {
 
         test("request credential in SD-JWT, using scope") {
             val requestOptions = RequestOptions(AtomicAttribute2023, SD_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -368,7 +374,8 @@ val OidvciCodeFlowTest by matrixSuite {
 
         test("request credential in SD-JWT, using scope only in authn request") {
             val requestOptions = RequestOptions(AtomicAttribute2023, SD_JWT)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope, false) // do not set scope in token request, only in authn request
@@ -392,14 +399,12 @@ val OidvciCodeFlowTest by matrixSuite {
         }
 
         test("request credential in SD-JWT, using scope in access token different to auth code") {
-            val authCodeScope = it.client.selectSupportedCredentialFormat(
-                RequestOptions(AtomicAttribute2023, SD_JWT),
-                it.issuer.metadata
-            )?.scope.shouldNotBeNull()
-            val tokenScope = it.client.selectSupportedCredentialFormat(
-                RequestOptions(AtomicAttribute2023, ISO_MDOC),
-                it.issuer.metadata
-            )?.scope.shouldNotBeNull()
+            val authCodeScope = OpenId4VciClient
+                .selectSupportedCredentialFormat(RequestOptions(AtomicAttribute2023, SD_JWT), it.issuer.metadata)
+                ?.scope.shouldNotBeNull()
+            val tokenScope = OpenId4VciClient
+                .selectSupportedCredentialFormat(RequestOptions(AtomicAttribute2023, ISO_MDOC), it.issuer.metadata)
+                ?.scope.shouldNotBeNull()
             val authnRequest = it.oauth2Client.createAuthRequestJar(
                 state = it.state,
                 scope = authCodeScope,
@@ -578,10 +583,8 @@ val OidvciCodeFlowTest by matrixSuite {
          * access token unvalidated.
          */
         "reject a token request for a scope that was not accepted in the authorization request" { it ->
-            val credentialFormat = it.client.selectSupportedCredentialFormat(
-                RequestOptions(AtomicAttribute2023, SD_JWT),
-                it.issuer.metadata
-            )
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(RequestOptions(AtomicAttribute2023, SD_JWT), it.issuer.metadata)
             val scope = credentialFormat?.scope.shouldNotBeNull()
 
             shouldThrow<OAuth2Exception> {
@@ -610,7 +613,7 @@ val OidvciCodeFlowTest by matrixSuite {
                     credentialSchemes = setOf(scheme),
                 )
             ) {
-                it.client.selectSupportedCredentialFormat(RequestOptions(scheme, SD_JWT), metadata)
+                OpenId4VciClient.selectSupportedCredentialFormat(RequestOptions(scheme, SD_JWT), metadata)
             }
 
             val scope = credentialFormat?.scope.shouldNotBeNull()
@@ -623,10 +626,8 @@ val OidvciCodeFlowTest by matrixSuite {
         }
 
         "request credential in SD-JWT, using scope in token, but authorization details in credential request" { it ->
-            val credentialFormat = it.client.selectSupportedCredentialFormat(
-                RequestOptions(AtomicAttribute2023, SD_JWT),
-                it.issuer.metadata
-            )
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(RequestOptions(AtomicAttribute2023, SD_JWT), it.issuer.metadata)
             val scope = credentialFormat
                 ?.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -646,10 +647,9 @@ val OidvciCodeFlowTest by matrixSuite {
         }
 
         "request credential in SD-JWT, using authorization details in token, but scope in credential request" { it ->
-            val credentialFormat = it.client.selectSupportedCredentialFormat(
-                RequestOptions(AtomicAttribute2023, SD_JWT),
-                it.issuer.metadata
-            ).shouldNotBeNull()
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(RequestOptions(AtomicAttribute2023, SD_JWT), it.issuer.metadata)
+                .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val authorizationDetails = it.client.buildAuthorizationDetails(
                 credentialConfigurationId = it.mapper.toCredentialIdentifier(AtomicAttribute2023, SD_JWT),
@@ -675,7 +675,8 @@ val OidvciCodeFlowTest by matrixSuite {
 
         "request credential in ISO MDOC, using scope" { it ->
             val requestOptions = RequestOptions(AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC), ISO_MDOC)
-            val credentialFormat = it.client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val scope = credentialFormat.scope.shouldNotBeNull()
             val token = it.getToken(scope)
@@ -720,9 +721,11 @@ val OidvciCodeFlowTest by matrixSuite {
             )
             // The client proves possession of the holder's key, so the holder accepts the credentials bound to it
             val holderKey = EphemeralKeyWithoutCert()
-            val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKey)))
+            val client =
+                OpenId4VciClient(proofCreators = listOf(JwtProofCreator(holderKey, "https://wallet.a-sit.plus/app")))
             val requestOptions = RequestOptions(AttributeIndex.resolveIdentifier(MDL_DOCTYPE, ISO_MDOC), ISO_MDOC)
-            val credentialFormat = client.selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
+            val credentialFormat = OpenId4VciClient
+                .selectSupportedCredentialFormat(requestOptions, it.issuer.metadata)
                 .shouldNotBeNull()
             val token = it.getToken(credentialFormat.scope.shouldNotBeNull())
             val request = client.createCredential(
@@ -762,8 +765,11 @@ val OidvciCodeFlowTest by matrixSuite {
             received[2].shouldBeInstanceOf<ReceivedCredential.Undecodable>()
 
             val prepared = received.map {
-                it.prepareCredentialStorage(HolderAgent(holderKey), requestOptions.credentialScheme, integrityOnly)
-                    .getOrThrow()
+                it.prepareCredentialStorage(
+                    HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey)),
+                    requestOptions.credentialScheme,
+                    integrityOnly,
+                ).getOrThrow()
             }
             prepared[0].validation.report.decision shouldBe ValidationDecision.ACCEPTED
             prepared[0].credential.shouldBeInstanceOf<Holder.StoreCredentialInput.Iso>()
