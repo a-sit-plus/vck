@@ -96,6 +96,7 @@ jobs:
             # A version like 10.0.0-alpha.1 tests the Swift package before a release, e.g. on a feature branch
             prerelease=()
             [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
-            gh release create "$VERSION" "$zip_path" --repo "$GITHUB_REPOSITORY" --verify-tag "${prerelease[@]}" \
+            # macOS runs bash 3.2, where "${prerelease[@]}" on an empty array fails under set -u
+            gh release create "$VERSION" "$zip_path" --repo "$GITHUB_REPOSITORY" --verify-tag ${prerelease[@]+"${prerelease[@]}"} \
               --title "$VERSION" --notes "See [CHANGELOG.md](CHANGELOG.md)."
           fi
