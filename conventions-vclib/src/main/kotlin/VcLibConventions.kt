@@ -53,7 +53,6 @@ inline fun KotlinDependencyHandler.commonImplementationDependencies() {
     implementation(project.ktor("http"))
     implementation(project.napier())
     implementation(project.ktor("utils"))
-    implementation("net.orandja.obor:obor:${project.VcLibVersions.obor}")
 }
 
 class VcLibConventions : K2Conventions() {

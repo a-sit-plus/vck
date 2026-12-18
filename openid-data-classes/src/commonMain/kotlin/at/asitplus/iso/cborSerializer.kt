@@ -70,6 +70,10 @@ object CborCredentialSerializer {
     }
 }
 
+@Deprecated(
+    "Use CborRaw: `CborRaw.deserialize(this).untagged`, or `unwrapEmbedded()` for the item embedded with tag 24",
+    ReplaceWith("CborRaw.deserialize(this).untagged.encoded", "at.asitplus.signum.indispensable.cosef.io.CborRaw"),
+)
 fun ByteArray.stripCborTag(tag: Byte): ByteArray {
     val tagBytes = cborTagPrefix(tag)
     return if (this.take(tagBytes.size).toByteArray().contentEquals(tagBytes)) {
@@ -89,6 +93,11 @@ private fun cborTagPrefix(tag: Byte): ByteArray {
     }
 }
 
+@Deprecated(
+    "Use CborRaw: `CborRaw.deserialize(this).embedded()` for tag 24 around a byte string, `tagged(tag)` for others",
+    ReplaceWith("CborRaw.deserialize(this).tagged(tag.toUByte().toULong()).encoded",
+        "at.asitplus.signum.indispensable.cosef.io.CborRaw"),
+)
 fun ByteArray.wrapInCborTag(tag: Byte) = cborTagPrefix(tag) + this
 
 suspend fun ByteArray.sha256(): ByteArray = Digest.SHA256.digest(this)

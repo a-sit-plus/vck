@@ -1,11 +1,11 @@
 package at.asitplus.iso
 
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
 import io.matthewnelson.encoding.base16.Base16
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
-import kotlinx.serialization.builtins.ByteArraySerializer
 
 /**
  * Convenience class with a custom serializer ([ValueDigestListSerializer]) to prevent
@@ -47,11 +47,7 @@ data class ValueDigest(
             digest: Digest = Digest.SHA256,
         ): ValueDigest = ValueDigest(
             key = value.digestId,
-            value = digest.digest(
-                // Ensure wrapping it in the whole "bytes" cbor structure, afterward wrapping it with D818
-                coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), value.serialize(namespace))
-                    .wrapInCborTag(24)
-            )
+            value = digest.digest(CborRaw.deserialize(value.serialize(namespace)).embedded().encoded)
         )
 
         private fun IssuerSignedItem.serialize(namespace: String): ByteArray =

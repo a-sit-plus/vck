@@ -43,7 +43,6 @@ data class DeviceRequest(
      * (ISO/IEC DIS 18013-5:2026, 10.2.5). Requires version 1.1.
      */
     @SerialName("deviceRequestInfo")
-    @Serializable(with = ReserializableByteStringSerializer::class)
     @ValueTags(24U)
     val deviceRequestInfo: ByteStringWrapper<DeviceRequestInfo>? = null,
     /** Authenticates every document request and [deviceRequestInfo] (ISO/IEC DIS 18013-5:2026, 12.5.4). */

@@ -8,7 +8,6 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import net.orandja.obor.io.CborReader
 
 /**
  * Because the IdentifierInfo map keys may be either tstr or int we
@@ -32,24 +31,19 @@ sealed class IdentifierInfoKey {
             }
         }
 
-        override fun deserialize(decoder: Decoder): IdentifierInfoKey =
-            if (decoder is CborReader) {
-                val majorType = decoder.peek().toInt() shr 5
-                when (majorType) {
-                    0b000, 0b001 -> KeyInt(decoder.decodeInt())
-                    0b011 -> KeyString(key = decoder.decodeString())
-                    else -> throw Exception("Invalid identifierinfo key format")
-                }
-            } else {
-                // We don't have type info here, so we have to pick one.
-                // For ISO 18013-5/7, RFU is currently unused and examples
-                // typically use string keys so we default to string.
-                try {
-                    KeyString(decoder.decodeString())
-                } catch (e: SerializationException) {
-                    KeyInt(decoder.decodeInt())
-                }
-
+        /**
+         * Reads an integer, or else a text string: CBOR decoders check the type of an item before they consume it, so
+         * the second read starts at the same item.
+         */
+        override fun deserialize(decoder: Decoder): IdentifierInfoKey {
+            val number = try {
+                decoder.decodeLong()
+            } catch (_: SerializationException) {
+                return KeyString(decoder.decodeString())
             }
+            if (number !in Int.MIN_VALUE..Int.MAX_VALUE)
+                throw SerializationException("IdentifierInfo key $number is out of range for an Int")
+            return KeyInt(number.toInt())
+        }
     }
 }
