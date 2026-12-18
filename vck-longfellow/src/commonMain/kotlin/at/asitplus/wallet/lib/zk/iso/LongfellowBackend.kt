@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.zk.iso
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.ZkDocument
 import at.asitplus.iso.ZkSystemSpec
@@ -172,10 +173,11 @@ class LongfellowBackend : IsoMdocZkBackend {
         ) { "No matching ZK system spec found" }
         val selectedZkSystemSpec = selectedMultipazZkSystemSpec.toZkSystemSpec()
 
-        val signDeviceAuthDetached = SignCoseDetached<ByteArray>(
+        val signDeviceAuthDetached = SignCoseDetached<CoseHeaderMdoc, ByteArray>(
             keyMaterial = keyMaterial,
-            protectedHeaderModifier = CoseHeaderNone(),
-            unprotectedHeaderModifier = CoseHeaderNone()
+            headerFactory = CoseHeaderMdoc,
+            protectedHeaderIdentifier = CoseHeaderNone(),
+            unprotectedHeaderIdentifier = CoseHeaderNone()
         )
         val plainMultipazDocument = credential
             .discloseRequestedClaims(requestedClaims, sessionTranscript, signDeviceAuthDetached)

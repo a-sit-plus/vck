@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.cbor
 
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.signum.HazardousMaterials
 import at.asitplus.signum.dsl.ec
 import at.asitplus.signum.dsl.mlDsa
@@ -71,8 +71,7 @@ val CoseServiceJvmTest by matrixSuite {
             val signer = runBlocking { configuration.createSigner() }
             object {
                 val keyMaterial = EphemeralKeyWithoutCert(signer)
-                val signCose = SignCose<ByteArray>(keyMaterial)
-                val coseAlgorithm = runBlocking { LegacyCoseHeaderAlgorithmExtractor(keyMaterial) }
+                val signCose = SignCose<CoseHeaderMdoc, ByteArray>(keyMaterial, CoseHeaderMdoc)
                 val verifierCoseService = VerifyCoseSignatureWithKey<ByteArray>()
                 val coseKey = signer.publicKey.coseKey
 
@@ -84,8 +83,7 @@ val CoseServiceJvmTest by matrixSuite {
         } - {
             "Signed object from int. library can be verified with int. library" {
                 val signed = it.signCose(
-                    header = null,
-                    unprotectedLabels = setOf(),
+                    type = null,
                     payload = randomPayload.encodeToByteArray(),
                     serializer = ByteArraySerializer()
                 ).getOrThrow()
@@ -128,8 +126,7 @@ val CoseServiceJvmTest by matrixSuite {
                     }
 
                     val signed = it.signCose(
-                        header = CoseHeaderLegacy(algorithm = it.coseAlgorithm),
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -144,8 +141,7 @@ val CoseServiceJvmTest by matrixSuite {
 
                 "Signed object from int. library can be verified with ext. library" {
                     val coseSigned = it.signCose(
-                        header = CoseHeaderLegacy(algorithm = it.coseAlgorithm),
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -175,13 +171,13 @@ val CoseServiceJvmTest by matrixSuite {
                 }
 
                 "Signed object from int. library with fully-specified alg cannot be verified with ext. library" {
-                    val signCoseFullySpecified = SignCose<ByteArray>(
+                    val signCoseFullySpecified = SignCose<CoseHeaderMdoc, ByteArray>(
                         it.keyMaterial,
+                        CoseHeaderMdoc,
                         algorithmExtractor = FullySpecifiedCoseHeaderAlgorithmExtractor
                     )
                     val coseSigned = signCoseFullySpecified(
-                        header = CoseHeaderLegacy(algorithm = it.coseAlgorithm),
-                        unprotectedLabels = setOf(),
+                        type = null,
                         payload = randomPayload.encodeToByteArray(),
                         serializer = ByteArraySerializer(),
                     ).getOrThrow()
@@ -202,14 +198,14 @@ val CoseServiceJvmTest by matrixSuite {
 }
 
 /** The signature, decoded for the algorithm of the message and encoded for COSE again. */
-private fun CoseSign1<CoseHeaderLegacy, ByteArray>.signatureHex(): String =
+private fun CoseSign1<CoseHeaderMdoc, ByteArray>.signatureHex(): String =
     signature.coseBytes.encodeToString(Base16())
 
-private fun COSESign1.toCoseSigned(): CoseSign1<CoseHeaderLegacy, ByteArray> =
-    CoseSign1<CoseHeaderLegacy, ByteArray>(this.encode())
+private fun COSESign1.toCoseSigned(): CoseSign1<CoseHeaderMdoc, ByteArray> =
+    CoseSign1<CoseHeaderMdoc, ByteArray>(this.encode())
 
 private fun COSESign1.encodeToString(): String =
     SigStructureBuilder().sign1(this).build().encode().encodeToString(Base16())
 
-private fun CoseSign1<CoseHeaderLegacy, ByteArray>.toCborTaggedItem(): CBORItem? =
+private fun CoseSign1<CoseHeaderMdoc, ByteArray>.toCborTaggedItem(): CBORItem? =
     CBORDecoder(byteArrayOf(0xD2.toByte()) + encodeToByteArray()).next()

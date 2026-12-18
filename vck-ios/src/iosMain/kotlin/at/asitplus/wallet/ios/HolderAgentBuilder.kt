@@ -1,5 +1,6 @@
 package at.asitplus.wallet.ios
 
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.InMemorySubjectCredentialStore
@@ -32,8 +33,8 @@ class HolderAgentBuilder(
         SignJwt(keyMaterial, JwsHeaderCertOrJwk())
     var signKeyBinding: SignJwtFun<JwsHeaderRfc7515, KeyBindingJws> = SignJwt(keyMaterial, JwsHeaderNone())
     /** Signs the session transcript for mDoc responses. */
-    var signDeviceAuthDetached: SignCoseDetachedFun<ByteArray> =
-        SignCoseDetached(keyMaterial, CoseHeaderNone(), CoseHeaderNone())
+    var signDeviceAuthDetached: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray> =
+        SignCoseDetached(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderNone())
     var mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine()
     /** Clock to use for timestamps in the presentations generated. */
     var clock: Clock = Clock.System

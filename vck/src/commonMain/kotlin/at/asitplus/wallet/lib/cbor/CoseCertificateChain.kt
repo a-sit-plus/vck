@@ -1,7 +1,6 @@
 package at.asitplus.wallet.lib.cbor
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.signum.indispensable.cosef.CoseContentType
 import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseSign1
@@ -38,4 +37,4 @@ internal fun CoseSign1<CoseHeader, *>.authorityKeyIdentifiers(): List<ByteArray>
  */
 internal val CoseSign1<CoseHeader, *>.protectedType: String?
     get() = (header.type as? CoseContentType.MediaType)?.value
-        .takeIf { CoseHeaderLegacy.LABEL_TYPE !in unprotectedLabels }
+        .takeIf { CoseHeaderLabels.TYPE !in unprotectedLabels }

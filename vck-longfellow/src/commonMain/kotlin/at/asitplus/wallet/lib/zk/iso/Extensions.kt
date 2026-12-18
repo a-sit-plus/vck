@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.zk.iso
 
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
@@ -83,7 +84,7 @@ suspend fun Document.toMultipazDocument(): MdocDocument {
 internal suspend fun StoreEntry.Iso.discloseRequestedClaims(
     requestedClaims: Collection<MdocClaimReference>,
     sessionTranscript: SessionTranscript,
-    signDeviceAuthDetached: SignCoseDetachedFun<ByteArray>
+    signDeviceAuthDetached: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray>
 ): Document {
     val claimsByNamespace = requestedClaims.groupBy({ it.namespace }, { it.claimName })
 

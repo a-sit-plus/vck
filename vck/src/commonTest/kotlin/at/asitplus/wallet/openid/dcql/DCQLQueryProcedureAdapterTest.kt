@@ -1,6 +1,6 @@
 package at.asitplus.wallet.openid.dcql
 
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
@@ -349,7 +349,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         // protected header"; not signed again, as matching does not verify signatures, validation does
         val protectedChainIssuerAuth = issuerAuth.reassembled(
             protectedHeader = coseCompliantSerializer.encodeToByteArray(issuerAuth.header),
-            unprotectedHeader = CoseHeaderLegacy(),
+            unprotectedHeader = CoseHeaderMdoc(),
         )
         val issuerSigned = IssuerSigned.fromIssuerSignedItems(
             namespacedItems = issued.issuerSigned.namespaces.shouldNotBeNull()
@@ -438,7 +438,7 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
                 .mapValues { namespace -> namespace.value.entries.map { it.value } },
             issuerAuth = issuerAuth.reassembled(
                 protectedHeader = issuerAuth.raw.plainProtectedHeader,
-                unprotectedHeader = CoseHeaderLegacy(
+                unprotectedHeader = CoseHeaderMdoc(
                     certificateChain = issuerAuth.header.certificateChain.orEmpty() +
                             authority.getCertificate().shouldNotBeNull().asn1.toDer()
                 ),
@@ -568,10 +568,10 @@ private suspend fun Issuer.IssuedCredential.VcSdJwt.presentWithoutHolderBinding(
  * This `COSE_Sign1` with [protectedHeader] and [unprotectedHeader], but its payload and signature, encoded by hand, as
  * the message API only creates messages it signs itself.
  */
-private fun CoseSign1<CoseHeaderLegacy, MobileSecurityObject>.reassembled(
+private fun CoseSign1<CoseHeaderMdoc, MobileSecurityObject>.reassembled(
     protectedHeader: ByteArray,
-    unprotectedHeader: CoseHeaderLegacy,
-) = CoseSign1<CoseHeaderLegacy, MobileSecurityObject>(
+    unprotectedHeader: CoseHeaderMdoc,
+) = CoseSign1<CoseHeaderMdoc, MobileSecurityObject>(
     byteArrayOf(0x84.toByte()) +
             coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), protectedHeader) +
             coseCompliantSerializer.encodeToByteArray(unprotectedHeader) +

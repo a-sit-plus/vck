@@ -2,7 +2,7 @@ package at.asitplus.wallet.lib.agent.validation.relyingParty
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.ReaderAuthentication
 import at.asitplus.iso.ReaderAuthenticationAll
@@ -74,7 +74,7 @@ class ReaderAuthenticationVerifier(
     }
 
     private suspend fun verify(
-        signature: CoseSign1<CoseHeaderLegacy, ByteArray>,
+        signature: CoseSign1<CoseHeaderMdoc, ByteArray>,
         detachedPayload: ByteArray
     ): KmmResult<CertificateChain> = catching {
         require(signature.isDetached) { "Reader authentication must use a detached payload" }

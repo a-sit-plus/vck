@@ -201,6 +201,22 @@ the spec and existing serialization behavior, and add deterministic serializatio
 For data classes that contain arrays or collections with content-sensitive semantics, check whether explicit
 `equals`/`hashCode` is needed.
 
+JOSE headers and JWT claims are modelled by use case in `at.asitplus.wallet.lib.jws`, COSE headers by standard in
+`at.asitplus.iso` and `at.asitplus.wallet.lib.cbor`, all in `openid-data-classes` and implementing Signum's
+`JwsHeader`, `JwtPayload` and `CoseHeader`. The header type and the payload type together identify the use case. A
+use case gets its own header type when its specification adds header members, or when its payload type cannot tell it
+apart from other messages:
+
+- Most JWS share `JwsHeaderRfc7515`, as their payload types differ. `JwsHeaderOpenId4VciProof` exists because a key
+  proof adds `key_attestation` to the header (OpenID4VCI 1.0, Appendix F.1).
+- `CoseHeaderMdoc`, `CoseHeaderStatusList` and `CoseHeaderWrprc` each have their own type, as all three sign a
+  `ByteArray` payload: `CoseHeaderStatusList` is what tells a status list token apart from other COSE messages.
+
+A claims class has the claims of its use case as constructor properties, and returns `null` for the registered claims
+of `JwtPayload` its use case does not have. Claims the specification marks REQUIRED are not nullable, so a token
+lacking one does not decode: the protocol code that decodes it maps that failure to the error of its protocol, e.g.
+`invalid_dpop_proof`, as `RequestInfo` and `ProofValidator` do.
+
 ## Cross-Cutting Concepts
 
 ### Digital Credentials API Integration
