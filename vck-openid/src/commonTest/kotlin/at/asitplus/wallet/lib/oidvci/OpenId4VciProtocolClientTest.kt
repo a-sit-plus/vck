@@ -7,9 +7,9 @@ import at.asitplus.openid.OpenIdConstants.Errors.USE_DPOP_NONCE
 import at.asitplus.openid.OpenIdConstants.TOKEN_TYPE_DPOP
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import at.asitplus.signum.indispensable.josef.typed
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.HttpErrorResponseException
 import at.asitplus.wallet.lib.ProtocolRequest
@@ -18,6 +18,8 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.MediaTypes
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
 import at.asitplus.wallet.lib.oauth2.AuthorizationServerFixture
 import at.asitplus.wallet.lib.oauth2.DPoPNonce
 import at.asitplus.wallet.lib.oauth2.FakeHttpStack
@@ -268,7 +270,7 @@ val OpenId4VciProtocolClientTest by matrixSuite {
             ).getOrThrow().shouldBeSingleton().first().shouldBeInstanceOf<OpenId4VciClient.CredentialRequest.Plain>()
 
             request.request.proofs.shouldNotBeNull().jwt.shouldNotBeNull().single()
-                .getPayload<JsonWebToken>().getOrThrow().issuer shouldBe clientId
+                .typed<JwsHeaderLegacy, JwtPayloadLegacy>().payload.issuer shouldBe clientId
         }
     }
 

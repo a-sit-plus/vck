@@ -1,9 +1,9 @@
 package at.asitplus.wallet.lib.validation
 
-import at.asitplus.signum.indispensable.cosef.CoseHeader
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.cosef.CoseContentType
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.DefaultZlibService
 import at.asitplus.wallet.lib.agent.KeyMaterial
@@ -33,6 +33,7 @@ import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatusBit
 import at.asitplus.wallet.lib.data.rfc3986.UniformResourceIdentifier
 import at.asitplus.wallet.lib.extensions.toStatusList
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -89,10 +90,10 @@ private suspend fun jwt(
 private suspend fun cwt(
     signer: KeyMaterial,
     payload: StatusListTokenPayload,
-    type: String,
+    type: CoseContentType,
 ): StatusListToken = StatusListCwt(
     SignCose<ByteArray>(signer, unprotectedHeaderModifier = CoseHeaderCertificate()).invoke(
-        CoseHeader(type = type), null, coseCompliantSerializer.encodeToByteArray(payload), ByteArraySerializer()
+        CoseHeaderLegacy(type = type), setOf(), coseCompliantSerializer.encodeToByteArray(payload), ByteArraySerializer()
     ).getOrThrow(),
     resolvedAt = Clock.System.now(),
 )
@@ -239,6 +240,17 @@ val StatusValidatorTest by matrixSuite {
             mechanism.outcome.shouldBeInstanceOf<Blocked>()
         }
 
+        "a CoAP content format as the type of a CWT fails parsing" {
+            val revocation = TestCertificateAuthority()
+            val token = cwt(revocation.issue(), payload(), CoseContentType.ContentFormat(60))
+            val validator = StatusValidator(resolver(STATUS_LIST_URI to token))
+
+            val mechanism = validator.check(statusAt(0), revocation.pidStatusAnchors()).single()
+
+            mechanism.token.tokenChecks().parsing.shouldBeInstanceOf<Failed>()
+            mechanism.outcome.shouldBeInstanceOf<Blocked>()
+        }
+
         "a subject other than the referenced URI fails" {
             val revocation = TestCertificateAuthority()
             val token = jwt(revocation.issue(), payload(subject = "https://issuer.example.com/status/2"))
@@ -252,11 +264,11 @@ val StatusValidatorTest by matrixSuite {
         "an invalid signature fails, and blocks every check relying on the claims" {
             val revocation = TestCertificateAuthority()
             val signed = jwt(revocation.issue()) as StatusListJwt
-            val parts = signed.value.jws.toString().split(".")
+            val parts = signed.value.raw.toString().split(".")
             val other = jwt(revocation.issue(), payload(subject = "https://x.example.com")) as StatusListJwt
-            val otherPayload = other.value.jws.toString().split(".")[1]
-            val forged = JwsCompact("${parts[0]}.$otherPayload.${parts[2]}")
-            val tampered = signed.copy(value = JwsCompactTyped(forged, signed.value.payload))
+            val otherPayload = other.value.raw.toString().split(".")[1]
+            val forged = JwsCompact<JwsHeaderLegacy, StatusListTokenPayload>("${parts[0]}.$otherPayload.${parts[2]}")
+            val tampered = signed.copy(value = forged)
             val checks = StatusValidator(resolver(STATUS_LIST_URI to tampered))
                 .check(statusAt(0), revocation.pidStatusAnchors()).single().token.tokenChecks()
 
@@ -367,11 +379,15 @@ val StatusValidatorTest by matrixSuite {
             val signer = revocation.issue()
             val validator = StatusValidator(
                 resolver(
-                    STATUS_LIST_URI to cwt(signer, payload(), MediaTypes.Application.STATUSLIST_CWT),
+                    STATUS_LIST_URI to cwt(
+                        signer,
+                        payload(),
+                        CoseContentType.MediaType(MediaTypes.Application.STATUSLIST_CWT),
+                    ),
                     IDENTIFIER_LIST_URI to cwt(
                         signer,
                         payload(identifierList, subject = IDENTIFIER_LIST_URI),
-                        MediaTypes.Application.IDENTIFIERLIST_CWT,
+                        CoseContentType.MediaType(MediaTypes.Application.IDENTIFIERLIST_CWT),
                     ),
                 )
             )

@@ -106,7 +106,7 @@ class IssuerEncryptionService @JvmOverloads constructor(
     ): KmmResult<CredentialRequestParameters> = catching {
         if (decryptCredentialRequest == null)
             throw InvalidEncryptionParameters("Client sent encrypted request, we can't decode it")
-        val jwe = JweEncrypted.deserialize(input).getOrElse {
+        val jwe = catchingUnwrapped { JweEncrypted.deserialize(input) }.getOrElse {
             throw InvalidEncryptionParameters("Parsing of JWE failed", it)
         }
         decrypt(jwe).getOrThrow()

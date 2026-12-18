@@ -124,7 +124,7 @@ val AuthorizationServerResponsesTest by matrixSuite {
                 status shouldBe HttpStatusCode.OK
                 headers.names() shouldBe emptySet()
                 bodyContentType shouldBe "application/token-introspection+jwt"
-                bodyText shouldBe jwt.jws.toString()
+                bodyText shouldBe jwt.toString()
             }
         }
     }

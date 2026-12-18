@@ -14,7 +14,6 @@ import at.asitplus.openid.TokenIntrospectionJwtResponse
 import at.asitplus.openid.TokenIntrospectionRequest
 import at.asitplus.openid.TokenIntrospectionResponse
 import at.asitplus.openid.TokenResponseParameters
-import at.asitplus.signum.indispensable.josef.ClientStatus
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.HttpErrorResponseException
@@ -26,6 +25,7 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.data.MediaTypes.Application.TOKEN_INTROSPECTION_JWT
+import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
@@ -78,25 +78,30 @@ val OAuth2ProtocolClientTest by matrixSuite {
         randomSource = RandomSource.Default,
     )
 
-    fun clientWithAttestation(
+    suspend fun clientWithAttestation(
         captureAttestationInput: ((OAuth2ProtocolClient.LoadInstanceAttestationInput) -> Unit)? = null,
-        attestedKey: KeyMaterial = EphemeralKeyWithoutCert(),
-        keyMaterial: KeyMaterial = attestedKey,
-    ) = OAuth2ProtocolClient(
-        oAuth2Client = OAuth2Client(clientId = clientId),
-        clientAttestation = ClientAttestation(keyMaterial) {
-            captureAttestationInput?.invoke(it)
-            catching {
-                BuildClientAttestationJwt(
-                    SignJwt(EphemeralKeyWithSelfSignedCert(), JwsHeaderCertOrJwk()),
-                    clientId = clientId,
-                    clientKey = attestedKey.jsonWebKey,
-                    clientStatus = ClientStatus(buildJsonObject {  }, Clock.System.now().plus(5.minutes)),
-                )
-            }
-        },
-        randomSource = RandomSource.Default,
-    )
+        /** The key the client attestation attests, a new ephemeral one if `null`. */
+        attestedKey: KeyMaterial? = null,
+        /** The key the client signs its proofs with, the attested key if `null`. */
+        keyMaterial: KeyMaterial? = null,
+    ): OAuth2ProtocolClient {
+        val attested = attestedKey ?: EphemeralKeyWithoutCert()
+        return OAuth2ProtocolClient(
+            oAuth2Client = OAuth2Client(clientId = clientId),
+            clientAttestation = ClientAttestation(keyMaterial ?: attested) {
+                captureAttestationInput?.invoke(it)
+                catching {
+                    BuildClientAttestationJwt(
+                        SignJwt(EphemeralKeyWithSelfSignedCert(), JwsHeaderCertOrJwk()),
+                        clientId = clientId,
+                        clientKey = attested.jsonWebKey,
+                        clientStatus = ClientStatus(buildJsonObject {  }, Clock.System.now().plus(5.minutes)),
+                    )
+                }
+            },
+            randomSource = RandomSource.Default,
+        )
+    }
 
     fun OAuth2ProtocolClient.preAuthTokenRequest(metadata: OAuth2AuthorizationServerMetadata) =
         requestTokenWithPreAuthorizedCode(
@@ -196,7 +201,7 @@ val OAuth2ProtocolClientTest by matrixSuite {
             clientWithAttestation(attestedKey = attestedKey).preAuthTokenRequest(scriptedMetadata())
         ).toRequestInfo()
 
-        tokenRequest.dpop.shouldNotBeNull().jws.jwsHeader.jsonWebKey.shouldNotBeNull().jwkThumbprint shouldBe
+        tokenRequest.dpop.shouldNotBeNull().header.jsonWebKey.shouldNotBeNull().jwkThumbprint shouldBe
                 attestedKey.jsonWebKey.jwkThumbprint
     }
 
@@ -615,7 +620,7 @@ val OAuth2ProtocolClientTest by matrixSuite {
             val attestedKey = request.clientAttestation.shouldNotBeNull()
                 .payload.confirmationClaim.shouldNotBeNull()
                 .jsonWebKey.shouldNotBeNull()
-            val dpopKey = request.dpop.shouldNotBeNull().jws.jwsHeader.jsonWebKey.shouldNotBeNull()
+            val dpopKey = request.dpop.shouldNotBeNull().header.jsonWebKey.shouldNotBeNull()
 
             // Without this the DPoP proof says nothing about possession of the attested key
             dpopKey.jwkThumbprint shouldBe attestedKey.jwkThumbprint
@@ -692,7 +697,7 @@ val OAuth2ProtocolClientTest by matrixSuite {
 
             request.clientAttestationPop.shouldNotBeNull()
             dpop.payload.nonce.shouldBeNull()
-            dpop.jws.jwsHeader.jsonWebKey.shouldNotBeNull().jwkThumbprint shouldNotBe attestedKey.jwkThumbprint
+            dpop.header.jsonWebKey.shouldNotBeNull().jwkThumbprint shouldNotBe attestedKey.jwkThumbprint
         }
     }
 

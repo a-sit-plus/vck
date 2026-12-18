@@ -1,12 +1,12 @@
 package at.asitplus.openid
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsCompactStringSerializer
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
+import at.asitplus.signum.indispensable.josef.JwsCompactRawStringSerializer
 import at.asitplus.signum.indispensable.josef.typed
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
+import at.asitplus.wallet.lib.jws.JwtPayloadLegacy
+import at.asitplus.wallet.lib.jws.KeyAttestationJwt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -19,7 +19,7 @@ data class CredentialRequestProofContainer(
      * See [jwtParsed].
      */
     @SerialName("jwt")
-    val jwt: Set<@Serializable(JwsCompactStringSerializer::class) JwsCompact>? = null,
+    val jwt: Set<@Serializable(JwsCompactRawStringSerializer::class) JwsCompact.Raw>? = null,
 
     /**
      * A JWT [RFC7519](https://datatracker.ietf.org/doc/html/rfc7519) representing a key attestation without using a
@@ -29,18 +29,18 @@ data class CredentialRequestProofContainer(
      * See [attestationParsed].
      */
     @SerialName("attestation")
-    val attestation: Set<@Serializable(JwsCompactStringSerializer::class) JwsCompact>? = null,
+    val attestation: Set<@Serializable(JwsCompactRawStringSerializer::class) JwsCompact.Raw>? = null,
 ) {
 
-    val jwtParsed: Collection<JwsCompactTyped<JsonWebToken>>? by lazy {
+    val jwtParsed: Collection<JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>>? by lazy {
         jwt?.mapNotNull {
-            catchingUnwrapped<JwsCompactTyped<JsonWebToken>> { it.typed() }.getOrNull()
+            catchingUnwrapped<JwsCompact<JwsHeaderLegacy, JwtPayloadLegacy>> { it.typed() }.getOrNull()
         }
     }
 
-    val attestationParsed: Collection<JwsCompactTyped<KeyAttestationJwt>>? by lazy {
+    val attestationParsed: Collection<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>>? by lazy {
         attestation?.mapNotNull {
-            catchingUnwrapped<JwsCompactTyped<KeyAttestationJwt>> { it.typed() }.getOrNull()
+            catchingUnwrapped<JwsCompact<JwsHeaderLegacy, KeyAttestationJwt>> { it.typed() }.getOrNull()
         }
     }
 }

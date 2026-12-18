@@ -2,26 +2,26 @@ package at.asitplus.wallet.lib.data
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.iso.CoseHeaderLegacy
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignature
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureFun
+import at.asitplus.wallet.lib.cbor.protectedType
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.IdentifierList
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationListInfo
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusList
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.StatusListTokenPayload
 import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlin.time.Instant
 
 data class StatusListCwt(
-    val value: CoseSigned<ByteArray>,
+    val value: CoseSign1<CoseHeaderLegacy, ByteArray>,
     override val resolvedAt: Instant?,
 ) : StatusListToken() {
 
     /** Encodes the signed token for publication as the tagged COSE_Sign1 required by Token Status List Section 5.2. */
-    fun encodeForPublication(): ByteArray = value.serialize(ByteArraySerializer()).wrapInCborTag(18)
+    fun encodeForPublication(): ByteArray = value.encodeToByteArray(tagged = true)
 
     /** Decoded once, as validating a token reads it several times. */
     override val parsedPayload: KmmResult<StatusListTokenPayload> by lazy {
@@ -71,7 +71,7 @@ data class StatusListCwt(
                 is IdentifierList -> MediaTypes.Application.IDENTIFIERLIST_CWT.lowercase()
             }
 
-            val type = coseStatus.protectedHeader.type?.lowercase()
+            val type = coseStatus.protectedType?.lowercase()
                 ?: throw IllegalArgumentException("Invalid type header")
 
             if (type != correctMediaType) {

@@ -1,6 +1,6 @@
 package at.asitplus.iso
 
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,7 +16,8 @@ data class DocRequest(
     @ValueTags(24U)
     val itemsRequest: ByteStringWrapper<ItemsRequest>,
     @SerialName("readerAuth")
-    val readerAuth: CoseSigned<ByteArray>? = null,
+    @Serializable(with = CoseSign1BytesSerializer::class)
+    val readerAuth: CoseSign1<CoseHeaderLegacy, ByteArray>? = null,
 ) {
     override fun toString(): String =
         "DocRequest(itemsRequest=${itemsRequest.value}, readerAuth=$readerAuth)"

@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.iso
 
+import at.asitplus.iso.CoseHeaderLegacy
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceKeyInfo
 import at.asitplus.iso.DeviceNameSpaces
@@ -20,18 +21,19 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.sha256
 import at.asitplus.iso.wrapInCborTag
-import at.asitplus.signum.indispensable.cosef.CoseHeader
 import at.asitplus.signum.indispensable.cosef.CoseKey
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.cosef.toCoseKey
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
 import at.asitplus.wallet.lib.cbor.CoseHeaderNone
 import at.asitplus.wallet.lib.cbor.SignCose
+import at.asitplus.wallet.lib.cbor.SignCoseDetached
 import at.asitplus.wallet.lib.cbor.VerifyCoseSignatureWithKey
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_FAMILY_NAME
@@ -49,26 +51,25 @@ import kotlin.time.Clock
 val IsoProcessTest by matrixSuite {
 
     "issue, store, present, verify" {
-        val wallet = Wallet()
-        val verifier = Verifier()
-        val issuer = Issuer()
+        val wallet = Wallet(EphemeralKeyWithoutCert())
+        val verifier = Verifier(EphemeralKeyWithoutCert())
+        val issuer = Issuer(EphemeralKeyWithoutCert())
 
         val deviceResponse = issuer.buildDeviceResponse(wallet.deviceKeyInfo)
         wallet.storeMdl(deviceResponse)
 
         val verifierRequest = verifier.buildDeviceRequest()
         val walletResponse = wallet.buildDeviceResponse(verifierRequest)
-        verifier.verifyResponse(walletResponse, issuer.keyMaterial.publicKey.toCoseKey().getOrThrow())
+        verifier.verifyResponse(walletResponse, issuer.keyMaterial.publicKey.coseKey)
     }
 
 }
-class Wallet {
+class Wallet(private val keyMaterial: KeyMaterial) {
 
-    private val keyMaterial = EphemeralKeyWithoutCert()
-    private val signCose = SignCose<ByteArray>(keyMaterial)
+    private val signCose = SignCoseDetached<ByteArray>(keyMaterial)
 
-    val deviceKeyInfo = DeviceKeyInfo(keyMaterial.publicKey.toCoseKey().getOrThrow())
-    private var storedIssuerAuth: CoseSigned<MobileSecurityObject>? = null
+    val deviceKeyInfo = DeviceKeyInfo(keyMaterial.publicKey.coseKey)
+    private var storedIssuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>? = null
     private var storedMdlItems: IssuerSignedList? = null
 
     fun storeMdl(deviceResponse: DeviceResponse) {
@@ -111,7 +112,7 @@ class Wallet {
                     deviceSigned = DeviceSigned(
                         namespaces = ByteStringWrapper(DeviceNameSpaces(mapOf())),
                         deviceAuth = DeviceAuth(
-                            deviceSignature = signCose(null, null, null, ByteArraySerializer()).getOrThrow()
+                            deviceSignature = signCose(null, setOf(), byteArrayOf(), ByteArraySerializer()).getOrThrow()
                         )
                     )
                 )
@@ -158,7 +159,7 @@ class Issuer(val keyMaterial: KeyMaterial) {
                         namespacedItems = mapOf(
                             ConstantIndex.AtomicAttribute2023.isoNamespace to issuerSigned
                         ),
-                        issuerAuth = signCose(null, null, mso, MobileSecurityObject.serializer()).getOrThrow()
+                        issuerAuth = signCose(null, setOf(), mso, MobileSecurityObject.serializer()).getOrThrow()
                     ),
                     deviceSigned = DeviceSigned(
                         namespaces = ByteStringWrapper(DeviceNameSpaces(mapOf())),
@@ -171,10 +172,9 @@ class Issuer(val keyMaterial: KeyMaterial) {
     }
 }
 
-class Verifier {
+class Verifier(keyMaterial: KeyMaterial) {
 
-    private val keyMaterial = EphemeralKeyWithoutCert()
-    private val signCose = SignCose<ByteArray>(keyMaterial)
+    private val signCose = SignCoseDetached<ByteArray>(keyMaterial)
     private val verifyCoseSignatureMso = VerifyCoseSignatureWithKey<MobileSecurityObject>()
     private val verifyCoseSignatureBytes = VerifyCoseSignatureWithKey<ByteArray>()
 
@@ -196,9 +196,9 @@ class Verifier {
                     )
                 ),
                 readerAuth = signCose(
-                    protectedHeader = null,
-                    unprotectedHeader = CoseHeader(),
-                    payload = null,
+                    header = null,
+                    unprotectedLabels = setOf(),
+                    payload = byteArrayOf(),
                     serializer = ByteArraySerializer()
                 ).getOrThrow()
             )
@@ -221,7 +221,7 @@ class Verifier {
 
         val walletKey = mso.deviceKeyInfo.deviceKey
         val deviceSignature = doc.deviceSigned.deviceAuth.deviceSignature.shouldNotBeNull()
-        verifyCoseSignatureBytes(deviceSignature, walletKey, byteArrayOf(), null).isSuccess shouldBe true
+        verifyCoseSignatureBytes(deviceSignature, walletKey, byteArrayOf(), byteArrayOf()).isSuccess shouldBe true
         val namespaces = issuerSigned.namespaces.shouldNotBeNull()
         val issuerSignedItems = namespaces[ConstantIndex.AtomicAttribute2023.isoNamespace].shouldNotBeNull()
 

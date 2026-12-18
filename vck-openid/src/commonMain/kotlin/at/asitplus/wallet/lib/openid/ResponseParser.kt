@@ -7,11 +7,12 @@ import at.asitplus.openid.AuthenticationResponseParameters
 import at.asitplus.openid.ResponseParametersFrom
 import at.asitplus.signum.indispensable.josef.JweDecrypted
 import at.asitplus.signum.indispensable.josef.JweEncrypted
-import at.asitplus.signum.indispensable.josef.JwsCompactTyped
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.jws.DecryptJwe
 import at.asitplus.wallet.lib.jws.DecryptJweFun
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.jws.VerifyJwsObject
 import at.asitplus.wallet.lib.jws.VerifyJwsObjectFun
 import at.asitplus.openid.decodeFromFormUrlEncoded
@@ -75,8 +76,8 @@ class ResponseParser @JvmOverloads constructor(
      */
     @Throws(IllegalArgumentException::class, CancellationException::class)
     internal suspend fun ResponseParametersFrom.extractFromJar() = parameters.response?.let { encodedResponse ->
-        catching { JwsCompactTyped<AuthenticationResponseParameters>(encodedResponse) }.getOrNull()?.let { jws ->
-            verifyJwsObject(jws.jws).getOrElse {
+        catching { JwsCompact<JwsHeaderLegacy, AuthenticationResponseParameters>(encodedResponse) }.getOrNull()?.let { jws ->
+            verifyJwsObject(jws).getOrElse {
                 throw IllegalArgumentException("JWS not verified: $encodedResponse", it)
             }
             ResponseParametersFrom.JwsSigned(jws, this, jws.payload, this.clientIdRequired)
@@ -86,7 +87,7 @@ class ResponseParser @JvmOverloads constructor(
     } ?: this
 
     private suspend fun String.fromJwe(): JweDecrypted<AuthenticationResponseParameters>? =
-        JweEncrypted.deserialize(this).getOrNull()?.let { encrypted ->
+        catchingUnwrapped { JweEncrypted.deserialize(this) }.getOrNull()?.let { encrypted ->
             decryptJwe(encrypted).getOrThrow().let { decrypted ->
                 JweDecrypted(decrypted.header, decrypted.parseResponseParams())
             }

@@ -1,6 +1,6 @@
 package at.asitplus.iso
 
-import at.asitplus.signum.indispensable.cosef.CoseSigned
+import at.asitplus.signum.indispensable.cosef.CoseSign1
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -15,7 +15,8 @@ data class IssuerSigned private constructor(
     @Serializable(with = NamespacedIssuerSignedListSerializer::class)
     val namespaces: Map<String, @Contextual IssuerSignedList>? = null,
     @SerialName("issuerAuth")
-    val issuerAuth: CoseSigned<MobileSecurityObject>,
+    @Serializable(with = IssuerAuthSerializer::class)
+    val issuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>,
 ) {
 
     override fun equals(other: Any?): Boolean {
@@ -49,7 +50,7 @@ data class IssuerSigned private constructor(
          */
         fun fromIssuerSignedItems(
             namespacedItems: Map<String, List<IssuerSignedItem>>,
-            issuerAuth: CoseSigned<MobileSecurityObject>,
+            issuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
             namespaces = namespacedItems.map { (namespace, value) ->
                 namespace to IssuerSignedList.fromIssuerSignedItems(value, namespace)
@@ -64,7 +65,7 @@ data class IssuerSigned private constructor(
          */
         fun fromIssuerSignedLists(
             namespacedItems: Map<String, IssuerSignedList>,
-            issuerAuth: CoseSigned<MobileSecurityObject>,
+            issuerAuth: CoseSign1<CoseHeaderLegacy, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
             namespaces = namespacedItems,
             issuerAuth = issuerAuth,

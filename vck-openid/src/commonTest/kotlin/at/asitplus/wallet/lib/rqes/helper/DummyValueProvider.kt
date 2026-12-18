@@ -61,14 +61,14 @@ class DummyValueProvider {
         subjectDN = uuid4().toString(),
     )
 
-    private fun X509SignatureAlgorithm.toCscKeyParameters(
+    private fun SignatureAlgorithm.toCscKeyParameters(
         keyStatus: KeyStatusOptions,
     ): KeyParameters = KeyParameters(
         status = keyStatus,
         algo = setOf(oid),
         len = digest.outputLength.bits,
-        curve = if (this is X509SignatureAlgorithm.ECDSA)
-            (algorithm.toJwsAlgorithm().getOrThrow() as JwsAlgorithm.Signature.EC).ecCurve.oid
+        curve = if (this is EcdsaAlgorithm)
+            (toJwsAlgorithm() as JwsAlgorithm.Signature.EC).ecCurve.oid
         else null
     )
 

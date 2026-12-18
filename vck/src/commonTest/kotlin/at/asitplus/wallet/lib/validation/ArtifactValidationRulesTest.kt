@@ -2,11 +2,12 @@ package at.asitplus.wallet.lib.validation
 
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.signum.indispensable.josef.JwsCompact
-import at.asitplus.signum.indispensable.josef.JwsTyped
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.VerifiableCredential
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.primitives.TokenStatus
+import at.asitplus.wallet.lib.jws.JwsHeaderLegacy
 import at.asitplus.wallet.lib.validation.CheckOutcome.*
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
@@ -132,24 +133,29 @@ private val passingPresentation = PresentationChecks(Passed, Passed, Passed, Pas
 
 // signed by no one, as these rules do not check signatures: a well-formed ES256 signature of ones
 private val vcJwt = ValidatedCredential.VcJwt(
-    JwsTyped(
-        JwsCompact("eyJhbGciOiJFUzI1NiJ9.e30.${ByteArray(64) { 1 }.encodeToString(Base64UrlStrict)}"),
-        VerifiableCredentialJws(
-            vc = VerifiableCredential(
-                id = "urn:uuid:1",
-                issuer = "https://issuer.example.com",
-                issuanceDate = evaluatedAt,
-                expirationDate = null,
-                credentialStatus = null,
-                credentialSubject = JsonObject(emptyMap()),
-                credentialType = "ExampleCredential",
+    JwsCompact<JwsHeaderLegacy, VerifiableCredentialJws>(
+        listOf(
+            """{"alg":"ES256"}""",
+            joseCompliantSerializer.encodeToString(
+                VerifiableCredentialJws(
+                    vc = VerifiableCredential(
+                        id = "urn:uuid:1",
+                        issuer = "https://issuer.example.com",
+                        issuanceDate = evaluatedAt,
+                        expirationDate = null,
+                        credentialStatus = null,
+                        credentialSubject = JsonObject(emptyMap()),
+                        credentialType = "ExampleCredential",
+                    ),
+                    subject = null,
+                    notBefore = evaluatedAt,
+                    issuer = "https://issuer.example.com",
+                    expiration = null,
+                    jwtId = "urn:uuid:1",
+                )
             ),
-            subject = null,
-            notBefore = evaluatedAt,
-            issuer = "https://issuer.example.com",
-            expiration = null,
-            jwtId = "urn:uuid:1",
-        ),
+        ).joinToString(".", postfix = ".") { it.encodeToByteArray().encodeToString(Base64UrlStrict) } +
+                ByteArray(64) { 1 }.encodeToString(Base64UrlStrict)
     )
 )
 
