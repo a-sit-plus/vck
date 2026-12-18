@@ -112,7 +112,7 @@ internal class VpTokenValidator(
                 // presentation may carry no KB-JWT (OpenID4VP 1.0, IETF SD-JWT VC, "Transaction Data")
                 transactionData = authnRequest.transactionData.takeIf { requireHolderBinding },
                 requireHolderBinding = requireHolderBinding,
-            )
+            ).copy(acceptedAlgorithms = authnRequest.clientMetadata?.vpFormatsSupported)
             relatedPresentations.map {
                 ValidatedEntry(
                     compact = catchingUnwrapped { it.extractContent() }.getOrNull().orEmpty(),

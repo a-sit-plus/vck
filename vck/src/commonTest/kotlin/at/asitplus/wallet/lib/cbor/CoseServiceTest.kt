@@ -28,6 +28,7 @@ import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
+import at.asitplus.wallet.lib.es256Key
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.SignatureCheck
 import io.github.z4kn4fein.semver.Version
@@ -52,7 +53,7 @@ import kotlin.time.Clock
 val CoseServiceTest by matrixSuite {
 
     fixture {
-        val key = runBlocking { EphemeralKeyWithoutCert() }
+        val key = runBlocking { EphemeralKeyWithoutCert(es256Key) }
         object {
             val signKeyMaterial = key
             val signCose = SignCose<ByteArray>(signKeyMaterial)
@@ -412,7 +413,7 @@ val CoseServiceTest by matrixSuite {
             }
 
             test("signed object with a certificate is rejected by VerifyCoseSignature") {
-                val keyMaterial = EphemeralKeyWithSelfSignedCert()
+                val keyMaterial = EphemeralKeyWithSelfSignedCert(es256Key)
                 val signed = CoseSigner(keyMaterial).sign1(
                     header = CoseHeaderLegacy(
                         algorithm = CoseAlgorithm.Signature.ES256,
@@ -430,7 +431,7 @@ val CoseServiceTest by matrixSuite {
             }
 
             test("signed object with a certificate is rejected by SignatureCheck") {
-                val keyMaterial = EphemeralKeyWithSelfSignedCert()
+                val keyMaterial = EphemeralKeyWithSelfSignedCert(es256Key)
                 val signed = CoseSigner(keyMaterial).sign1(
                     header = CoseHeaderLegacy(
                         algorithm = CoseAlgorithm.Signature.ES256,

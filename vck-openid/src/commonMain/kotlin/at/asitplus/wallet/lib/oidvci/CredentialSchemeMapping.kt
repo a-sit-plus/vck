@@ -4,6 +4,7 @@ import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.CredentialFormatEnum.DC_SD_JWT
 import at.asitplus.openid.CredentialFormatEnum.JWT_VC
 import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_COSE_KEY
+import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_DID_KEY
 import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_JWK
 import at.asitplus.openid.SupportedCredentialFormat
 import at.asitplus.openid.VcJwtCredentialDefinition
@@ -72,8 +73,9 @@ fun IsoMdocCredentialScheme.toIsoMdocSupportedCredentialFormat(identifier: Strin
     )
 
 /**
- * Bound to a JWK, `jwk` in OpenID4VCI 1.0, 12.2.4. Claims paths point into the VC (OpenID4VCI 1.0, C), so paths
- * relative to the credential subject start with `credentialSubject`, see [vcJwtQualifiedClaimDescriptions].
+ * Bound to a `did:key` in `sub`, which OpenID4VCI 1.0, 12.2.4 identifies as `did:key`. Claims paths point into the VC
+ * (OpenID4VCI 1.0, C), so paths relative to the credential subject start with `credentialSubject`, see
+ * [vcJwtQualifiedClaimDescriptions].
  */
 fun VcJwtCredentialScheme.toPlainJwtSupportedCredentialFormat(identifier: String): Pair<String, SupportedCredentialFormat> =
     identifier to SupportedCredentialFormat.forVcJwt(
@@ -81,7 +83,7 @@ fun VcJwtCredentialScheme.toPlainJwtSupportedCredentialFormat(identifier: String
         credentialDefinition = VcJwtCredentialDefinition(
             types = setOf(VcDataModelConstants.VERIFIABLE_CREDENTIAL, vcType),
         ),
-        supportedBindingMethods = setOf(BINDING_METHOD_JWK),
+        supportedBindingMethods = setOf(BINDING_METHOD_DID_KEY),
         vcJwtClaims = vcJwtQualifiedClaimDescriptions
     )
 

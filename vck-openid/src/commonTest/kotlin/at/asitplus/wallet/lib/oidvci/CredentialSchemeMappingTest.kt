@@ -3,6 +3,7 @@ package at.asitplus.wallet.lib.oidvci
 import at.asitplus.openid.ClaimDescription
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_COSE_KEY
+import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_DID_KEY
 import at.asitplus.openid.OpenIdConstants.BINDING_METHOD_JWK
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.testballoon.matrix.matrixSuite
@@ -59,7 +60,7 @@ val CredentialSchemeMappingTest by matrixSuite {
         formats[mapper.toCredentialIdentifier(AtomicAttribute2023, SD_JWT)].shouldNotBeNull()
             .supportedBindingMethods shouldBe setOf(BINDING_METHOD_JWK)
         formats[mapper.toCredentialIdentifier(AtomicAttribute2023, PLAIN_JWT)].shouldNotBeNull()
-            .supportedBindingMethods shouldBe setOf(BINDING_METHOD_JWK)
+            .supportedBindingMethods shouldBe setOf(BINDING_METHOD_DID_KEY)
     }
 
     test("AtomicAttribute ISO claims are namespace-qualified") {

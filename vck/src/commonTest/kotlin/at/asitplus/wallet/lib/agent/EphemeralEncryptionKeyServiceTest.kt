@@ -5,6 +5,7 @@ import at.asitplus.signum.indispensable.sign.ECDSASigner
 import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.indispensable.sign.Signer
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.es256Key
 import at.asitplus.wallet.lib.utils.DefaultMapStore
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.nulls.shouldBeNull
@@ -45,7 +46,8 @@ val EphemeralEncryptionKeyServiceTest by matrixSuite {
         val created = EphemeralEncryptionKeyService(store).createKey()
         val recovered = EphemeralEncryptionKeyService(store).consumeKey(created.identifier).shouldNotBeNull()
 
-        val wallet = EphemeralKeyWithoutCert()
+        // P-256, the curve of the keys of EphemeralEncryptionKeyService
+        val wallet = EphemeralKeyWithoutCert(es256Key)
         val secretFromRecoveredKey = (recovered.getUnderLyingSigner() as ECDSASigner)
             .keyAgreement(wallet.publicKey as EcdsaPublicKey)
         val secretFromWalletSide = (wallet.getUnderLyingSigner() as ECDSASigner)

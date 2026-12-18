@@ -77,10 +77,11 @@ val HolderAgentUnboundTest by matrixSuite {
     }
 
     listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
-        .asData(nameFn = { "$it" }) - { representation ->
+        .withHolderKeyTypes()
+        .asData(nameFn = { "${it.first}, ${it.second}" }) - { (representation, holderKeyType) ->
 
             "a credential bound to a key anyway is rejected and can't be stored" {
-                val issuance = issuance()
+                val issuance = issuance(holderKeyType)
                 val holder = HolderAgent(
                     holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
                     credentialValidator = issuance.validator(),

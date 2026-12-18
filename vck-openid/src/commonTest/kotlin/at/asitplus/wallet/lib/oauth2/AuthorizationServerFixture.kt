@@ -17,6 +17,7 @@ import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.defaultJwsAlgorithm
 import at.asitplus.wallet.lib.jws.ClientStatus
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SignJwt
@@ -44,13 +45,13 @@ import kotlin.time.Instant
  * [OAuth2ProtocolClient] to use them.
  */
 class AuthorizationServerFixture(
-    requestObjectSigningAlgorithms: Set<JwsAlgorithm.Signature>? = setOf(JwsAlgorithm.Signature.ES256),
+    requestObjectSigningAlgorithms: Set<JwsAlgorithm.Signature>? = setOf(defaultJwsAlgorithm),
     requirePAR: Boolean,
     captureAttestationInput: ((OAuth2ProtocolClient.LoadInstanceAttestationInput) -> Unit)? = null,
     private val serveChallengeEndpoint: Boolean = true,
     requireChallengeRetry: Boolean = false,
     popMethods: Set<ClientAttestationPopMethod>? = setOf(ClientAttestationPopMethod.AttestationPopJwt),
-    dpopAlgorithms: Set<JwsAlgorithm.Signature> = setOf(JwsAlgorithm.Signature.ES256),
+    dpopAlgorithms: Set<JwsAlgorithm.Signature> = setOf(defaultJwsAlgorithm),
     /** DPoP combined mode has a single key: the attested key is also the DPoP key. */
     useSingleKey: Boolean = false,
     /** Origin of the credential issuer, which may differ from the one of the authorization server. */

@@ -6,7 +6,11 @@ import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.Document
 import at.asitplus.iso.SessionTranscript
+import at.asitplus.openid.SupportedAlgorithmsContainerIso
+import at.asitplus.openid.SupportedAlgorithmsContainerJwt
+import at.asitplus.openid.SupportedAlgorithmsContainerSdJwt
 import at.asitplus.openid.TransactionDataBase64Url
+import at.asitplus.openid.VpFormatsSupported
 import at.asitplus.openid.digest
 import at.asitplus.signum.indispensable.agree.KeyAgreementPrivateValue
 import at.asitplus.signum.indispensable.agree.KeyAgreementPublicValue
@@ -15,11 +19,13 @@ import at.asitplus.signum.indispensable.cosef.CoseMacCreator
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
+import at.asitplus.signum.indispensable.josef.JwsAlgorithm
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.kdf.HKDF
 import at.asitplus.signum.indispensable.kdf.deriveKey
 import at.asitplus.signum.indispensable.misc.bit
 import at.asitplus.signum.indispensable.sign.ECDSASigner
+import at.asitplus.signum.indispensable.sign.EcdsaPublicKey
 import at.asitplus.signum.supreme.agree.Ephemeral
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -67,7 +73,11 @@ private fun presentationContext(
     requireHolderBinding: Boolean = true,
     transactionData: List<TransactionDataBase64Url>? = null,
     sessionTranscript: SessionTranscript? = null,
-) = PresentationContext(CHALLENGE, AUDIENCE, sessionTranscript, transactionData, requireHolderBinding)
+    acceptedAlgorithms: VpFormatsSupported? = null,
+) = PresentationContext(
+    CHALLENGE, AUDIENCE, sessionTranscript, transactionData, requireHolderBinding,
+    acceptedAlgorithms = acceptedAlgorithms,
+)
 
 private val PresentationValidationResult.checks get() = report.checks.shouldBeInstanceOf<PresentationChecks>()
 
@@ -241,6 +251,28 @@ val PresentationValidationTest by matrixSuite {
             result.checks.challenge.shouldBeInstanceOf<Blocked>()
         }
 
+        "a key binding JWT signed with an algorithm the kb-jwt_alg_values of the request do not list fails" {
+            val issuance = issuance()
+            val sdJwt = issuance.presentedSdJwt()
+            val input = PresentationValidationInput.SdJwt(sdJwt + keyBinding(sdJwt, issuance.holderKey))
+            val listing = { algorithm: JwsAlgorithm ->
+                VpFormatsSupported(
+                    dcSdJwt = SupportedAlgorithmsContainerSdJwt(kbJwtAlgorithmStrings = setOf(algorithm.identifier))
+                )
+            }
+
+            val accepted = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES256))
+            )
+            val rejected = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES384))
+            )
+
+            accepted.checks.signature shouldBe Passed
+            rejected.checks.signature.shouldBeInstanceOf<Failed>()
+            rejected.report.decision shouldBe REJECTED
+        }
+
         "an SD-JWT without cnf fails the signature of the key binding JWT, whichever key signed it" {
             val issuance = issuance()
             val sdJwt = issuance.sdJwtWithPayload { JsonObject(it - "cnf") }
@@ -322,6 +354,26 @@ val PresentationValidationTest by matrixSuite {
             result.report.decision shouldBe ACCEPTED
             result.report.children.shouldHaveSize(2)
             result.presentation.shouldBeInstanceOf<ValidatedPresentation.VpJwt>().credentials.shouldHaveSize(2)
+        }
+
+        "signed with an algorithm the alg_values of the request do not list fails" {
+            val issuance = issuance()
+            val input = PresentationValidationInput.VpJwt(issuance.vpJwt(listOf(issuance.vcJwt())))
+            val listing = { algorithm: JwsAlgorithm ->
+                VpFormatsSupported(
+                    vcJwt = SupportedAlgorithmsContainerJwt(algorithmStrings = setOf(algorithm.identifier))
+                )
+            }
+
+            val accepted = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES256))
+            )
+            val rejected = issuance.validatePresentation(
+                input, presentationContext(acceptedAlgorithms = listing(JwsAlgorithm.Signature.ES384))
+            )
+
+            accepted.checks.signature shouldBe Passed
+            rejected.checks.signature.shouldBeInstanceOf<Failed>()
         }
 
         "another nonce or audience fails" {
@@ -421,6 +473,34 @@ val PresentationValidationTest by matrixSuite {
             ).checks.signature.shouldBeInstanceOf<Failed>()
         }
 
+        "deviceauth_alg_values accept ES256 by a P-256 key if they list ES256 or ESP256 (OpenID4VP 1.0, B.2.2)" {
+            val issuance = issuance()
+            val transcript = sessionTranscript()
+            val input = PresentationValidationInput.MdocDocument(issuance.document(transcript))
+            val listing = { algorithm: CoseAlgorithm.Signature ->
+                VpFormatsSupported(
+                    msoMdoc = SupportedAlgorithmsContainerIso(deviceAuthAlgorithmInts = setOf(algorithm.coseValue))
+                )
+            }
+
+            val outcomes = listOf(
+                CoseAlgorithm.Signature.ES256,
+                CoseAlgorithm.Signature.ESP256,
+                CoseAlgorithm.Signature.ES384,
+                CoseAlgorithm.Signature.ESP384,
+            ).associateWith { algorithm ->
+                issuance.validatePresentation(
+                    input,
+                    presentationContext(sessionTranscript = transcript, acceptedAlgorithms = listing(algorithm)),
+                ).checks.signature
+            }
+
+            outcomes[CoseAlgorithm.Signature.ES256] shouldBe Passed
+            outcomes[CoseAlgorithm.Signature.ESP256] shouldBe Passed
+            outcomes[CoseAlgorithm.Signature.ES384].shouldBeInstanceOf<Failed>()
+            outcomes[CoseAlgorithm.Signature.ESP384].shouldBeInstanceOf<Failed>()
+        }
+
         "without a session transcript the device signature is blocked" {
             val issuance = issuance()
 
@@ -432,7 +512,7 @@ val PresentationValidationTest by matrixSuite {
         "with a device MAC agreed with the reader's ephemeral key over the session transcript is accepted" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val eReaderKey = issuance.readerKey()
             val result = issuance.validatePresentation(
                 PresentationValidationInput.MdocDocument(issuance.macDocument(transcript, eReaderKey.publicValue)),
                 PresentationContext.forMdoc(transcript, eReaderKey),
@@ -448,8 +528,8 @@ val PresentationValidationTest by matrixSuite {
         "a device MAC agreed with another reader key, over another session transcript, or by another key, fails" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
-            val otherReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val eReaderKey = issuance.readerKey()
+            val otherReaderKey = issuance.readerKey()
 
             listOf(
                 issuance.macDocument(transcript, otherReaderKey.publicValue),
@@ -466,7 +546,7 @@ val PresentationValidationTest by matrixSuite {
         "without the reader's ephemeral key the device MAC is blocked" {
             val issuance = issuance()
             val transcript = sessionTranscript()
-            val eReaderKey = KeyAgreementPrivateValue.ECDH.Ephemeral()
+            val eReaderKey = issuance.readerKey()
 
             issuance.validatePresentation(
                 PresentationValidationInput.MdocDocument(issuance.macDocument(transcript, eReaderKey.publicValue)),
@@ -508,3 +588,10 @@ val PresentationValidationTest by matrixSuite {
         verifier.consumeChallenge(request.nonce).context(audience = AUDIENCE).challenge shouldBe request.nonce
     }
 }
+
+/**
+ * An ephemeral reader key on the curve of the holder's device key, as the device MAC needs one key agreement of both
+ * (ISO/IEC 18013-5:2021, 9.1.3.5).
+ */
+private suspend fun Issuance.readerKey() =
+    KeyAgreementPrivateValue.ECDH.Ephemeral((holderKey.publicKey as EcdsaPublicKey).curve)

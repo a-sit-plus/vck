@@ -2,17 +2,10 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
-import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants.VP_TOKEN
 import at.asitplus.openid.VpFormatsSupported
-import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
-import at.asitplus.signum.indispensable.cosef.toCoseAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKey
-import at.asitplus.signum.indispensable.josef.JwsAlgorithm
-import at.asitplus.signum.indispensable.josef.toJwsAlgorithm
-import at.asitplus.signum.indispensable.sign.SignatureAlgorithm
-import at.asitplus.wallet.lib.agent.CreatePresentationResult
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.PresentationException
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
@@ -24,16 +17,10 @@ import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.*
 
-internal class PresentationFactory(
-    private val supportedAlgorithms: Set<SignatureAlgorithm>,
-) {
+internal class PresentationFactory {
 
     private val dcApiSessionTranscript = DcApiSessionTranscriptCalculator()
     private val urlSessionTranscript = UrlSessionTranscriptCalculator()
-    private val supportedJwsAlgorithms = supportedAlgorithms
-        .mapNotNull { catchingUnwrapped { it.toJwsAlgorithm() }.getOrNull() }
-    private val supportedCoseAlgorithms = supportedAlgorithms
-        .mapNotNull { catchingUnwrapped { it.toCoseAlgorithm() }.getOrNull() }
 
     suspend fun createPresentation(
         state: AuthorizationResponsePreparationState,
@@ -122,61 +109,16 @@ internal class PresentationFactory(
         }
     }
 
+    /**
+     * Rejects [this] if the verifier does not accept the algorithms of a presentation, see [acceptsAlgorithmsOf]: only
+     * happens for a credential [OpenId4VpHolder.getMatchingCredentials] did not return, or for a holder that signs with
+     * another algorithm than its key's.
+     */
     @Throws(OAuth2Exception::class)
     private fun DCQLParameters.verifyFormatSupport(supportedFormats: VpFormatsSupported) =
         verifiablePresentations.values.flatten().forEach {
-            if (!supportedFormats.supportsAlgorithm(it, supportedJwsAlgorithms, supportedCoseAlgorithms)) {
+            if (!supportedFormats.acceptsAlgorithmsOf(it)) {
                 throw RegistrationValueNotSupported("incompatible algorithms: $supportedFormats")
             }
         }
-}
-
-/**
- * Empty objects are fine, since they are not imposing any restrictions on the supported algorithms
- */
-internal fun VpFormatsSupported.supportsAlgorithm(
-    presentation: CreatePresentationResult,
-    supportedJwsAlgorithms: Collection<JwsAlgorithm>,
-    supportedCoseAlgorithms: Collection<CoseAlgorithm.Signature>
-): Boolean = when (presentation) {
-    is CreatePresentationResult.VcJwsPresentationData -> vcJwt?.let { vcJwt ->
-        var result = true
-        vcJwt.algorithms?.let {
-            result = result and it.any { supportedJwsAlgorithms.contains(it) }
-        }
-        result
-    } ?: false
-
-    is CreatePresentationResult.SdJwt -> dcSdJwt?.let { dcSdJwt ->
-        var result = true
-        dcSdJwt.sdJwtAlgorithms?.let {
-            result = result and it.any { supportedJwsAlgorithms.contains(it) }
-        }
-        dcSdJwt.kbJwtAlgorithms?.let {
-            result = result and it.any { supportedJwsAlgorithms.contains(it) }
-        }
-        result
-    } ?: false
-
-    is CreatePresentationResult.DeviceResponse -> msoMdoc?.let { msoMdoc ->
-        var result = true // empty object is fine
-        msoMdoc.issuerAuthAlgorithms?.let {
-            result = result and it.any { it.matchesAny(supportedCoseAlgorithms) }
-        }
-        msoMdoc.deviceAuthAlgorithms?.let {
-            result = result and it.any { it.matchesAny(supportedCoseAlgorithms) }
-        }
-        result
-    } ?: false
-
-}
-
-private fun CoseAlgorithm.matchesAny(algorithms: Collection<CoseAlgorithm.Signature>) =
-    this is CoseAlgorithm.Signature && algorithms.any { it.legacyEquivalent() == legacyEquivalent() }
-
-private fun CoseAlgorithm.Signature.legacyEquivalent() = when (this) {
-    CoseAlgorithm.Signature.ESP256 -> CoseAlgorithm.Signature.ES256
-    CoseAlgorithm.Signature.ESP384 -> CoseAlgorithm.Signature.ES384
-    CoseAlgorithm.Signature.ESP512 -> CoseAlgorithm.Signature.ES512
-    else -> this
 }

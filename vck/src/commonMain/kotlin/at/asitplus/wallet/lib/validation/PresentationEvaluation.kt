@@ -122,8 +122,16 @@ internal suspend fun evaluateSdJwtPresentation(
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.SdJwtVc
     // The key binding JWT is verified with the key the issuer bound the credential to (RFC 9901, 7.3 step 5.a),
     // never with a key it asserts itself; that key is only authoritative once the issuer signature verified.
+    val acceptedAlgorithms = context.acceptedAlgorithms?.dcSdJwt?.kbJwtAlgorithms
     val signature = when {
         issuerSigned == null -> Blocked(IllegalStateException("The issuer signature of the SD-JWT did not verify"))
+        !acceptedAlgorithms.acceptsJws(keyBinding.header.algorithm) -> Failed(
+            IllegalArgumentException(
+                "The key binding JWT is signed with ${keyBinding.header.algorithm}, not one of the kb-jwt_alg_values " +
+                        "of the request: $acceptedAlgorithms"
+            )
+        )
+
         else -> issuerSigned.credential.confirmationClaim?.jsonWebKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
             ?.let { signatureCheck.verify(keyBinding, key = it).outcome }
             ?: Failed(IllegalArgumentException("The SD-JWT has no cnf key to verify the key binding JWT with"))
@@ -208,7 +216,13 @@ internal suspend fun evaluateVpJwtPresentation(
     val payload = vpJws.payload
     val verification = signatureCheck.verify(vpJws)
     val holderKey = verification.key?.takeIf { it.matchesIdentifier(payload.issuer) }
+    val acceptedAlgorithms = context.acceptedAlgorithms?.vcJwt?.algorithms
     val signature = when {
+        !acceptedAlgorithms.acceptsJws(vpJws.header.algorithm) -> Failed(
+            IllegalArgumentException("The presentation is signed with ${vpJws.header.algorithm}, not one of the " +
+                    "alg_values of the request: $acceptedAlgorithms")
+        )
+
         verification.outcome != Passed -> verification.outcome
         holderKey == null -> Failed(IllegalArgumentException("The iss of the presentation does not identify its key"))
         else -> Passed
@@ -292,17 +306,33 @@ internal suspend fun evaluateMdocPresentation(
     )
     val credential = complete(evaluation, HolderBindingPolicy.None)
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.IsoMdoc
-    val deviceKey: PublicKey? =
-        issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo?.deviceKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
+    val decodedDeviceKey = issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo?.deviceKey
+        ?.let { coseKey -> catchingUnwrapped { coseKey.toPublicKey() } }
+    val deviceKey: PublicKey? = decodedDeviceKey?.getOrNull()
     val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
     val deviceMac = document.deviceSigned.deviceAuth.deviceMac
     val transcript = context.sessionTranscript
     val eReaderKey = context.eReaderKey
+    val acceptedAlgorithms = context.acceptedAlgorithms?.msoMdoc?.deviceAuthAlgorithms
     val signature = when {
-        transcript == null -> Blocked(IllegalStateException("No session transcript to verify the device authentication"))
-        deviceKey == null -> Blocked(IllegalStateException("The issuer signature of the MSO did not verify"))
+        transcript == null ->
+            Blocked(IllegalStateException("No session transcript to verify the device authentication"))
+
+        decodedDeviceKey == null -> Blocked(IllegalStateException("The issuer signature of the MSO did not verify"))
+        deviceKey == null -> Failed(
+            IllegalArgumentException("The device key of the MSO can not be decoded", decodedDeviceKey.exceptionOrNull())
+        )
+
         deviceSignature != null && deviceMac != null ->
             Failed(IllegalArgumentException("The document has both a device signature and a device MAC"))
+
+        deviceSignature != null &&
+                !acceptedAlgorithms.acceptsCose(deviceSignature.header.algorithm, deviceKey) -> Failed(
+            IllegalArgumentException(
+                "The device signature uses ${deviceSignature.header.algorithm}, which the deviceauth_alg_values of " +
+                        "the request do not accept for its device key: $acceptedAlgorithms"
+            )
+        )
 
         deviceSignature != null -> signatureCheck.verify(
             cose = deviceSignature,

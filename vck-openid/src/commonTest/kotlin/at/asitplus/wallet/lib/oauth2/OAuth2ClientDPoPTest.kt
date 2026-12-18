@@ -16,6 +16,7 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
+import at.asitplus.wallet.lib.es256Key
 import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
@@ -422,7 +423,7 @@ val OAuth2ClientDPoPTest by matrixSuite {
             es384Only.dpopSigningAlgValuesSupportedStrings shouldBe setOf(JwsAlgorithm.Signature.ES384.identifier)
 
             val es256Proof = BuildDPoPHeader(
-                signDpop = it.signDpop,
+                signDpop = SignJwt(EphemeralKeyWithoutCert(es256Key), JwsHeaderCertOrJwk()),
                 url = it.tokenUrl,
                 nonce = es384Only.dpopNonce(),
                 randomSource = RandomSource.Default,
