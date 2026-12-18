@@ -1,5 +1,10 @@
 # Changelog
 
+Release 11.0.0 (unreleased):
+
+Updates to Signum 4.
+
+
 Release 10.0.0:
 
 Removes JSONPath as a dependency, because OpenID4VP relies on DCQL paths only. Strengthens implementation of SD-JWT
