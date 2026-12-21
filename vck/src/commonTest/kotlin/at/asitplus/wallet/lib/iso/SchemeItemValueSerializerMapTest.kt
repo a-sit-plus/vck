@@ -28,12 +28,12 @@ import kotlin.random.Random
 val SchemeItemValueSerializerMapTest by matrixSuite {
 
     /** [items] issued in an [IssuerSignedList], as a holder receives them. */
-    fun issuedAndReceived(namespace: String, vararg items: IssuerSignedItem): List<IssuerSignedItem> =
+    fun issuedAndReceived(vararg items: IssuerSignedItem): List<IssuerSignedItem> =
         coseCompliantSerializer.decodeFromByteArray(
-            IssuerSignedListSerializer(namespace),
+            IssuerSignedListSerializer,
             coseCompliantSerializer.encodeToByteArray(
-                IssuerSignedListSerializer(namespace),
-                IssuerSignedList.fromIssuerSignedItems(items.toList(), namespace),
+                IssuerSignedListSerializer,
+                IssuerSignedList.fromIssuerSignedItems(items.toList()),
             ),
         ).entries.map { it.value }
 
@@ -45,7 +45,7 @@ val SchemeItemValueSerializerMapTest by matrixSuite {
             ElementValue.of(LocalDate(1990, 1, 1), serializer),
         )
 
-        val received = issuedAndReceived(MDL_NAMESPACE, item).single()
+        val received = issuedAndReceived(item).single()
 
         received.elementValue shouldBe ElementValue.fullDate(LocalDate(1990, 1, 1))
         received.decodeElementValue(serializer) shouldBe LocalDate(1990, 1, 1)
@@ -60,7 +60,7 @@ val SchemeItemValueSerializerMapTest by matrixSuite {
             ElementValue.of(privileges, serializer),
         )
 
-        val received = issuedAndReceived(MDL_NAMESPACE, item).single()
+        val received = issuedAndReceived(item).single()
 
         received.decodeElementValue(serializer).toList() shouldBe privileges.toList()
     }
@@ -74,7 +74,7 @@ val SchemeItemValueSerializerMapTest by matrixSuite {
             ElementValue.of(placeOfBirth, serializer),
         )
 
-        val received = issuedAndReceived(EU_PID_DOCTYPE, item).single()
+        val received = issuedAndReceived(item).single()
 
         received.decodeElementValue(serializer) shouldBe placeOfBirth
     }

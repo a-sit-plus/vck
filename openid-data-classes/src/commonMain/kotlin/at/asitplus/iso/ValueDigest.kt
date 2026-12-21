@@ -43,14 +43,26 @@ data class ValueDigest(
          */
         suspend fun fromIssuerSignedItem(
             value: IssuerSignedItem,
-            namespace: String,
             digest: Digest = Digest.SHA256,
         ): ValueDigest = ValueDigest(
             key = value.digestId,
-            value = digest.digest(CborRaw.deserialize(value.serialize(namespace)).embedded().encoded)
+            value = digest.digest(CborRaw.deserialize(value.serialize()).embedded().encoded)
         )
 
-        private fun IssuerSignedItem.serialize(namespace: String): ByteArray =
-            coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer(namespace, elementIdentifier), this)
+        /** Like [fromIssuerSignedItem], which needs no namespace. */
+        @Deprecated(
+            "The namespace is not needed",
+            ReplaceWith("fromIssuerSignedItem(value, digest)"),
+            level = DeprecationLevel.WARNING,
+        )
+        @Suppress("UNUSED_PARAMETER")
+        suspend fun fromIssuerSignedItem(
+            value: IssuerSignedItem,
+            namespace: String,
+            digest: Digest = Digest.SHA256,
+        ): ValueDigest = fromIssuerSignedItem(value, digest)
+
+        private fun IssuerSignedItem.serialize(): ByteArray =
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer, this)
     }
 }

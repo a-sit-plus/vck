@@ -143,7 +143,7 @@ class Issuer(val keyMaterial: KeyMaterial) {
             digest = Digest.SHA256,
             valueDigests = mapOf(
                 ConstantIndex.AtomicAttribute2023.isoNamespace to ValueDigestList(entries = issuerSigned.map {
-                    ValueDigest.fromIssuerSignedItem(it, ConstantIndex.AtomicAttribute2023.isoNamespace)
+                    ValueDigest.fromIssuerSignedItem(it)
                 })
             ),
             deviceKeyInfo = walletKeyInfo,

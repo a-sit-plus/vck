@@ -14,8 +14,16 @@ import kotlinx.serialization.encoding.encodeStructure
  *
  * Works under [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] only.
  */
-open class ZkSignedItemSerializer(private val namespace: String) :
-    KSerializer<ZkSignedItem> {
+object ZkSignedItemSerializer : KSerializer<ZkSignedItem> {
+
+    /** Returns this serializer, which needs no namespace. */
+    @Deprecated(
+        "The serializer needs no namespace",
+        ReplaceWith("ZkSignedItemSerializer"),
+        level = DeprecationLevel.WARNING,
+    )
+    @Suppress("UNUSED_PARAMETER")
+    operator fun invoke(namespace: String): ZkSignedItemSerializer = this
 
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("ZkSignedItem") {
         element(ZkSignedItem.PROP_ELEMENT_ID, String.serializer().descriptor)

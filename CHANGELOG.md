@@ -342,6 +342,18 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Move the typealiases `ElementIdentifierToItemValueSerializerMap` and
       `IsoNamespaceToElementIdentifierToItemValueSerializerMap` to `at.asitplus.iso` (`openid-data-classes`), with
       deprecated typealiases left in `at.asitplus.wallet.lib`
+    - BREAKING: `IssuerSignedItemSerializer`, `IssuerSignedListSerializer`, `ZkSignedItemSerializer`,
+      `ZkSignedListSerializer` and `DeviceSignedItemListSerializer` are objects without a namespace, as no value
+      serializer needs one. Calls with a namespace, e.g. `IssuerSignedListSerializer(namespace)`, still compile through
+      a deprecated `invoke`; subclasses don't, and Java uses e.g. `IssuerSignedListSerializer.INSTANCE`.
+      `IssuerSignedItemSerializer` no longer checks an expected element identifier. The wire format does not change
+    - `IssuerSignedList`, `ZkSignedList` and `DeviceSignedItemList` declare their serializers, so
+      `IssuerSigned.namespaces`, `ZkDocumentData.issuerSigned` and `ZkDocumentData.deviceSigned` are plain maps. Add
+      `DeviceNameSpacesSerializer`
+    - BREAKING: Remove `NamespacedIssuerSignedListSerializer`, `NamespacedZkSignedListSerializer` and
+      `NamespacedDeviceNameSpacesSerializer`, which only passed the namespace down
+    - Add `ValueDigest.fromIssuerSignedItem(value, digest)` and `IssuerSignedList.fromIssuerSignedItems(items)`, and
+      deprecate the overloads that take a namespace, which is no longer needed
 
 
 Release 10.0.0:

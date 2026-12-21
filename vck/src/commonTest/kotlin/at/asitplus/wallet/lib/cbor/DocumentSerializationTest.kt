@@ -63,7 +63,7 @@ val DocumentSerializationTest by matrixSuite {
                 digest = Digest.SHA256,
                 valueDigests = mapOf(
                     it.namespace to ValueDigestList(
-                        listOf(ValueDigest.Companion.fromIssuerSignedItem(item, it.namespace))
+                        listOf(ValueDigest.fromIssuerSignedItem(item))
                     )
                 ),
                 deviceKeyInfo = DeviceKeyInfo(
@@ -97,7 +97,7 @@ val DocumentSerializationTest by matrixSuite {
             val serialized = coseCompliantSerializer.encodeToHexString(doc).apply {
                 shouldNotContain("d903ec")
                 val itemSerialized = coseCompliantSerializer.encodeToByteArray(
-                    IssuerSignedItemSerializer(it.namespace, item.elementIdentifier), item
+                    IssuerSignedItemSerializer, item
                 )
                 val itemBytes = coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), itemSerialized)
                 shouldContain( // inside the document

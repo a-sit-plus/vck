@@ -2,11 +2,13 @@ package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import kotlinx.serialization.Serializable
 
 /**
  * Convenience class with a custom serializer ([IssuerSignedListSerializer]) to prevent
  * usage of the type `Map<String, List<ByteStringWrapper<IssuerSignedItem>>>` in [IssuerSigned.namespaces].
  */
+@Serializable(with = IssuerSignedListSerializer::class)
 data class IssuerSignedList(
     val entries: List<ByteStringWrapper<IssuerSignedItem>>,
 ) {
@@ -38,10 +40,19 @@ data class IssuerSignedList(
          * Every item carries its encoding, the `IssuerSignedItem` within `IssuerSignedItemBytes`, as
          * [ByteStringWrapper.serialized], like a decoded item, see [IssuerSignedListSerializer].
          */
-        fun fromIssuerSignedItems(items: List<IssuerSignedItem>, namespace: String) =
-            IssuerSignedList(items.map { item -> ByteStringWrapper(item, item.serialize(namespace)) })
+        fun fromIssuerSignedItems(items: List<IssuerSignedItem>) =
+            IssuerSignedList(items.map { item -> ByteStringWrapper(item, item.serialize()) })
 
-        private fun IssuerSignedItem.serialize(namespace: String): ByteArray =
-            coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer(namespace, elementIdentifier), this)
+        /** Like [fromIssuerSignedItems], which needs no namespace. */
+        @Deprecated(
+            "The namespace is not needed",
+            ReplaceWith("fromIssuerSignedItems(items)"),
+            level = DeprecationLevel.WARNING,
+        )
+        @Suppress("UNUSED_PARAMETER")
+        fun fromIssuerSignedItems(items: List<IssuerSignedItem>, namespace: String) = fromIssuerSignedItems(items)
+
+        private fun IssuerSignedItem.serialize(): ByteArray =
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer, this)
     }
 }

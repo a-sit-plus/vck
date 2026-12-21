@@ -20,8 +20,16 @@ import kotlin.time.Instant
  *
  * Works under [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] only.
  */
-open class DeviceSignedItemListSerializer(private val namespace: String) :
-    KSerializer<DeviceSignedItemList> {
+object DeviceSignedItemListSerializer : KSerializer<DeviceSignedItemList> {
+
+    /** Returns this serializer, which needs no namespace. */
+    @Deprecated(
+        "The serializer needs no namespace",
+        ReplaceWith("DeviceSignedItemListSerializer"),
+        level = DeprecationLevel.WARNING,
+    )
+    @Suppress("UNUSED_PARAMETER")
+    operator fun invoke(namespace: String): DeviceSignedItemListSerializer = this
 
     override val descriptor: SerialDescriptor = mapSerialDescriptor(
         PrimitiveSerialDescriptor("key", PrimitiveKind.STRING),

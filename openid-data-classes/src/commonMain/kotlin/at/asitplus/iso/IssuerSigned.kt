@@ -1,7 +1,6 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.CoseSign1
-import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -12,8 +11,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class IssuerSigned private constructor(
     @SerialName("nameSpaces")
-    @Serializable(with = NamespacedIssuerSignedListSerializer::class)
-    val namespaces: Map<String, @Contextual IssuerSignedList>? = null,
+    val namespaces: Map<String, IssuerSignedList>? = null,
     @SerialName("issuerAuth")
     @Serializable(with = IssuerAuthSerializer::class)
     val issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
@@ -53,7 +51,7 @@ data class IssuerSigned private constructor(
             issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
             namespaces = namespacedItems.map { (namespace, value) ->
-                namespace to IssuerSignedList.fromIssuerSignedItems(value, namespace)
+                namespace to IssuerSignedList.fromIssuerSignedItems(value)
             }.toMap(),
             issuerAuth = issuerAuth,
         )

@@ -150,7 +150,7 @@ class IssuerAgent constructor(
             digest = credential.digest,
             valueDigests = mapOf(
                 credential.scheme.isoNamespace to ValueDigestList(credential.issuerSignedItems.map {
-                    ValueDigest.fromIssuerSignedItem(it, credential.scheme.isoNamespace, credential.digest)
+                    ValueDigest.fromIssuerSignedItem(it, credential.digest)
                 })
             ),
             deviceKeyInfo = deviceKeyInfo,

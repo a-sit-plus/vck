@@ -25,7 +25,6 @@ import kotlin.time.Instant
 val IssuerSignedListSerializerTest by matrixSuite {
 
     "round-trips a map as element value" {
-        val namespace = uuid4().toString()
         val item = IssuerSignedItem(
             digestId = 1u,
             random = Random.nextBytes(16),
@@ -34,9 +33,9 @@ val IssuerSignedListSerializerTest by matrixSuite {
         )
         val list = IssuerSignedList(listOf(ByteStringWrapper(item)))
 
-        val serialized = coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer(namespace), list)
+        val serialized = coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer, list)
 
-        coseCompliantSerializer.decodeFromByteArray(IssuerSignedListSerializer(namespace), serialized) shouldBe list
+        coseCompliantSerializer.decodeFromByteArray(IssuerSignedListSerializer, serialized) shouldBe list
     }
 
     "round-trips element values of any type, as encoded" - {
@@ -50,7 +49,6 @@ val IssuerSignedListSerializerTest by matrixSuite {
             ElementValue.bytes(Random.nextBytes(16)),
             ElementValue.of(1.5f, Float.serializer()),
         ).asData(nameFn = { it.toString() }) test {
-            val namespace = uuid4().toString()
             val item = IssuerSignedItem(
                 digestId = 1u,
                 random = Random.nextBytes(16),
@@ -59,14 +57,13 @@ val IssuerSignedListSerializerTest by matrixSuite {
             )
             val list = IssuerSignedList(listOf(ByteStringWrapper(item)))
 
-            val serialized = coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer(namespace), list)
+            val serialized = coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer, list)
 
-            coseCompliantSerializer.decodeFromByteArray(IssuerSignedListSerializer(namespace), serialized) shouldBe list
+            coseCompliantSerializer.decodeFromByteArray(IssuerSignedListSerializer, serialized) shouldBe list
         }
     }
 
     "serializes a deserialized item with the bytes it was decoded from" {
-        val namespace = uuid4().toString()
         val item = IssuerSignedItem(
             digestId = 1u,
             random = Random.nextBytes(16),
@@ -81,15 +78,14 @@ val IssuerSignedListSerializerTest by matrixSuite {
             cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         ).wrapInIssuerSignedListSerialized()
 
-        val parsed = coseCompliantSerializer.decodeFromHexString(IssuerSignedListSerializer(namespace), issued)
+        val parsed = coseCompliantSerializer.decodeFromHexString(IssuerSignedListSerializer, issued)
 
         parsed.entries.single().value shouldBe item
-        coseCompliantSerializer.encodeToHexString(IssuerSignedListSerializer(namespace), parsed)
+        coseCompliantSerializer.encodeToHexString(IssuerSignedListSerializer, parsed)
             .lowercase() shouldBe issued.lowercase()
     }
 
     "keeps an item in a non-preferred encoding as received, the input of its digest" {
-        val namespace = uuid4().toString()
         val item = IssuerSignedItem(
             digestId = 1u,
             random = Random.nextBytes(16),
@@ -105,7 +101,7 @@ val IssuerSignedListSerializerTest by matrixSuite {
         )
 
         val parsed = coseCompliantSerializer.decodeFromHexString(
-            IssuerSignedListSerializer(namespace),
+            IssuerSignedListSerializer,
             received.wrapInIssuerSignedListSerialized(),
         )
 
@@ -116,25 +112,23 @@ val IssuerSignedListSerializerTest by matrixSuite {
     }
 
     "serializes items created from their values with the bytes they carry" {
-        val namespace = uuid4().toString()
         val item = IssuerSignedItem(
             digestId = 1u,
             random = Random.nextBytes(16),
             elementIdentifier = uuid4().toString(),
             elementValue = ElementValue.text(uuid4().toString()),
         )
-        val list = IssuerSignedList.fromIssuerSignedItems(listOf(item), namespace)
+        val list = IssuerSignedList.fromIssuerSignedItems(listOf(item))
 
         val parsed = coseCompliantSerializer.decodeFromByteArray(
-            IssuerSignedListSerializer(namespace),
-            coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer(namespace), list),
+            IssuerSignedListSerializer,
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer, list),
         )
 
         parsed.entries.single().serialized shouldBe list.entries.single().serialized
     }
 
     "deserializes IssuerSignedItem with elementValue being a nested object before elementIdentifier" {
-        val namespace = uuid4().toString()
         val elementIdentifier = uuid4().toString()
 
         val elementValue = ElementValue.of(ListNestedElementValue(7), ListNestedElementValue.serializer())
@@ -152,11 +146,10 @@ val IssuerSignedListSerializerTest by matrixSuite {
             cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
-        assertRoundtripWithIssuerSignedList(item, namespace, reordered)
+        assertRoundtripWithIssuerSignedList(item, reordered)
     }
 
     "deserializes IssuerSignedItem with elementValue being a boolean before elementIdentifier" {
-        val namespace = uuid4().toString()
         val elementIdentifier = uuid4().toString()
 
         val elementValue = ElementValue.bool(Random.nextBoolean())
@@ -174,11 +167,10 @@ val IssuerSignedListSerializerTest by matrixSuite {
             cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
-        assertRoundtripWithIssuerSignedList(item, namespace, reordered)
+        assertRoundtripWithIssuerSignedList(item, reordered)
     }
 
     "deserializes IssuerSignedItem with elementValue being a ULong before elementIdentifier" {
-        val namespace = uuid4().toString()
         val elementIdentifier = uuid4().toString()
 
         val elementValue = ElementValue.of(Random.nextULong(), ULong.serializer())
@@ -196,11 +188,10 @@ val IssuerSignedListSerializerTest by matrixSuite {
             cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
-        assertRoundtripWithIssuerSignedList(item, namespace, reordered)
+        assertRoundtripWithIssuerSignedList(item, reordered)
     }
 
     "deserializes IssuerSignedItem with elementValue being a ByteArray before elementIdentifier" {
-        val namespace = uuid4().toString()
         val elementIdentifier = uuid4().toString()
 
         val elementValue = ElementValue.bytes(Random.nextBytes(16))
@@ -218,24 +209,23 @@ val IssuerSignedListSerializerTest by matrixSuite {
             cbor(PROP_ELEMENT_ID) to cbor(item.elementIdentifier),
         )
 
-        assertRoundtripWithIssuerSignedList(item, namespace, reordered)
+        assertRoundtripWithIssuerSignedList(item, reordered)
     }
 }
 
 private fun assertRoundtripWithIssuerSignedList(
     item: IssuerSignedItem,
-    namespace: String,
     reordered: ByteArray
 ) {
     val list = IssuerSignedList(listOf(ByteStringWrapper(item)))
-    val serialized = coseCompliantSerializer.encodeToHexString(IssuerSignedListSerializer(namespace), list)
+    val serialized = coseCompliantSerializer.encodeToHexString(IssuerSignedListSerializer, list)
 
     val serializedReordered = reordered.wrapInIssuerSignedListSerialized()
     serializedReordered shouldNotBe serialized
 
-    coseCompliantSerializer.decodeFromHexString(IssuerSignedListSerializer(namespace), serialized) shouldBe list
+    coseCompliantSerializer.decodeFromHexString(IssuerSignedListSerializer, serialized) shouldBe list
     coseCompliantSerializer.decodeFromHexString(
-        IssuerSignedListSerializer(namespace),
+        IssuerSignedListSerializer,
         serializedReordered
     ) shouldBe list
 }

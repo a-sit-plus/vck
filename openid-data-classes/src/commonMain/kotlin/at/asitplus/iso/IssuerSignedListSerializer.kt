@@ -28,7 +28,16 @@ import kotlinx.serialization.encoding.encodeCollection
  * from this library, e.g. in another key order or with longer encodings of its lengths and integers. Only an entry
  * without bytes is encoded from its value.
  */
-open class IssuerSignedListSerializer(private val namespace: String) : KSerializer<IssuerSignedList> {
+object IssuerSignedListSerializer : KSerializer<IssuerSignedList> {
+
+    /** Returns this serializer, which needs no namespace. */
+    @Deprecated(
+        "The serializer needs no namespace",
+        ReplaceWith("IssuerSignedListSerializer"),
+        level = DeprecationLevel.WARNING,
+    )
+    @Suppress("UNUSED_PARAMETER")
+    operator fun invoke(namespace: String): IssuerSignedListSerializer = this
 
     @OptIn(SealedSerializationApi::class)
     override val descriptor: SerialDescriptor = object : SerialDescriptor {
@@ -63,14 +72,14 @@ open class IssuerSignedListSerializer(private val namespace: String) : KSerializ
         var index = 0
         encoder.encodeCollection(descriptor, value.entries.size) {
             value.entries.forEach {
-                val itemBytes = if (it.serialized.isNotEmpty()) it.serialized else it.value.serialize(namespace)
+                val itemBytes = if (it.serialized.isNotEmpty()) it.serialized else it.value.serialize()
                 encodeSerializableElement(descriptor, index++, ByteArraySerializer(), itemBytes)
             }
         }
     }
 
-    private fun IssuerSignedItem.serialize(namespace: String): ByteArray =
-        coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer(namespace, elementIdentifier), this)
+    private fun IssuerSignedItem.serialize(): ByteArray =
+        coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer, this)
 
     override fun deserialize(decoder: Decoder): IssuerSignedList {
         val entries = mutableListOf<ByteStringWrapper<IssuerSignedItem>>()
@@ -82,7 +91,7 @@ open class IssuerSignedListSerializer(private val namespace: String) : KSerializ
                 }
                 val readBytes = decoder.decodeSerializableValue(ByteArraySerializer())
                 entries += ByteStringWrapper(
-                    IssuerSignedItemSerializer(namespace, "").deserialize(CborRaw.deserialize(readBytes)),
+                    IssuerSignedItemSerializer.deserialize(CborRaw.deserialize(readBytes)),
                     readBytes
                 )
             }

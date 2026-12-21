@@ -1,22 +1,22 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
-import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
 /**
  * Convenience class to prevent
  * usage of the type `ByteStringWrapper<Map<String, Map<String, Any>>>` in [DeviceSigned.namespaces].
  */
-@Serializable(with = NamespacedDeviceNameSpacesSerializer::class)
+@Serializable(with = DeviceNameSpacesSerializer::class)
 data class DeviceNameSpaces(
-    val entries: Map<String, @Contextual DeviceSignedItemList>,
+    val entries: Map<String, DeviceSignedItemList>,
 )
 
 /**
  * Convenience class with a custom serializer ([DeviceSignedItemListSerializer]) to prevent
  * usage of the type `Map<String, Map<String, Any>>` in [DeviceNameSpaces.entries].
  */
+@Serializable(with = DeviceSignedItemListSerializer::class)
 data class DeviceSignedItemList(
     val entries: List<DeviceSignedItem>,
 )

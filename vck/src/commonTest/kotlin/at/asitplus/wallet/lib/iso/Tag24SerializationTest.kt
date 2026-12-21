@@ -274,7 +274,7 @@ private fun issuerSignedItem() = generateSequence {
 }.first { item ->
     // Exclude accidental tag bytes in the unwrapped data before testing the added tag.
     val serialized = coseCompliantSerializer.encodeToByteArray(
-        IssuerSignedItemSerializer("org.iso.something", item.elementIdentifier), item
+        IssuerSignedItemSerializer, item
     )
     !serialized.encodeToString(Base16(true)).contains("D818")
 }

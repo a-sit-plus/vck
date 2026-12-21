@@ -19,10 +19,16 @@ import kotlinx.serialization.encoding.encodeStructure
  *
  * Works under [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] only.
  */
-open class IssuerSignedItemSerializer(
-    private val namespace: String,
-    private val elementIdentifier: String
-) : KSerializer<IssuerSignedItem> {
+object IssuerSignedItemSerializer : KSerializer<IssuerSignedItem> {
+
+    /** Returns this serializer, which needs neither a namespace nor an element identifier. */
+    @Deprecated(
+        "The serializer needs no namespace and no element identifier",
+        ReplaceWith("IssuerSignedItemSerializer"),
+        level = DeprecationLevel.WARNING,
+    )
+    @Suppress("UNUSED_PARAMETER")
+    operator fun invoke(namespace: String, elementIdentifier: String): IssuerSignedItemSerializer = this
 
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("IssuerSignedItem") {
         element(PROP_DIGEST_ID, Long.serializer().descriptor)
@@ -49,13 +55,10 @@ open class IssuerSignedItemSerializer(
     internal fun deserialize(item: CborRaw): IssuerSignedItem {
         val entries = item.entriesByTextKey("IssuerSignedItem")
         fun entry(name: String) = entries[name] ?: throw IllegalArgumentException("Missing $name")
-        val elementId = entry(PROP_ELEMENT_ID).text()
-        if (elementIdentifier.isNotBlank() && elementIdentifier != elementId)
-            throw IllegalArgumentException("Element identifier mismatch")
         return IssuerSignedItem(
             digestId = entry(PROP_DIGEST_ID).decodeAs(ULong.serializer()).toUInt(),
             random = entry(PROP_RANDOM).decodeAs(ByteArraySerializer()),
-            elementIdentifier = elementId,
+            elementIdentifier = entry(PROP_ELEMENT_ID).text(),
             elementValue = entry(PROP_ELEMENT_VALUE),
         )
     }

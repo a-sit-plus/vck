@@ -17,7 +17,6 @@ import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.matchers.equals.shouldBeEqual
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
-import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
@@ -323,11 +322,9 @@ private data class MockZkDocumentDataSingleCert(
     @ValueTags(0u)
     val timestamp: Instant,
     @SerialName(PROP_ZK_ISSUER_SIGNED)
-    @Serializable(with = NamespacedZkSignedListSerializer::class)
-    val issuerSigned: Map<String, @Contextual ZkSignedList>? = null,
+    val issuerSigned: Map<String, ZkSignedList>? = null,
     @SerialName(PROP_ZK_DEVICE_SIGNED)
-    @Serializable(with = NamespacedZkSignedListSerializer::class)
-    val deviceSigned: Map<String, @Contextual ZkSignedList>? = null,
+    val deviceSigned: Map<String, ZkSignedList>? = null,
     @SerialName(PROP_CERT_CHAIN)
     @Serializable
     val certificateChain: ByteArray? = null,
@@ -367,11 +364,9 @@ private data class MockZkDocumentDataMultipleCerts(
     @ValueTags(0u)
     val timestamp: Instant,
     @SerialName(PROP_ZK_ISSUER_SIGNED)
-    @Serializable(with = NamespacedZkSignedListSerializer::class)
-    val issuerSigned: Map<String, @Contextual ZkSignedList>? = null,
+    val issuerSigned: Map<String, ZkSignedList>? = null,
     @SerialName(PROP_ZK_DEVICE_SIGNED)
-    @Serializable(with = NamespacedZkSignedListSerializer::class)
-    val deviceSigned: Map<String, @Contextual ZkSignedList>? = null,
+    val deviceSigned: Map<String, ZkSignedList>? = null,
     @SerialName(PROP_CERT_CHAIN)
     /** Only a chain of several certificates, as an array of byte strings: a single byte string fails to decode. */
     val certificateChain: List<ByteArray>? = null,

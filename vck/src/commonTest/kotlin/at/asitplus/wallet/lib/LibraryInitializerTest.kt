@@ -43,11 +43,10 @@ val LibraryInitializerTest by matrixSuite {
         data class MockIssuerSignedValue(val value: String)
 
         val elementId = "element-${uuid4()}"
-        val isoNamespace = "namespace.${uuid4()}"
         @Suppress("DEPRECATION")
         LibraryInitializer.registerCredentialSerializers(
             jsonValueEncoder = { value: Any -> JsonPrimitive(value.toString()) },
-            itemValueSerializerMap = mapOf(isoNamespace to mapOf(elementId to String.serializer())),
+            itemValueSerializerMap = mapOf("namespace.${uuid4()}" to mapOf(elementId to String.serializer())),
         )
         val elementValue = ElementValue.of(MockIssuerSignedValue("round-trip"), MockIssuerSignedValue.serializer())
         val list = IssuerSignedList(
@@ -55,8 +54,8 @@ val LibraryInitializerTest by matrixSuite {
         )
 
         val decodedList = coseCompliantSerializer.decodeFromByteArray(
-            IssuerSignedListSerializer(isoNamespace),
-            coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer(isoNamespace), list),
+            IssuerSignedListSerializer,
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer, list),
         )
 
         decodedList shouldBe list
