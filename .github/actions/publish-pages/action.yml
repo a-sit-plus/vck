@@ -1,0 +1,48 @@
+# Publishes the built manual as one version of the versioned site: mike commits it to the gh-pages branch, from which
+# GitHub Pages builds the site (Pages source "Deploy from a branch: gh-pages, /" in the repository settings).
+#
+# Expects the repository checked out with its full history (fetch-depth: 0), the manual built (build-docs), and a job
+# with the permission contents: write.
+name: Publish Pages
+description: Deploys the manual with mike to the gh-pages branch, as one version of the site.
+inputs:
+  docs-version:
+    description: Documentation version, MAJOR.MINOR (for example, 10.0)
+    required: true
+  latest:
+    description: Whether this version becomes latest, the default version of the site
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Publish versioned documentation
+      shell: bash
+      working-directory: docs
+      env:
+        VERSION: ${{ inputs.docs-version }}
+        LATEST: ${{ inputs.latest }}
+      run: |
+        git config user.name "asitplus"
+        git config user.email "plus@a-sit.at"
+        # gh-pages does not exist before the first deployment; mike creates it.
+        git fetch origin gh-pages:gh-pages || echo "No gh-pages branch yet; mike creates it"
+        if [ "$LATEST" = "true" ]; then
+          mike deploy -F zensical.toml --push --update-aliases "$VERSION" latest
+          mike set-default -F zensical.toml --push latest
+        else
+          mike deploy -F zensical.toml --push "$VERSION"
+        fi
+    - name: Redirect old API docs links
+      shell: bash
+      run: |
+        git worktree add "$RUNNER_TEMP/gh-pages" gh-pages
+        cp docs/gh-pages-root/404.html "$RUNNER_TEMP/gh-pages/404.html"
+        cd "$RUNNER_TEMP/gh-pages"
+        git add 404.html
+        if git diff --cached --quiet; then
+          echo "404.html unchanged"
+        else
+          git commit -m "Redirect old API docs links to the latest version"
+          git push origin gh-pages
+        fi

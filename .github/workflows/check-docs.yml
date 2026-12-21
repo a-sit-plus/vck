@@ -16,14 +16,5 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Install Zensical and mike
-        run: pip install -r .devcontainer/docs-requirements.txt
       - name: Build the manual
-        run: ./gradlew docsBuild
+        uses: ./.github/actions/build-docs

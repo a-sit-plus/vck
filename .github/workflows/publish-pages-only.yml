@@ -1,0 +1,39 @@
+# Builds the manual with the API docs and publishes it as one version of the versioned site, without a release: to
+# republish a version, for example after fixing the manual. Publish does the same after each release. Both use the
+# actions build-docs and publish-pages.
+name: Publish Pages
+on:
+  workflow_dispatch:
+    inputs:
+      docs_version:
+        description: 'Documentation version, MAJOR.MINOR (for example, 10.0)'
+        required: true
+        type: string
+      latest:
+        description: 'Mark this version as latest'
+        required: true
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+jobs:
+  deploy-docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Build the manual
+        uses: ./.github/actions/build-docs
+      - name: Publish the manual
+        uses: ./.github/actions/publish-pages
+        with:
+          docs-version: ${{ inputs.docs_version }}
+          latest: ${{ inputs.latest }}

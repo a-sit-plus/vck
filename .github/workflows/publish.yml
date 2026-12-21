@@ -1,7 +1,7 @@
 name: Publish
 on: workflow_dispatch
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: macos-latest
@@ -23,22 +23,31 @@ jobs:
           ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.PUBLISH_SIGNING_PASSWORD }}
           ORG_GRADLE_PROJECT_sonatypeUsername: ${{ secrets.PUBLISH_SONATYPE_USER }}
           ORG_GRADLE_PROJECT_sonatypePassword: ${{ secrets.PUBLISH_SONATYPE_PASSWORD }}
-  docs-version:
+  # The manual of the release, as version MAJOR.MINOR and latest; a patch release overwrites its minor version.
+  # Publish Pages does the same without a release, with the same actions.
+  deploy-docs:
     needs: build
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
       - name: MAJOR.MINOR of the released version
         id: version
         run: |
           version=$(sed -n 's/^artifactVersion *= *//p' gradle.properties)
           echo "version=$(echo "$version" | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
-  deploy-docs:
-    needs: docs-version
-    uses: ./.github/workflows/publish-docs.yml
-    with:
-      docs_version: ${{ needs.docs-version.outputs.version }}
-      latest: true
+      - name: Build the manual
+        uses: ./.github/actions/build-docs
+      - name: Publish the manual
+        uses: ./.github/actions/publish-pages
+        with:
+          docs-version: ${{ steps.version.outputs.version }}
+          latest: 'true'
