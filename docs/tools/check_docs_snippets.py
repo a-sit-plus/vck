@@ -5,7 +5,8 @@ Enforces the documentation rules of DEVELOPMENT.md that a script can check:
 
 * Code fences in README.md and docs/docs contain only pymdownx.snippets include lines. Shell commands and XML excerpts
   are the only exceptions, because nothing in this build could run them.
-* Every include points to an existing region in one of the base paths of docs/zensical.toml, or to a generated file.
+* Every include names a region (or a generated file), in the one file of the base paths of docs/zensical.toml that
+  holds it. Whether the region exists at all is left to the strict build (`zensical build --strict`), which fails on it.
 * Region ids are unique, every region is closed and used.
 * The number of annotation markers in a snippet matches the numbered list below it.
 * `legacy-` regions live in docs/examples/migration-legacy, and nowhere else.
@@ -98,8 +99,7 @@ class Checker:
                 self.error(where, f"include '{target}' names no region")
             return ""
         if region not in self.regions:
-            self.error(where, f"unknown region '{region}'")
-            return ""
+            return ""  # zensical build --strict fails on it
         self.used.add(region)
         file, text = self.regions[region]
         candidates = [self.relative(base / path) for base in base_paths if (base / path).is_file()]

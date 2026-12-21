@@ -260,7 +260,7 @@ Examples use the test fixtures of their module, e.g. `AuthorizationServerFixture
 
 | Task | What it does |
 | --- | --- |
-| `checkDocsSnippets` | Runs `docs/tools/check_docs_snippets.py`: fails on verbatim code, unknown, ambiguous or unused regions, annotation lists that do not match, and links named "here". |
+| `checkDocsSnippets` | Runs `docs/tools/check_docs_snippets.py`: fails on verbatim code, ambiguous or unused regions, annotation lists that do not match, and links named "here". |
 | `migrationLegacyExamples` | Builds and tests `docs/examples/migration-legacy`. The root `jvmTest` and `allTests` run it. |
 | `copyChangelog` | Copies `CHANGELOG.md` into the manual. |
 | `docsPrepare` | `checkDocsSnippets`, `copyChangelog`, and the API docs (`dokkaGenerate`) copied to `docs/docs/dokka`. The examples are tests of their modules, see above. |
