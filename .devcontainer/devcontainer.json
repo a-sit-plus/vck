@@ -23,6 +23,10 @@
     "TZ": "${localEnv:TZ:UTC}",
     "DISABLE_AUTOUPDATER": "1"
   },
+  "remoteEnv": {
+    "CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
+  },
+  "appPort": ["127.0.0.1::8000"],
   "runArgs": ["--security-opt=no-new-privileges"],
   "onCreateCommand": "copy-gradle-distribution",
   "customizations": {

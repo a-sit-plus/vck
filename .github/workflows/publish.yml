@@ -1,9 +1,7 @@
 name: Publish
 on: workflow_dispatch
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 jobs:
   build:
     runs-on: macos-latest
@@ -25,30 +23,22 @@ jobs:
           ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.PUBLISH_SIGNING_PASSWORD }}
           ORG_GRADLE_PROJECT_sonatypeUsername: ${{ secrets.PUBLISH_SONATYPE_USER }}
           ORG_GRADLE_PROJECT_sonatypePassword: ${{ secrets.PUBLISH_SONATYPE_PASSWORD }}
-  deploy-docs:
+  docs-version:
     needs: build
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
-        with:
-          submodules: recursive
-      - uses: actions/setup-java@v3
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Build Dokka HTML
-        run: ./gradlew dokkaGenerate
-      - name: Setup Pages
-        uses: actions/configure-pages@v3
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # Upload docs folder
-          path: './build/docs'
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/checkout@v4
+      - name: MAJOR.MINOR of the released version
+        id: version
+        run: |
+          version=$(sed -n 's/^artifactVersion *= *//p' gradle.properties)
+          echo "version=$(echo "$version" | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
+  deploy-docs:
+    needs: docs-version
+    uses: ./.github/workflows/publish-docs.yml
+    with:
+      docs_version: ${{ needs.docs-version.outputs.version }}
+      latest: true

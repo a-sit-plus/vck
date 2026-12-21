@@ -26,16 +26,19 @@ include(":vck-openid-ktor")
 include(":rfc3986-uri-syntax")
 include(":sd-jwt-type-metadata")
 include(":vck-longfellow")
-include(":vck-ios")
+// The XCFramework bundle has only Apple targets; without them it has none, and Gradle refuses to configure it.
+val disableAppleTargets = providers.environmentVariable("disableAppleTargets")
+    .orElse(providers.gradleProperty("disableAppleTargets")).orNull
+if (disableAppleTargets != "true") include(":vck-ios")
 
-
+/*
 val signumFile = file("../signum/build.gradle.kts")
 if (signumFile.exists()) {
     logger.warn("Detected signum in ${signumFile.absolutePath}.")
     logger.warn("Including signum as composite build.")
     includeBuild("../signum")
 }
-
+*/
 dependencyResolutionManagement {
     repositories {
         mavenLocal()

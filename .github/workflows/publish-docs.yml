@@ -1,0 +1,74 @@
+# Builds the manual with the API docs and deploys it with mike to the gh-pages branch, as one version of the site.
+# Requires the Pages source "Deploy from a branch: gh-pages, /" in the repository settings.
+name: Publish Docs
+on:
+  workflow_dispatch:
+    inputs:
+      docs_version:
+        description: 'Documentation version, MAJOR.MINOR (for example, 10.0)'
+        required: true
+        type: string
+      latest:
+        description: 'Mark this version as latest'
+        required: true
+        default: true
+        type: boolean
+  workflow_call:
+    inputs:
+      docs_version:
+        required: true
+        type: string
+      latest:
+        required: false
+        default: true
+        type: boolean
+permissions:
+  contents: write
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+jobs:
+  deploy-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Zensical and mike
+        run: pip install -r .devcontainer/docs-requirements.txt
+      - name: Build the manual
+        run: ./gradlew docsBuild
+      - name: Publish versioned documentation
+        env:
+          VERSION: ${{ inputs.docs_version }}
+          LATEST: ${{ inputs.latest }}
+        run: |
+          git config user.name "asitplus"
+          git config user.email "plus@a-sit.at"
+          git fetch origin gh-pages:gh-pages || true
+          cd docs
+          if [ "$LATEST" = "true" ]; then
+            mike deploy -F zensical.toml --push --update-aliases "$VERSION" latest
+            mike set-default -F zensical.toml --push latest
+          else
+            mike deploy -F zensical.toml --push "$VERSION"
+          fi
+      - name: Redirect old API docs links
+        run: |
+          git worktree add /tmp/gh-pages gh-pages
+          cp docs/gh-pages-root/404.html /tmp/gh-pages/404.html
+          cd /tmp/gh-pages
+          git add 404.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Redirect old API docs links to the latest version"
+            git push origin gh-pages
+          fi

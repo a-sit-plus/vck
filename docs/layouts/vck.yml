@@ -1,0 +1,99 @@
+# Social card layout for the VC-K manual, selected by `cards_layout = "vck"` in zensical.toml. Zensical renders one
+# 1200x630 PNG per page into assets/images/social/ and adds the Open Graph and Twitter meta tags.
+# The colours are the --vck-* tokens of docs/stylesheets/extra.css: ink background, violet accents, neon description.
+# rosette-violet.svg is docs/assets/images/guilloche-rosette.svg with a violet stroke instead of the black mask one.
+# Format: https://squidfunk.github.io/mkdocs-material/plugins/social/ (custom layouts), which Zensical follows.
+
+definitions:
+
+  - &site_name >-
+    {{ config.site_name }}
+
+  # The wordmark already names the site, so the homepage card shows the tagline instead
+  - &page_title >-
+    {%- if page.is_homepage -%}
+      {{ config.site_description }}
+    {%- else -%}
+      {{ page.meta.get("title", page.title) }}
+    {%- endif -%}
+
+  - &page_title_with_site_name >-
+    {%- if not page.is_homepage -%}
+      {{ page.meta.get("title", page.title) }} - {{ config.site_name }}
+    {%- else -%}
+      {{ config.site_name }}
+    {%- endif -%}
+
+  - &page_description >-
+    {{ page.meta.get("description", config.site_description) | x }}
+
+  - &card_description >-
+    {%- if not page.is_homepage -%}
+      {{ page.meta.get("description", config.site_description) | x }}
+    {%- endif -%}
+
+tags:
+  og:type: website
+  og:title: *page_title_with_site_name
+  og:description: *page_description
+  og:image: "{{ image.url }}"
+  og:image:type: "{{ image.type }}"
+  og:image:width: "{{ image.width }}"
+  og:image:height: "{{ image.height }}"
+  og:url: "{{ page.canonical_url }}"
+  twitter:card: summary_large_image
+  twitter:title: *page_title_with_site_name
+  twitter:description: *page_description
+  twitter:image: "{{ image.url }}"
+
+size: { width: 1200, height: 630 }
+layers:
+
+  # --vck-ink
+  - background:
+      color: "#1d1030"
+
+  # The guilloche rosette of the landing page, cut off by the right edge
+  - size: { width: 820, height: 820 }
+    offset: { x: 700, y: -95 }
+    background:
+      image: layouts/rosette-violet.svg
+
+  # --vck-violet strip along the left edge
+  - size: { width: 20, height: 630 }
+    offset: { x: 0, y: 0 }
+    background:
+      color: "#8a2be2"
+
+  # The light wordmark (350x73), scaled to keep its aspect ratio
+  - size: { width: 288, height: 60 }
+    offset: { x: 80, y: 72 }
+    background:
+      image: docs/assets/images/vck-light.png
+
+  - size: { width: 920, height: 240 }
+    offset: { x: 80, y: 196 }
+    typography:
+      content: *page_title
+      align: start
+      color: "#ffffff"
+      line:
+        amount: 3
+        height: 1.25
+      font:
+        family: Inter
+        style: Bold
+
+  # --vck-neon
+  - size: { width: 920, height: 72 }
+    offset: { x: 80, y: 500 }
+    typography:
+      content: *card_description
+      align: start
+      color: "#d79bff"
+      line:
+        amount: 2
+        height: 1.5
+      font:
+        family: Inter
+        style: Regular

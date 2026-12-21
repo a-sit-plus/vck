@@ -16,7 +16,7 @@ provided transitively via [Signum](https://github.com/a-sit-plus/signum) and the
 ## Dev Container
 
 The [Dev Container configuration](.devcontainer/devcontainer.json) provides JDK 17, the Android build SDK,
-Python 3, Codex CLI, and Claude Code. Building the image automatically accepts the Android SDK license. You
+Python 3, Zensical with the mike fork for the manual, Codex CLI, and Claude Code. Building the image automatically accepts the Android SDK license. You
 can run JVM tests and build the Android library in the container. The image disables Apple targets and does not
 include an Android emulator. Android tasks need an x86-64 host: on ARM64 hosts, such as Apple silicon Macs,
 the container runs ARM64 Linux, for which Google ships no Android build tools, so Android tasks fail while
@@ -43,7 +43,27 @@ update an agent, bump `CODEX_VERSION` or `CLAUDE_CODE_VERSION` in the
 
 - **Codex**. Run `codex login --device-auth` once and follow the browser instructions. Start a session with
   `codex`.
-- **Claude Code**. Run `claude` and follow the first-run sign-in prompt.
+- **Claude Code**. Run `claude` and follow the first-run sign-in prompt. To skip that sign-in, run
+  `claude setup-token` once on the host and keep the token in your password manager, not in a shell profile.
+  `devcontainer.json` passes `CLAUDE_CODE_OAUTH_TOKEN` from the host into each process that the `exec` command
+  starts, and only there: the container's configuration never holds it, and `up` does not need it. So set it
+  for that one command, for example with the 1Password CLI:
+
+  ```sh
+  CLAUDE_CODE_OAUTH_TOKEN="$(op read 'op://<vault>/<item>/<field>')" \
+    npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder ~/agents/vck --config .devcontainer/devcontainer.json bash
+  ```
+
+  Without it, `claude` falls back to its sign-in prompt. The agents run without permission prompts and can
+  read the token, like the sign-in in their volume, but it is valid for a year and not tied to one container,
+  so do not pass it to clones you trust less.
+
+The manual's tools are pinned in [docs-requirements.in](.devcontainer/docs-requirements.in) and locked in
+[docs-requirements.txt](.devcontainer/docs-requirements.txt). The image installs them with a pinned Python in
+`/opt/zensical`, owned by root, and puts `zensical` and `mike` on the `PATH`. For the live preview, run
+`zensical serve -a 0.0.0.0:8000` in `docs/` inside the container: the default address listens only inside it.
+The container publishes port 8000 to a free port on the host's loopback interface, so that the CLI and IDEA
+containers can run side by side. Find it with `docker port <container> 8000` and open that address.
 
 The container mounts the entire checkout with write access, including untracked and ignored files. Use a
 dedicated clone for the agents and treat it as untrusted on the host: agents can change build scripts, Git
@@ -165,6 +185,162 @@ Start narrow, then widen to `:module:check` or `build` once the focused surface 
 
 IDE run configs live under `.run/` (Test VCK / OpenID / KTOR). Set the environment variable
 `disableAppleTargets=true` to skip iOS targets for faster local builds on non-Mac machines.
+
+## Documentation
+
+The manual is a [Zensical](https://zensical.org/) site in `docs/`, configured in `docs/zensical.toml`, and published
+with the API docs to <https://a-sit-plus.github.io/vck/>, one version per minor release.
+
+### The Golden Rule: No Code in Markdown
+
+**Code never appears verbatim in the manual or the README.** Every code block is included from a named region of a
+compiled source, so an API change that breaks an example breaks the build instead of silently rotting the docs.
+
+* A fence in `README.md` or `docs/docs/**/*.md` contains nothing but `--8<--` include lines, such as
+  `--8<-- "docs/OpenId4VpVerifierExamples.kt:oid4vp-verifier-request"`.
+* The include path is relative to one of the directories under `pymdownx.snippets` → `base_path` in
+  `docs/zensical.toml`. The region id follows the colon.
+* No Gradle dependency fences either. Coordinates go inline or into a table, without a version number that drifts.
+* Exempt are shell commands (`bash`, `shell`) and XML excerpts, because nothing in this build could run them.
+  `CHANGELOG.md` is exempt as well; it is not a manual page.
+
+### Documentation Examples
+
+| Directory | Holds | Checked by |
+| --- | --- | --- |
+| `vck/src/commonTest/kotlin/examples` | Credentials, validation, registering schemes, status lists | `:vck:jvmTest` |
+| `vck-openid/src/commonTest/kotlin/examples` | OpenID4VCI and OpenID4VP flows, DCQL, DC API, trust, the current side of the migration guide | `:vck-openid:jvmTest` |
+| `vck-openid/src/jvmTest/kotlin/examples` | HTTP stacks other than the Ktor client: OkHttp, Spring, http4k, Ktor server. Their versions are the `Docs` entries of `gradle/libs.versions.toml` | `:vck-openid:jvmTest` |
+| `vck-openid-ktor/src/jvmTest/kotlin/examples` | The Ktor clients | `:vck-openid-ktor:jvmTest` |
+| `vck-longfellow/src/commonTest/kotlin/examples` | Registering the ZKP backend | `:vck-longfellow:jvmTest` |
+| `Tests/VckIosSwiftTests` | Swift examples | the Swift package tests on macOS (`.github/scripts/test-swift-package.sh`) |
+| `docs/migration-legacy` | The old side of the migration guide | `migrationLegacyExamples` |
+| `docs/examples-draft` | Examples moved out of the README, not compiled yet; see its `README.md` | nothing: each file moves into the module above it |
+
+* **Package:** Kotlin examples live in `examples.docs` or below.
+* **Regions:** mark the shown part with `// --8<-- [start:<id>]` and `// --8<-- [end:<id>]`. Ids are unique across the
+  repository and say what they show (`oid4vp-verifier-request`, `migration-…`, `legacy-…`).
+* **What goes inside a region:** only what a reader should copy. Fixtures stay above the region, assertions below it.
+* **Every example asserts its documented behaviour**, so a passing test means the manual is right. Follow the test
+  conventions of the module: TestBalloon `testSuite`, Kotest matchers, Arrange-Act-Assert.
+* **Annotations:** write them as a `/* (n)! */` comment at the **start of the line** they explain, never at its end,
+  where the marker scrolls out of view in a long line. The page follows the fence with a numbered list of as many
+  items as there are markers.
+* **Annotation indentation:** a marker at the start of a line renders four columns wide, so such a line is indented
+  **four spaces less** in the source than its code requires. If an annotated line has no indentation to give up,
+  indent every other line of the region by four spaces instead. Don't let the IDE reformat examples.
+* **Listing all annotations:** readers can open only one annotation at a time. Wrap the fence and its list in
+  `{% call annotated() %}` and `{% endcall %}` to repeat the list in a collapsed box below the code. Use it where the
+  annotations are worth reading in one go (a sequence, a lookup table, or too long for a popup), not for four or fewer
+  that only label steps. Both tags start at column 0, even if the fence is indented, and the page needs
+  `{% from 'annotations.jinja' import annotated %}`. The macro lives in `docs/macros`.
+* Never change an existing region in a way that breaks a page using it. Add a new region. Delete regions no page uses.
+
+### Migration Guide
+
+`docs/docs/migration.md` compares VC-K 9.0 with the current API in content tabs: `=== "VC-K 9.0"` first, then
+`=== "VC-K 10.0"`.
+
+* Legacy examples live in the standalone build `docs/migration-legacy` (region ids `legacy-…`). It resolves the
+  released VC-K 9.0.0 from Maven Central. It must never include the root build, the `../signum` composite build, or
+  `mavenLocal()`. `LegacyGuardTest` fails if the build accidentally resolves current sources; never weaken it.
+* Both tabs of a pair do the same with the same data, and look alike. No assertions in either tab.
+* The guide has two audiences: people, and the coding assistants they hand the migration to. It states the fate of
+  every old name (**Breaks**, **Deprecated**, **Compiles**) and every behaviour change the compiler does not catch.
+  Keep the folded box "For LLMs and agents" in step with the page.
+
+### Gradle Tasks
+
+| Task | What it does |
+| --- | --- |
+| `checkDocsSnippets` | Runs `docs/tools/check_docs_snippets.py`: fails on verbatim code, unknown, ambiguous or unused regions, annotation lists that do not match, and links named "here". |
+| `migrationLegacyExamples` | Builds and tests `docs/migration-legacy`. |
+| `copyChangelog` | Copies `CHANGELOG.md` into the manual. |
+| `docsPrepare` | `checkDocsSnippets`, `migrationLegacyExamples`, `copyChangelog`, the example tests (`docsExampleTests` in the root build script, restricted to `examples.*`), and the API docs (`dokkaGenerate`) copied to `docs/docs/dokka`. |
+| `docsBuild` | `docsPrepare` plus `zensical build --clean --strict` in `docs/`. |
+
+### Building the Manual Locally
+
+`zensical` and `mike` come with the Dev Container (see above). Elsewhere, install the locked versions into a virtual
+environment and put it on the `PATH` of the Gradle daemon:
+
+```shell
+python3 -m venv ~/.venvs/zensical && source ~/.venvs/zensical/bin/activate
+pip install -r .devcontainer/docs-requirements.txt
+./gradlew docsBuild
+(cd docs && zensical serve)      # live preview, after one docsPrepare
+```
+
+For text-only changes, after one `docsPrepare`, running `python3 -I docs/tools/check_docs_snippets.py` and
+`zensical build --strict` in `docs/` is enough. **Check the exit code, not the log:** Zensical prints "No issues found"
+before a missing snippet region aborts the build.
+
+Pages are Jinja templates. `{{ config.extra.links.<key> }}` inserts a link from `[project.extra.links]` in
+`docs/zensical.toml`; use it for every external URL used more than once. Any other double braces need
+`{% raw %}` … `{% endraw %}`.
+
+### Theme and Social Cards
+
+No check catches drift in the following. Keep them in step by hand.
+
+* **Palette:** the `--vck-*` custom properties at the top of `docs/docs/stylesheets/extra.css` are the colours of the
+  manual. `zensical.toml` sets `primary` and `accent` to `custom`, so nothing else in the theme knows them.
+* **Tagline:** `site_description` in `docs/zensical.toml` is the text on every social card, the title of the
+  homepage's card, and the `description`, `og:description` and `twitter:description` of every page. Keep it identical
+  to the tagline under the logo in `docs/docs/index.md`.
+* **Fonts:** the site serves Inter and JetBrains Mono itself, so no page contacts Google Fonts. `font = false` in
+  `docs/zensical.toml` removes the theme's Google Fonts link, and `docs/docs/stylesheets/fonts.css` declares the
+  variable fonts in `docs/docs/assets/fonts/` (Fontsource, latin and latin-ext subsets, SIL Open Font License 1.1,
+  licences beside them). To update them, replace the `.woff2` files and the versions in the header of `fonts.css`.
+  Never reintroduce a stylesheet or font from a third-party host.
+* **Logo and favicon:** the header shows `vck-dark.png`, the favicon is `vck-c.svg`, and the cards show
+  `vck-light.png`, all in `docs/docs/assets/images/`.
+* **Social cards:** the `social` plugin renders one 1200×630 PNG per page into `assets/images/social/` and adds the Open
+  Graph and Twitter meta tags, with absolute URLs built from `site_url`. Its layout is `docs/layouts/vck.yml`, outside
+  the published pages.
+  * The layout copies the hex values of `--vck-ink`, `--vck-violet` and `--vck-neon`, and the text font Inter. Change
+    them together with `extra.css`.
+  * `docs/layouts/rosette-violet.svg` is `guilloche-rosette.svg` with the black stroke replaced by
+    `stroke="#8a2be2" stroke-opacity=".32"`. Regenerate it when the rosette changes.
+  * Zensical does not document the layout format yet. `vck.yml` follows the custom layouts of Material for MkDocs,
+    whose default layout Zensical embeds. After a Zensical upgrade, look at a few cards in `docs/site/`.
+  * The plugin looks its font up by name on Google Fonts, so the first build still fetches Inter from there to draw
+    the cards. That happens at build time; readers never contact Google. The font and the cards are cached in
+    `docs/.cache/`.
+  * Cards cannot be previewed from a local server, because their URLs point at the published site. Open the PNGs, or
+    check a published page with an Open Graph validator.
+* **Annotation markers:** the four-space rule in "Documentation Examples" holds because `extra.css` widens the theme's
+  3ch marker to 4ch (0.9ch on each side of the 2.2ch circle). Keep the two in step.
+
+### Publishing the Manual
+
+The workflow "Publish Docs" (`publish-docs.yml`) builds the manual and deploys it with
+[mike](https://github.com/squidfunk/mike) (the fork for Zensical) to the `gh-pages` branch, as version `MAJOR.MINOR`
+with the alias `latest`. `publish.yml` calls it after each release; a patch release overwrites its minor version. Run
+it manually to republish a version. Locally, `mike deploy -F zensical.toml 10.0 latest` in `docs/` writes to the local
+`gh-pages` branch only, and `mike serve -F zensical.toml` shows the result with the version selector.
+
+### Writing Style
+
+The manual reads as one voice: that of the people who built VC-K, explaining it to a colleague. "We" for the authors,
+"you" for the reader. Before editing a page, read it and one or two neighbouring pages.
+
+* **Lead with the point.** A section opens with what the reader gets or can do, then shows how. Explain the reasoning
+  behind design decisions and trade-offs.
+* **Be honest about limits.** Name what VC-K does not do. Never promise more trust than a check provides.
+* **Tone:** direct. Short paragraphs, one idea each, active voice.
+* **Avoid:** "simply", "just" as a minimizer, "straightforward", "note that", "in order to", "utilize", and "here" as
+  link text: a link names its target.
+* **Spelling:** British English with Oxford `-ize` (initialize, serialization; but behaviour, colour, licence as a
+  noun). Never respell identifiers, product names or titles.
+* **Terminology:** as defined in the [glossary](docs/docs/glossary.md). Identifiers always in backticks.
+* **Headings** in Title Case. Renaming a heading changes its anchor, so check incoming links.
+* **Warnings** carry a title that states the pitfall (`!!! warning "Proving only"`), not the bare admonition type.
+* **Annotations** say what a line does and why, in one or two sentences. They do not repeat the code in words.
+* A page may open with one lead paragraph, marked `{ .vck-lead }`.
+* **Under UV light:** `!!! uv "Title"` (or `??? uv` folded) renders a block as on the landing page's UV section,
+  with glowing step numbers for an ordered list. Use it at most once per page, for what the reader should see first,
+  such as an overview of a flow.
 
 ## Publishing
 

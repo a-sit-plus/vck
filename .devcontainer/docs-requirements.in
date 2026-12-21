@@ -1,0 +1,6 @@
+# The Python packages for building the manual with Zensical. Edit this file, then regenerate the lock file
+# docs-requirements.txt as its header describes, and rebuild the container.
+zensical==0.1.7
+pymdown-extensions==14.0
+# The mike fork for Zensical, pinned to the commit of its tag 2.2.0+zensical-0.1.2.
+mike @ git+https://github.com/squidfunk/mike.git@c6935e99fd13a3a4e752393febf08f69940e337c

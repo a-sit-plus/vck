@@ -1,0 +1,31 @@
+{#-
+  Repeats the annotations of a code block in a collapsed box below it, so that they can all be read at once. Wrap the fence
+  and its numbered list:
+
+      {% from 'annotations.jinja' import annotated %}
+
+      {% call annotated() %}
+      (fence)
+
+      (numbered list)
+      {% endcall %}
+
+  This also works inside tabs and admonitions: the box is indented like the fence. The tags themselves start at column 0.
+  The title states the number of annotations, unless you pass another one.
+-#}
+{% macro annotated(title=none) %}
+{%- set body = caller().strip('\n') %}
+{%- set pad = ' ' * (body | length - body.lstrip() | length) %}
+{%- set list = body.split('\n' ~ pad ~ '```\n', 1)[1].strip('\n') %}
+{#- Only the items themselves start with a digit at the indentation of the fence; wrapped lines are indented further. #}
+{%- set items = namespace(count=0) %}
+{%- for line in list.split('\n') if line.startswith(pad) and line[pad | length:].split('. ')[0].isdigit() %}
+{%- set items.count = items.count + 1 %}
+{%- endfor %}
+{{ body }}
+
+{{ pad }}??? abstract annotations "{{ title or ('Both' if items.count == 2 else 'All ' ~ items.count) ~ ' annotations as a list' }}"
+
+{{ list | indent(4, first=true) }}
+
+{% endmacro %}

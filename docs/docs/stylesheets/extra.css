@@ -1,0 +1,423 @@
+/*
+ * One bright scheme. The VC-K violet #8a2be2 reaches 5.96:1 against white, so it serves as the header colour and as
+ * the link colour; hovered links and buttons go darker (#6a1fb0, 8.6:1).
+ */
+:root,
+[data-md-color-scheme="default"] {
+    --vck-violet: #8a2be2;
+    --vck-violet-dark: #6a1fb0;
+    --vck-violet-darker: #3d1166;
+    --vck-eu-blue: #254aa5;
+    --vck-eu-yellow: #ffcc00;
+    --vck-ink: #1d1030;
+    --vck-red: #b3263a;
+    --vck-neon: #d79bff;
+    --vck-rosette: url("../assets/images/guilloche-rosette.svg");
+    --vck-waves: url("../assets/images/guilloche-waves.svg");
+    --vck-fibres: url("../assets/images/security-fibres.svg");
+    --vck-mark: url("../assets/images/vck-mark.svg");
+    --vck-serif: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+    --vck-mono: ui-monospace, Menlo, Consolas, monospace;
+    /* Material Design Icons "open-in-new" (Apache 2.0) */
+    --vck-icon-new-tab: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3m-2 16H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2z"/></svg>');
+}
+
+[data-md-color-scheme="default"][data-md-color-primary="custom"] {
+    --md-primary-fg-color: var(--vck-violet);
+    --md-primary-fg-color--light: #a65cec;
+    --md-primary-fg-color--dark: var(--vck-violet-darker);
+    --md-primary-bg-color: #fff;
+    --md-primary-bg-color--light: rgba(255, 255, 255, 0.7);
+    --md-typeset-a-color: var(--vck-violet);
+}
+
+[data-md-color-scheme="default"][data-md-color-accent="custom"] {
+    --md-accent-fg-color: var(--vck-violet-dark);
+    --md-accent-fg-color--transparent: rgba(138, 43, 226, 0.1);
+    --md-accent-bg-color: #fff;
+    --md-accent-bg-color--light: rgba(255, 255, 255, 0.7);
+}
+
+[data-md-color-scheme="default"] {
+    --md-typeset-color: #1f2328;
+    --md-default-fg-color--light: #1f2328;
+    --md-code-bg-color: #f6f8fa;
+}
+
+/* Only the light scheme exists, so images meant for a dark one never show. */
+img[src$="#only-dark"],
+img[src$="#gh-dark-mode-only"] {
+    display: none;
+}
+
+/* Code annotations: numbers instead of plus signs. The theme only shows the numbers in print. */
+@media screen {
+    /* Moves circle and number together, onto the middle of the line: no lower than the descenders of p and j. */
+    .md-typeset .md-annotation__index {
+        top: -0.06em;
+    }
+
+    /*
+     * The marker stands in for four spaces of indentation (see "Annotations" in DEVELOPMENT.md), so it is 4ch wide:
+     * the circle (2.2ch) plus 0.9ch on each side. The theme's 0.4ch margins make it 3ch and shift the line left.
+     */
+    .md-typeset code .md-annotation__index {
+        margin-left: 0.9ch;
+        margin-right: 0.9ch;
+    }
+
+    /* Centres the circle (2.2ch) on the marker (1.25em), whatever the font size of the code block. */
+    .md-typeset .md-annotation__index::before,
+    .md-typeset .md-annotation__index::after {
+        top: calc((1.25em - 2.2ch) / 2);
+    }
+
+    .md-typeset .md-annotation__index::after {
+        -webkit-mask-image: var(--md-annotation-bg-icon);
+        mask-image: var(--md-annotation-bg-icon);
+    }
+
+    /* Violet circles, so that the markers stand out from the code; darker while open. */
+    .md-typeset .md-annotation__index::after {
+        background-color: var(--md-primary-fg-color);
+    }
+
+    .md-typeset .md-annotation__index:hover::after,
+    .md-typeset .md-tooltip--active + .md-annotation__index::after {
+        background-color: var(--md-accent-fg-color);
+    }
+
+    .md-typeset .md-tooltip--active + .md-annotation__index::after {
+        transform: none;
+    }
+
+    .md-typeset .md-annotation__index [data-md-annotation-id] {
+        display: block;
+    }
+
+    .md-typeset .md-annotation__index [data-md-annotation-id]::before {
+        content: attr(data-md-annotation-id);
+        display: block;
+        color: var(--md-default-bg-color);
+        font-family: var(--md-text-font-family);
+        font-size: 0.7em;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: calc(1.25 / 0.7); /* as tall as the marker, whose line height is 1.25 */
+        text-align: center;
+    }
+}
+
+/* In print, the theme lists the annotations below the code block already. */
+@media print {
+    .md-typeset details.annotations {
+        display: none;
+    }
+}
+
+.md-typeset {
+    font-size: .8rem;
+}
+
+.md-typeset hr {
+    border-color: var(--md-typeset-table-color);
+}
+
+.md-typeset code {
+    font-feature-settings: "kern", "liga";
+}
+
+/* Code blocks have the same size everywhere: as small as the text in admonitions, so that more of a line fits. */
+.md-typeset .highlight code {
+    font-size: .64rem;
+}
+
+
+/*
+ * The theme grows with the screen in three steps, by scaling the font: 61rem are 1220px, 1342px from 100em and 1464px
+ * from 125em. This adds a fourth one that is 20% wider than that, but keeps the font size.
+ */
+@media screen and (min-width: 140em) {
+    .md-grid {
+        max-width: 73.2rem;
+    }
+}
+
+/* Hide the first (top-level) group label inside the active tab's sidebar. */
+@media (min-width: 76.25em) {
+    .md-nav--primary > .md-nav__list > .md-nav__item > .md-nav__link {
+        display: none;
+    }
+}
+
+/* Indent only sub-bullets (keep top-level flush). */
+.md-nav--primary > .md-nav__list {
+    padding-left: 0;
+}
+
+.md-nav--primary .md-nav__list .md-nav__item .md-nav__list {
+    padding-left: 1.75rem;
+}
+
+
+.md-announce__inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: .2rem .6rem;
+}
+
+/* Lead paragraph opening a page (`{ .vck-lead }` on the paragraph). */
+.md-typeset .vck-lead {
+    font-size: 1.15em;
+    line-height: 1.55;
+    margin-bottom: 1.6em;
+}
+
+.md-typeset .vck-euflag {
+    display: inline;
+    width: 150px;
+}
+
+/* The logo is the wordmark, so the header does not repeat the site name; it shows the page title once scrolled. */
+.md-header__topic:first-child > .md-ellipsis {
+    display: none;
+}
+
+/*
+ * Security paper on every page: guilloche waves on a pale iridescent ground, and two rosettes, still in the background.
+ * Both are toned down to half the landing page's intensity, so that they do not disturb the text. The landing page
+ * restores the full colours and turns its rosettes as you scroll (landing.css).
+ */
+.md-main {
+    --md-typeset-color: var(--vck-ink);
+    background:
+        var(--vck-waves) 0 0 / 240px 120px,
+        linear-gradient(100deg, #f3eefd 0, #faf8ef 38%, #fcedeb 68%, #ecf1fb 100%);
+    background-blend-mode: soft-light;
+    isolation: isolate;
+    overflow: clip;
+    position: relative;
+}
+
+.md-main::before,
+.md-main::after {
+    aspect-ratio: 1;
+    background: linear-gradient(130deg, var(--vck-violet), var(--vck-eu-blue) 50%, #c65b6a);
+    content: "";
+    -webkit-mask: var(--vck-rosette) center / contain no-repeat;
+    mask: var(--vck-rosette) center / contain no-repeat;
+    opacity: 0.15;
+    pointer-events: none;
+    position: absolute;
+    width: 62rem;
+    z-index: -2;
+}
+
+.md-main::before {
+    right: -11rem;
+    top: 2rem;
+    width: 31rem;
+}
+
+/* Both rosettes are half the size of the landing page's. */
+.md-main::after {
+    bottom: -7rem;
+    left: -13rem;
+    width: 31rem;
+}
+
+/* Links that open in a new tab, such as the API docs, carry the "open in new tab" glyph. */
+.md-tabs__link[href*="dokka/"]::after,
+.md-nav__link[href*="dokka/"]::after,
+.md-typeset a[href*="dokka/"]::after {
+    background-color: currentColor;
+    content: "";
+    display: inline-block;
+    height: 0.85em;
+    margin-left: 0.25em;
+    -webkit-mask: var(--vck-icon-new-tab) center / contain no-repeat;
+    mask: var(--vck-icon-new-tab) center / contain no-repeat;
+    vertical-align: -0.08em;
+    width: 0.85em;
+}
+
+/*
+ * Under UV light, for regular pages: `!!! uv "Title"` (or `??? uv` folded). The paper goes dark, security fibres and a
+ * rosette glow, and the VC-K chevrons light up in the title. Use it sparingly, for the one thing on a page that the
+ * reader should see first, such as an overview of a flow.
+ */
+.md-typeset .admonition.uv,
+.md-typeset details.uv {
+    --md-typeset-color: #efe6ff;
+    --md-typeset-a-color: #fff;
+    /* Dark and nearly opaque, and blurring what shows through, so that code stays legible over a glowing fibre. */
+    --md-code-bg-color: rgba(26, 8, 58, 0.85);
+    --md-code-fg-color: #f4ecff;
+    background: radial-gradient(ellipse at 30% 40%, #3a1277 0, #1e0846 60%, #0d0426 100%);
+    border: 1.5px solid rgba(215, 155, 255, 0.75);
+    border-radius: 0.4rem;
+    box-shadow: 0 0 1.2rem rgba(138, 43, 226, 0.45);
+    color: #efe6ff;
+    font-size: inherit;
+    isolation: isolate;
+    overflow: clip;
+    padding-bottom: 0.4rem;
+    position: relative;
+}
+
+/*
+ * The UV lamp. UV light itself is invisible: only what fluoresces shows it. So the lamp never lights the box, only the
+ * marks in it (fibres, rosette, chevrons, EU stars), each glowing brighter the closer it scrolls to the lamp.
+ * The lamp stays put on the screen (fixed backgrounds), in its middle, or under the mouse pointer: uv-lamp.js sets
+ * --vck-pointer-x and -y on the root, and main.html restores them before the first paint of the next page. Fixed
+ * backgrounds turn into scrolling ones on transformed elements, so the marks are centred with margins, not translate.
+ */
+.vck-uv,
+.md-typeset .admonition.uv,
+.md-typeset details.uv {
+    --vck-lamp-at: circle at var(--vck-pointer-x, 50vw) var(--vck-pointer-y, 50vh);
+    --vck-uv-lamp: radial-gradient(var(--vck-lamp-at), #fff 0, var(--vck-neon) 12rem, rgba(215, 155, 255, 0.3) 32rem)
+        fixed;
+    --vck-uv-lamp-yellow: radial-gradient(var(--vck-lamp-at), #fff8cc 0, #ffcc00 12rem, rgba(255, 204, 0, 0.35) 32rem)
+        fixed;
+    /*
+     * The fibres in their own colours, with fine rings fixed in the middle of the screen (rings that followed the lamp
+     * would flicker), under a veil of the dark paper that is clear under the lamp only: away from it, the fibres all
+     * but vanish. Seen through the fibres (see .uv::before).
+     */
+    --vck-uv-fibres-lit:
+        radial-gradient(var(--vck-lamp-at), rgba(13, 4, 38, 0) 6rem, rgba(13, 4, 38, 0.92) 24rem) fixed,
+        repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.45) 0 2px, rgba(255, 255, 255, 0) 3px 7px)
+            fixed,
+        var(--vck-fibres) 0 0 / 600px 400px;
+}
+
+/* The fibres scroll with the box and light up under the lamp. The mask is the fibres image itself, in the same tile at
+   the same corner, so that the lamp shows through the fibres only. */
+.md-typeset .admonition.uv::before,
+.md-typeset details.uv::before {
+    background: var(--vck-uv-fibres-lit);
+    content: "";
+    inset: 0;
+    -webkit-mask: var(--vck-fibres) 0 0 / 600px 400px;
+    mask: var(--vck-fibres) 0 0 / 600px 400px;
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+}
+
+.md-typeset .admonition.uv::after,
+.md-typeset details.uv::after {
+    aspect-ratio: 1;
+    background: var(--vck-uv-lamp);
+    content: "";
+    filter: drop-shadow(0 0 0.4rem var(--vck-neon));
+    margin-top: -11rem;
+    -webkit-mask: var(--vck-rosette) center / contain no-repeat;
+    mask: var(--vck-rosette) center / contain no-repeat;
+    opacity: 0.25;
+    pointer-events: none;
+    position: absolute;
+    right: -6rem;
+    top: 50%;
+    width: 22rem;
+    z-index: -1;
+}
+
+.md-typeset .uv > :is(.admonition-title, summary) {
+    background: none;
+    border: 0;
+    color: var(--vck-neon);
+    font-size: 1.05em;
+    text-shadow: 0 0 0.8rem rgba(215, 155, 255, 0.85);
+}
+
+.md-typeset .uv > :is(.admonition-title, summary)::before {
+    background-color: var(--vck-neon);
+    filter: drop-shadow(0 0 0.3rem var(--vck-neon));
+    -webkit-mask-image: var(--vck-mark);
+    mask-image: var(--vck-mark);
+    translate: 0 15%; /* the chevrons are flatter than the theme's icons; centre them on the title */
+}
+
+.md-typeset .uv > summary::after {
+    color: var(--vck-neon);
+}
+
+/* A light edge sets the dark code apart from the dark box. */
+.md-typeset .uv code {
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    box-shadow: inset 0 0 0 1px rgba(215, 155, 255, 0.35);
+}
+
+/* Links are white, not neon, so that they stay legible over a fibre in full glow; the underline marks them. */
+.md-typeset .uv a {
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--vck-neon);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+}
+
+.md-typeset .uv a:is(:hover, :focus) {
+    color: #fff;
+    text-decoration-color: #fff;
+    text-decoration-thickness: 2px;
+}
+
+/* Numbered steps glow in yellow, like the steps under UV light on the landing page. */
+.md-typeset .uv ol {
+    counter-reset: vck-step;
+    list-style: none;
+    margin-left: 0;
+}
+
+.md-typeset .uv ol > li {
+    counter-increment: vck-step;
+    margin-left: 0;
+    padding-left: 2.4em;
+    position: relative;
+}
+
+.md-typeset .uv ol > li::before {
+    border: 2px solid #e6ff4d;
+    border-radius: 50%;
+    box-shadow: 0 0 0.6rem rgba(230, 255, 77, 0.55);
+    color: #e6ff4d;
+    box-sizing: border-box;
+    content: counter(vck-step);
+    display: grid;
+    font-size: 0.8em;
+    font-weight: 700;
+    height: 2em;
+    left: 0;
+    line-height: 1;
+    place-items: center;
+    position: absolute;
+    top: 0.25em; /* centred on the capital letters of the first line */
+    width: 2em;
+}
+
+@media print {
+    .md-main::before,
+    .md-main::after,
+    .md-typeset .admonition.uv::before,
+    .md-typeset .admonition.uv::after {
+        display: none;
+    }
+}
+
+/* Sidebar titles sit on the paper, not on a white patch. */
+.md-sidebar .md-nav .md-nav__title {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+/* The footer lies above the paper, so that no rosette shows through it. */
+.md-footer {
+    position: relative;
+    z-index: 1;
+}

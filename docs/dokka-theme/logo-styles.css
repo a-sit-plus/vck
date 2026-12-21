@@ -1,0 +1,41 @@
+/*
+ * Replaces Dokka's logo-styles.css (see the dokka block in the root build script): the VC-K logo, dark ink on the
+ * bright header, and no light/dark switch. The manual has one bright scheme; docsPrepare also removes Dokka's dark
+ * mode from the copied pages.
+ */
+:root {
+    --dokka-logo-image-url: url('../images/vck-dark.png');
+    --dokka-logo-height: 24px;
+    --dokka-logo-width: 115px;
+}
+
+.library-name--link {
+    font-size: 0;
+}
+
+.library-name--link::before {
+    background: var(--dokka-logo-image-url) left center / contain no-repeat;
+    height: var(--dokka-logo-height);
+    max-height: none;
+    max-width: none;
+    width: var(--dokka-logo-width);
+}
+
+#theme-toggle-button {
+    display: none;
+}
+
+/* A bright header, as in the manual, with a hairline instead of Dokka's dark bar. Dokka's icons are white. */
+.navigation {
+    background-color: #fff;
+    border-bottom: 1px solid rgba(29, 16, 48, 0.12);
+    color: #1f2328;
+}
+
+.navigation .library-version {
+    color: #57606a;
+}
+
+.navigation .navigation-controls--btn {
+    filter: invert(0.85);
+}

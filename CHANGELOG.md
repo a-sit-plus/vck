@@ -4,6 +4,13 @@ Release 11.0.0 (unreleased):
 
 Updates to Signum 4.
 
+Documentation:
+ - The [VC-K manual](https://a-sit-plus.github.io/vck/) replaces the code examples in the README: guides for wallets,
+   verifiers and issuers, credential validation, credential schemes, zero-knowledge proofs, Ktor and the Swift package,
+   a glossary, and the API docs, versioned per minor release
+ - Migration guide from VC-K 9.0 to 10.0, comparing old and new API side by side
+ - The API docs move from the root of the site to `latest/dokka/`; old links redirect there
+
 
 Release 10.0.0:
 

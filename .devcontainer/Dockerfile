@@ -34,6 +34,36 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
 RUN install -d -o node -g node -m 0755 "$GRADLE_USER_HOME" \
     && install -d -o node -g node -m 0700 /home/node/.codex
 
+# Zensical builds the manual. Debian's Python 3.11.2 is too old for pymdown-extensions,
+# so uv installs a pinned Python and a virtual environment with the locked packages
+# from docs-requirements.txt. Root owns both, so the agents cannot change them; uv
+# itself is removed again. Only zensical and mike go on the PATH, so python3 stays
+# Debian's. To update a package, edit docs-requirements.in, regenerate the lock file
+# as its header describes, and rebuild the container.
+ARG UV_VERSION=0.9.5
+ARG UV_SHA256_AARCH64=9db0c2f6683099f86bfeea47f4134e915f382512278de95b2a0e625957594ff3
+ARG UV_SHA256_X86_64=2cf10babba653310606f8b49876cfb679928669e7ddaa1fb41fb00ce73e64f66
+ARG DOCS_PYTHON_VERSION=3.13.9
+COPY --chmod=0644 docs-requirements.txt /opt/zensical-requirements.txt
+RUN arch=$(uname -m) \
+    && case "$arch" in \
+        aarch64) sha256=$UV_SHA256_AARCH64 ;; \
+        x86_64) sha256=$UV_SHA256_X86_64 ;; \
+        *) echo "No uv checksum for $arch" >&2; exit 1 ;; \
+    esac \
+    && curl --fail --silent --show-error --location \
+        "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" \
+        --output /tmp/uv.tar.gz \
+    && echo "$sha256  /tmp/uv.tar.gz" | sha256sum --check \
+    && mkdir /tmp/uv \
+    && tar -xzf /tmp/uv.tar.gz -C /tmp/uv --strip-components=1 \
+    && UV_PYTHON_INSTALL_DIR=/opt/python UV_NO_CACHE=1 \
+        /tmp/uv/uv venv --quiet --python "$DOCS_PYTHON_VERSION" /opt/zensical \
+    && VIRTUAL_ENV=/opt/zensical UV_NO_CACHE=1 \
+        /tmp/uv/uv pip sync --quiet /opt/zensical-requirements.txt \
+    && ln -s /opt/zensical/bin/zensical /opt/zensical/bin/mike /usr/local/bin/ \
+    && rm -rf /tmp/uv /tmp/uv.tar.gz
+
 # The agents are installed last, so that bumping a version does not rebuild the
 # Android SDK layer. Root owns the global npm prefix, so neither agent can update
 # itself; update them by bumping these versions and rebuilding the container.
@@ -48,7 +78,10 @@ RUN npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
 
 # The container is the execution boundary, so both agents run without their
 # own sandbox and without permission prompts. Root owns both files, so the
-# agents cannot change these defaults.
+# agents cannot change these defaults. Create the directories first: COPY
+# --chmod would otherwise apply 0644 to the parent dirs too, making them
+# untraversable for the node user.
+RUN install -d -m 0755 /etc/claude-code /etc/codex
 COPY --chmod=0644 claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0644 codex-config.toml /etc/codex/config.toml
 
