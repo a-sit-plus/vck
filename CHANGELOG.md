@@ -288,6 +288,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
 - Signum 4, raw ISO element values:
     - Add `CborToJsonConverter`, which converts a CBOR item to JSON as RFC 8949, Section 6.1 advises, with `JsonNull`
       as the substitute value, e.g. for a map with a key that is no text string
+    - Add `ElementValue`, which builds ISO mdoc data element values as `CborRaw` in the encodings of ISO/IEC DIS
+      18013-5:2026, 13.4.2: `of(value, serializer)`, `text`, `integer`, `bytes`, `bool`, `fullDate` and `dateTime`
+    - Add `FullDateSerializer` and `DateTimeSerializer` for `LocalDate` and `Instant`. In CBOR they write and require
+      exactly tag 1004 (full-date) and tag 0 (date-time), and reject an untagged text string; in JSON they use a plain
+      string
 
 
 Release 10.0.0:
