@@ -330,8 +330,18 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       So issuing an SD-JWT VC with a claim of a custom type fails, until it is passed as a `JsonElement`, or with the
       new `ClaimToBeIssued.of(name, value, serializer)` or `ClaimToBeIssuedArrayElement.of(value, serializer)`, which
       encode the value with `joseCompliantSerializer`
-    - `LibraryInitializer.registerCredentialSerializers` no longer registers its `jsonValueEncoder`, which VC-K no longer
-      uses
+    - Deprecate `CborCredentialSerializer`, `LibraryInitializer.registerCredentialSerializers`, `JsonValueEncoder`,
+      `EuPidJsonValueEncoder` and `MobileDrivingLicenceJsonValueEncoder`, to be removed in 12.0. VC-K no longer uses
+      registered serializers or encoders, so `registerCredentialSerializers` has no effect. Drop the call: decode ISO
+      element values with `decodeElementValue`, build them with `ElementValue`, and pass SD-JWT claims of custom types
+      with `ClaimToBeIssued.of`
+    - `EuPidItemValueSerializerMap` and `MobileDrivingLicenceItemValueSerializerMap` stay as the catalog of value types of
+      their namespaces, and use `FullDateSerializer` for their dates, so a date built or decoded with them carries
+      tag 1004. Cast a looked-up serializer to its type, e.g.
+      `map[MDL_NAMESPACE]!![DRIVING_PRIVILEGES] as KSerializer<Array<DrivingPrivilege>>`
+    - Move the typealiases `ElementIdentifierToItemValueSerializerMap` and
+      `IsoNamespaceToElementIdentifierToItemValueSerializerMap` to `at.asitplus.iso` (`openid-data-classes`), with
+      deprecated typealiases left in `at.asitplus.wallet.lib`
 
 
 Release 10.0.0:

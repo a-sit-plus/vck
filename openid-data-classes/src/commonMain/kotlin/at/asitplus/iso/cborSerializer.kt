@@ -11,6 +11,15 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.update
 
+/**
+ * A registry of the serializers of ISO mdoc data element values. VC-K no longer uses it: element values are
+ * [at.asitplus.signum.indispensable.cosef.io.CborRaw], exactly as encoded.
+ */
+@Deprecated(
+    "VC-K no longer uses registered serializers: element values are CborRaw. Decode one with " +
+            "decodeElementValue(serializer), build one with ElementValue. Removed in 12.0",
+    level = DeprecationLevel.WARNING,
+)
 @OptIn(ExperimentalAtomicApi::class)
 object CborCredentialSerializer {
 

@@ -483,9 +483,12 @@ LibraryInitializer.registerCredentialMetadataRegistry(
 )
 ```
 
-ISO mDoc credentials with non-primitive values additionally need their CBOR/JSON value serializers registered from
-code (e.g. `LibraryInitializer.registerCredentialSerializers(EuPidJsonValueEncoder, EuPidItemValueSerializerMap)`);
-schemes whose values are all primitive (such as the all-boolean age verification) need none.
+ISO mDoc data element values need no registration: `IssuerSignedItem.elementValue` is a `CborRaw`, exactly as
+issued. Read simple values with `elementValue.text()`, `long()`, `bool()` or `bytes()`, and decode others with the
+serializer of their scheme, e.g. `item.decodeElementValue(FullDateSerializer)` or with a serializer from
+`EuPidItemValueSerializerMap`. Issuers build values with `ElementValue`, e.g. `ElementValue.fullDate(date)` or
+`ElementValue.of(privileges, ArraySerializer(DrivingPrivilege.serializer()))`. SD-JWT claims of custom types are passed
+with `ClaimToBeIssued.of(name, value, serializer)`.
 
 ### Digital Credentials API (DC API)
 

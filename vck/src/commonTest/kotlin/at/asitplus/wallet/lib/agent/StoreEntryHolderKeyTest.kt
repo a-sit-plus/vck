@@ -1,6 +1,5 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.iso.CborCredentialSerializer
 import at.asitplus.signum.dsl.mlDsa
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.signum.indispensable.sign.mldsa.MlDsaParameterSet
@@ -17,8 +16,6 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.LocalDate
-import kotlinx.serialization.builtins.ByteArraySerializer
 
 val StoreEntryHolderKeyTest by matrixSuite {
 
@@ -81,13 +78,6 @@ val StoreEntryHolderKeyTest by matrixSuite {
         }
 
         test("ISO mdoc: the deviceKey") {
-            CborCredentialSerializer.register(
-                mapOf(
-                    ConstantIndex.AtomicAttribute2023.CLAIM_PORTRAIT to ByteArraySerializer(),
-                    ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH to LocalDate.serializer(),
-                ),
-                ConstantIndex.AtomicAttribute2023.isoNamespace
-            )
             val entry = it.holder.storeForTest(
                 issueIsoMdoc(it.issuer, it.holderKeyMaterial).shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
                     .toStoreCredentialInput(),
@@ -124,13 +114,6 @@ val StoreEntryHolderKeyTest by matrixSuite {
                 "ISO mdoc: an AKP COSE_Key as deviceKey" to { key -> issueIsoMdoc(fixture.issuer, key) },
                 "VC-JWT: a did:key with the ML-DSA multicodec in sub" to { key -> issuePlainJwt(fixture.issuer, key) },
             ).asData(nameFn = { it.first }) test { (_, issue) ->
-                CborCredentialSerializer.register(
-                    mapOf(
-                        ConstantIndex.AtomicAttribute2023.CLAIM_PORTRAIT to ByteArraySerializer(),
-                        ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH to LocalDate.serializer(),
-                    ),
-                    ConstantIndex.AtomicAttribute2023.isoNamespace
-                )
                 val key = EphemeralKeyWithoutCert(configure = {
                     mlDsa { parameterSet = MlDsaParameterSet.ML_DSA_65 }
                 })

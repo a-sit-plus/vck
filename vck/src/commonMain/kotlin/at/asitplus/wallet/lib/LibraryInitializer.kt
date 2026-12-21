@@ -2,7 +2,6 @@
 
 package at.asitplus.wallet.lib
 
-import at.asitplus.iso.CborCredentialSerializer
 import at.asitplus.signum.Signum
 import at.asitplus.signum.indispensable.cosef.mldsa.installCosefMlDsa
 import at.asitplus.signum.indispensable.josef.mldsa.installJosefMlDsa
@@ -11,7 +10,6 @@ import at.asitplus.signum.supreme.installSupremeMlDsa
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.CredentialMetadataRegistry
 import at.asitplus.wallet.lib.data.CredentialScheme
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -57,69 +55,54 @@ object LibraryInitializer {
     }
 
     /**
-     * Register encoders for certain types used in ISO mDoc credential schemes,
-     * to help encoding "any" values in [at.asitplus.iso.IssuerSignedItem].
-     * See the function typealiases in [JsonValueEncoder] and [ElementIdentifierToItemValueSerializerMap]
-     * for implementation notes.
-     * Example for [jsonValueEncoder]:
-     * ```
-     * when (it) {
-     *     is DrivingPrivilege -> joseCompliantSerializer.encodeToJsonElement(it)
-     *     is LocalDate -> joseCompliantSerializer.encodeToJsonElement(it)
-     *     is UInt -> joseCompliantSerializer.encodeToJsonElement(it)
-     *     else -> null
-     * }
-     * ```
+     * Has no effect: VC-K no longer uses registered serializers or encoders.
      *
-     * Example for [itemValueSerializerMap]:
-     * ```
-     * mapOf(
-     *     "org.iso.18013.5.1" to mapOf(
-     *         MobileDrivingLicenceDataElements.BIRTH_DATE to LocalDate.serializer(),
-     *         MobileDrivingLicenceDataElements.PORTRAIT to ByteArraySerializer(),
-     *     )
-     * )
-     * ```
-     *
-     * @param jsonValueEncoder unused: VC-K no longer uses registered JSON encoders. Pass a claim of an SD-JWT VC with a
-     * custom type with `ClaimToBeIssued.of(name, value, serializer)`
-     * @param itemValueSerializerMap used to actually serialize and deserialize `Any` object in
-     * [at.asitplus.iso.IssuerSignedItemSerializer], with `elementIdentifier` and `namespace` as the keys
+     * The data element values of ISO mdocs are `CborRaw`, exactly as encoded: decode one with
+     * `item.decodeElementValue(serializer)`, e.g. with a serializer of `EuPidItemValueSerializerMap`, and build one
+     * with `ElementValue`. DCQL and `CredentialToJsonConverter` convert them to JSON from their CBOR item
+     * (RFC 8949, 6.1). Pass a claim of an SD-JWT VC with a custom type with `ClaimToBeIssued.of(name, value,
+     * serializer)`.
      */
+    @Deprecated(
+        "Has no effect: VC-K no longer uses registered serializers or encoders. Decode ISO element values with " +
+                "decodeElementValue, build them with ElementValue, and pass SD-JWT claims of custom types with " +
+                "ClaimToBeIssued.of. Removed in 12.0",
+        level = DeprecationLevel.WARNING,
+    )
+    @Suppress("UNUSED_PARAMETER", "DEPRECATION")
     fun registerCredentialSerializers(
         jsonValueEncoder: JsonValueEncoder,
         itemValueSerializerMap: IsoNamespaceToElementIdentifierToItemValueSerializerMap = mapOf(),
     ) {
-        itemValueSerializerMap.forEach {
-            CborCredentialSerializer.register(it.value, it.key)
-        }
     }
 
 }
 
 /**
- * Used to encode any value into a [JsonElement], implementation may be
- * ```
- * when (it) {
- *     is DrivingPrivilege -> joseCompliantSerializer.encodeToJsonElement(it)
- *     else -> null
- * }
- * ```
- * Credential libraries need to implement only for custom types, as platform types are covered by this library.
+ * Used to encode any value into a [JsonElement]. VC-K no longer uses it.
  */
+@Deprecated(
+    "VC-K no longer uses registered JSON encoders: pass SD-JWT claims of custom types with " +
+            "ClaimToBeIssued.of(name, value, serializer). Removed in 12.0",
+    level = DeprecationLevel.WARNING,
+)
 typealias JsonValueEncoder
         = (value: Any) -> JsonElement?
 
-/**
- * Maps from [at.asitplus.iso.IssuerSignedItem.elementIdentifier] (the claim name) to its corresponding
- * [KSerializer].
- */
-typealias ElementIdentifierToItemValueSerializerMap
-        = Map<String, KSerializer<*>>
+@Deprecated(
+    "Moved to at.asitplus.iso",
+    ReplaceWith("ElementIdentifierToItemValueSerializerMap", "at.asitplus.iso.ElementIdentifierToItemValueSerializerMap"),
+    level = DeprecationLevel.WARNING,
+)
+typealias ElementIdentifierToItemValueSerializerMap = at.asitplus.iso.ElementIdentifierToItemValueSerializerMap
 
-/**
- * Maps from ISO mDoc namespaces to the element identifier (the claim name) to its corresponding
- * [KSerializer].
- */
-typealias IsoNamespaceToElementIdentifierToItemValueSerializerMap
-        = Map<String, ElementIdentifierToItemValueSerializerMap>
+@Deprecated(
+    "Moved to at.asitplus.iso",
+    ReplaceWith(
+        "IsoNamespaceToElementIdentifierToItemValueSerializerMap",
+        "at.asitplus.iso.IsoNamespaceToElementIdentifierToItemValueSerializerMap"
+    ),
+    level = DeprecationLevel.WARNING,
+)
+typealias IsoNamespaceToElementIdentifierToItemValueSerializerMap =
+        at.asitplus.iso.IsoNamespaceToElementIdentifierToItemValueSerializerMap

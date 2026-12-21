@@ -36,8 +36,6 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupid.EU_PID_METADATA_URL
 import at.asitplus.wallet.eupid.EuPidDataElements
-import at.asitplus.wallet.eupid.EuPidItemValueSerializerMap
-import at.asitplus.wallet.eupid.EuPidJsonValueEncoder
 import at.asitplus.wallet.eupid.EuPidMetadataDocument
 import at.asitplus.wallet.lib.LibraryInitializer
 import at.asitplus.wallet.lib.agent.CreatePresentationResult
@@ -82,7 +80,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.builtins.serializer
 
 private const val LONGFELLOW_SYSTEM = "longfellow-libzk-v1"
 private const val SINGLE_ATTRIBUTE_SPEC_ID = "my-custom-id-5"
@@ -107,14 +104,6 @@ val LongfellowBackendTest by matrixSuite {
                     EuPidMetadataDocument.first to EU_PID_METADATA_URL,
                 )
             )
-        )
-
-        LibraryInitializer.registerCredentialSerializers(
-            jsonValueEncoder = EuPidJsonValueEncoder,
-            itemValueSerializerMap = EuPidItemValueSerializerMap + mapOf(
-                EU_PID_DOCTYPE to ((EuPidItemValueSerializerMap[EU_PID_DOCTYPE] ?: emptyMap()) +
-                        (EuPidDataElements.GIVEN_NAME to String.serializer()))
-            ),
         )
 
         runBlocking {
