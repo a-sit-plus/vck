@@ -29,7 +29,7 @@ We host the documents in the [credentials collection]({{ config.extra.links.cred
 ## Fetch Documents on Demand
 
 ```kotlin
---8<-- "docs/CredentialSchemeExamples.kt:schemes-remote-registry"
+--8<-- "docs/RemoteCredentialMetadataExamples.kt:schemes-remote-registry"
 ```
 
 1. One `vct` to URL entry per published document. SD-JWT VC types resolve directly, as their identifier is the `vct`.

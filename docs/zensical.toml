@@ -174,20 +174,15 @@ pymdownx.tabbed = { alternate_style = true }
 # base_path is relative to this folder, where zensical runs. Keep it in step with the table in DEVELOPMENT.md;
 # tools/check_docs_snippets.py reads it from here.
 pymdownx.snippets = { check_paths = true, dedent_subsections = true, base_path = [
-    "../vck/src/commonTest/kotlin/examples/",
-    "../vck-openid/src/commonTest/kotlin/examples/",
-    "../vck-openid/src/jvmTest/kotlin/examples/",
-    "../vck-openid-ktor/src/jvmTest/kotlin/examples/",
-    "../vck-longfellow/src/commonTest/kotlin/examples/",
-    "../Tests/VckIosSwiftTests/",
+    # The examples, each folder a test source set of its module, see "Documentation Examples" in DEVELOPMENT.md.
+    "examples/vck/commonTest/kotlin/examples/",
+    "examples/vck-openid/commonTest/kotlin/examples/",
+    "examples/vck-openid/jvmTest/kotlin/examples/",
+    "examples/vck-openid-ktor/jvmTest/kotlin/examples/",
+    "examples/vck-longfellow/commonTest/kotlin/examples/",
+    "examples/swift/",
     # A single file, not the repository root: docs/docs/contributing.md includes its marked part.
     "../CONTRIBUTING.md",
-    # Drafts, not compiled yet: each moves into the module above it, with the same relative path (examples-draft/README.md).
-    "examples-draft/vck/",
-    "examples-draft/vck-openid/",
-    "examples-draft/vck-openid-ktor/",
-    "examples-draft/vck-longfellow/",
-    "examples-draft/swift/",
     # The VC-K 9.0 side of the migration guide, compiled against the released 9.0.0 (./gradlew migrationLegacyExamples).
-    "migration-legacy/src/test/kotlin/examples/docs/legacy/",
+    "examples/migration-legacy/src/test/kotlin/examples/docs/legacy/",
 ] }

@@ -69,7 +69,20 @@ val migrationLegacyExamples = tasks.register<Exec>("migrationLegacyExamples") {
     group = "documentation"
     description = "Runs the migration guide's examples for the released VC-K 9.0."
     workingDir(rootDir)
-    commandLine("./gradlew", "-p", "docs/migration-legacy", "--console=plain", "test")
+    commandLine("./gradlew", "-p", "docs/examples/migration-legacy", "--console=plain", "test")
+}
+
+// The manual's examples are tests of their modules (docs/examples/<module>), so the test runs cover them. The old
+// side of the migration guide is a build of its own: run it with the JVM tests and with all tests, too.
+tasks.register("jvmTest") {
+    group = "verification"
+    description = "Runs the migration guide's examples for VC-K 9.0; the modules run their own JVM tests."
+    dependsOn(migrationLegacyExamples)
+}
+tasks.register("allTests") {
+    group = "verification"
+    description = "Runs the migration guide's examples for VC-K 9.0; the modules run all their own tests."
+    dependsOn(migrationLegacyExamples)
 }
 
 val checkDocsSnippets = tasks.register<Exec>("checkDocsSnippets") {
@@ -90,22 +103,11 @@ val copyChangelog = tasks.register("copyChangelog") {
     doLast { source.copyTo(target, overwrite = true) }
 }
 
-/** The test tasks running the manual's compiled examples (package `examples.*`). */
-val docsExampleTests = listOf(":vck-openid:jvmTest")
-
-// A docs build runs only the examples of those test tasks. Never combine it with a full test run in one invocation.
-if (gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("docs") }) {
-    docsExampleTests.forEach { path ->
-        project(path.substringBeforeLast(':')).tasks.withType<Test>().matching { it.name == path.substringAfterLast(':') }
-            .configureEach { filter.setIncludePatterns("examples.*") }
-    }
-}
-
 val docsPrepare = tasks.register<Sync>("docsPrepare") {
     group = "documentation"
-    description = "Generates everything the manual includes: API docs, changelog copy, and the example tests."
-    dependsOn(checkDocsSnippets, copyChangelog, migrationLegacyExamples)
-    dependsOn(docsExampleTests)
+    // The examples are not run here: they are tests of their modules, see jvmTest and allTests above.
+    description = "Generates everything the manual includes: API docs and changelog copy, after checking the snippets."
+    dependsOn(checkDocsSnippets, copyChangelog)
     from(tasks.named("dokkaGenerate").map { dokkaDir })
     into(rootDir.resolve("docs/docs/dokka"))
     // One bright scheme, as in the manual: drop Dokka's dark mode, which a script in each page switches on.

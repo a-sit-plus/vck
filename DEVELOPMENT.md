@@ -152,10 +152,12 @@ primary checkouts, and take Signum changes into your primary Signum checkout by 
 
 ## Signum composite build
 
-To develop against [Signum](https://github.com/a-sit-plus/signum) — e.g. to test changes there against VC-K
-without publishing — clone it into a directory called `signum` beside this repository; `settings.gradle.kts`
-then picks it up as a composite build automatically and it takes precedence over the published `signum` artifact
-pinned in `gradle/libs.versions.toml`. Remove `../signum` to go back to the published version.
+To develop against [Signum](https://github.com/a-sit-plus/signum) — e.g. to test changes there against VC-K without
+publishing — clone it into a directory called `signum` beside this repository; `settings.gradle.kts` then picks it up as
+a composite build automatically and it takes precedence over the published `signum` artifact pinned in
+`gradle/libs.versions.toml`. Remove `../signum` to go back to the published version, or keep it and set
+`disableSignumCompositeBuild=true`, as a Gradle property (for example in `~/.gradle/gradle.properties`) or an
+environment variable, for instance while that checkout is on a Signum version VC-K has not migrated to yet.
 
 ## Building & testing
 
@@ -206,16 +208,21 @@ compiled source, so an API change that breaks an example breaks the build instea
 
 ### Documentation Examples
 
-| Directory | Holds | Checked by |
+All examples live in `docs/examples`. Each folder there is an additional test source set of its module, wired up in
+the module's build script, or a test target of `Package.swift`: the examples are ordinary tests, which the test runs
+(`jvmTest`, `allTests`, the iOS simulator and the Android device tests) cover. The docs build does not run them.
+
+| Directory in `docs/examples` | Holds | Test source set |
 | --- | --- | --- |
-| `vck/src/commonTest/kotlin/examples` | Credentials, validation, registering schemes, status lists | `:vck:jvmTest` |
-| `vck-openid/src/commonTest/kotlin/examples` | OpenID4VCI and OpenID4VP flows, DCQL, DC API, trust, the current side of the migration guide | `:vck-openid:jvmTest` |
-| `vck-openid/src/jvmTest/kotlin/examples` | HTTP stacks other than the Ktor client: OkHttp, Spring, http4k, Ktor server. Their versions are the `Docs` entries of `gradle/libs.versions.toml` | `:vck-openid:jvmTest` |
-| `vck-openid-ktor/src/jvmTest/kotlin/examples` | The Ktor clients | `:vck-openid-ktor:jvmTest` |
-| `vck-longfellow/src/commonTest/kotlin/examples` | Registering the ZKP backend | `:vck-longfellow:jvmTest` |
-| `Tests/VckIosSwiftTests` | Swift examples | the Swift package tests on macOS (`.github/scripts/test-swift-package.sh`) |
-| `docs/migration-legacy` | The old side of the migration guide | `migrationLegacyExamples` |
-| `docs/examples-draft` | Examples moved out of the README, not compiled yet; see its `README.md` | nothing: each file moves into the module above it |
+| `vck/commonTest` | Credentials, validation, registering schemes | `:vck` `commonTest` |
+| `vck-openid/commonTest` | OpenID4VCI and OpenID4VP flows, DCQL, DC API, trust, the current side of the migration guide | `:vck-openid` `commonTest` |
+| `vck-openid/jvmTest` | HTTP stacks other than the Ktor client: OkHttp, Spring, http4k, Ktor server. Their versions are the `Docs` entries of `gradle/libs.versions.toml` | `:vck-openid` `jvmTest` |
+| `vck-openid-ktor/jvmTest` | The Ktor clients, fetching credential metadata | `:vck-openid-ktor` `jvmTest` |
+| `vck-longfellow/commonTest` | Registering the ZKP backend | `:vck-longfellow` `commonTest` |
+| `swift` | Swift examples | test target `VckIosSwiftExamples` of `Package.swift`, run by `:vck-ios:swiftPackageTest` with `iosSimulatorArm64Test` |
+| `migration-legacy` | The old side of the migration guide, a build of its own | `migrationLegacyExamples`, run by the root `jvmTest` and `allTests` |
+
+Examples use the test fixtures of their module, e.g. `AuthorizationServerFixture` in `vck-openid`.
 
 * **Package:** Kotlin examples live in `examples.docs` or below.
 * **Regions:** mark the shown part with `// --8<-- [start:<id>]` and `// --8<-- [end:<id>]`. Ids are unique across the
@@ -241,9 +248,9 @@ compiled source, so an API change that breaks an example breaks the build instea
 `docs/docs/migration.md` compares VC-K 9.0 with the current API in content tabs: `=== "VC-K 9.0"` first, then
 `=== "VC-K 10.0"`.
 
-* Legacy examples live in the standalone build `docs/migration-legacy` (region ids `legacy-…`). It resolves the
-  released VC-K 9.0.0 from Maven Central. It must never include the root build, the `../signum` composite build, or
-  `mavenLocal()`. `LegacyGuardTest` fails if the build accidentally resolves current sources; never weaken it.
+* Legacy examples live in the standalone build `docs/examples/migration-legacy` (region ids `legacy-…`). It resolves
+  the released VC-K 9.0.0 from Maven Central. It must never include the root build, the `../signum` composite build,
+  or `mavenLocal()`. `LegacyGuardTest` fails if the build accidentally resolves current sources; never weaken it.
 * Both tabs of a pair do the same with the same data, and look alike. No assertions in either tab.
 * The guide has two audiences: people, and the coding assistants they hand the migration to. It states the fate of
   every old name (**Breaks**, **Deprecated**, **Compiles**) and every behaviour change the compiler does not catch.
@@ -254,9 +261,9 @@ compiled source, so an API change that breaks an example breaks the build instea
 | Task | What it does |
 | --- | --- |
 | `checkDocsSnippets` | Runs `docs/tools/check_docs_snippets.py`: fails on verbatim code, unknown, ambiguous or unused regions, annotation lists that do not match, and links named "here". |
-| `migrationLegacyExamples` | Builds and tests `docs/migration-legacy`. |
+| `migrationLegacyExamples` | Builds and tests `docs/examples/migration-legacy`. The root `jvmTest` and `allTests` run it. |
 | `copyChangelog` | Copies `CHANGELOG.md` into the manual. |
-| `docsPrepare` | `checkDocsSnippets`, `migrationLegacyExamples`, `copyChangelog`, the example tests (`docsExampleTests` in the root build script, restricted to `examples.*`), and the API docs (`dokkaGenerate`) copied to `docs/docs/dokka`. |
+| `docsPrepare` | `checkDocsSnippets`, `copyChangelog`, and the API docs (`dokkaGenerate`) copied to `docs/docs/dokka`. The examples are tests of their modules, see above. |
 | `docsBuild` | `docsPrepare` plus `zensical build --clean --strict` in `docs/`. |
 
 ### Building the Manual Locally
@@ -314,11 +321,17 @@ No check catches drift in the following. Keep them in step by hand.
 
 ### Publishing the Manual
 
-The workflow "Publish Docs" (`publish-docs.yml`) builds the manual and deploys it with
+After each release, "Publish" (`publish.yml`) builds the manual and deploys it with
 [mike](https://github.com/squidfunk/mike) (the fork for Zensical) to the `gh-pages` branch, as version `MAJOR.MINOR`
-with the alias `latest`. `publish.yml` calls it after each release; a patch release overwrites its minor version. Run
-it manually to republish a version. Locally, `mike deploy -F zensical.toml 10.0 latest` in `docs/` writes to the local
-`gh-pages` branch only, and `mike serve -F zensical.toml` shows the result with the version selector.
+with the alias `latest`; a patch release overwrites its minor version. "Publish Pages" (`publish-pages-only.yml`) does
+the same without a release, for a version you enter: run it to republish a version. Both use the composite actions
+`.github/actions/build-docs` (also used by "Check Docs") and `.github/actions/publish-pages`.
+
+GitHub Pages builds the site from the `gh-pages` branch: set the Pages source in the repository settings to "Deploy
+from a branch", `gh-pages`, `/`. A push by mike, with the workflow's `GITHUB_TOKEN`, starts that build.
+
+Locally, `mike deploy -F zensical.toml 10.0 latest` in `docs/` writes to the local `gh-pages` branch only, and
+`mike serve -F zensical.toml` shows the result with the version selector.
 
 ### Writing Style
 
@@ -407,9 +420,10 @@ and creates a pre-release on GitHub. Then depend on it with `.package(url: "http
 exact: "10.0.0-alpha.1")`. Swift Package Manager only resolves pre-releases for requirements that name one.
 GitHub runs a manually dispatched workflow only if it exists on the default branch too.
 
-The Swift adapters in `Sources/VckIosSwift` are the target `VckIosSwift` of `Package.swift`, compiled by Swift
-Package Manager against the XCFramework. `.github/scripts/test-swift-package.sh` builds the debug XCFramework and
-runs their tests in `Tests/VckIosSwiftTests` on an arm64 iPhone simulator, as the `swiftRunner` of the test matrix
-does in CI. The XCFramework has no x86_64 simulator slice, so build the package for a concrete simulator (Xcode's
-scheme is `vck`), not for "Any iOS Simulator Device". Linking frameworks and running iOS tests
+The Swift adapters in `Sources/VckIosSwift` are the target `VckIosSwift` of `Package.swift`, compiled by Swift Package
+Manager against the XCFramework. `.github/scripts/test-swift-package.sh` builds the debug XCFramework and runs their
+tests in `Tests/VckIosSwiftTests`, and the manual's examples in `docs/examples/swift`, on an arm64 iPhone simulator.
+`./gradlew :vck-ios:swiftPackageTest` runs it, and so does `iosSimulatorArm64Test`, which depends on it, e.g. for the
+`iosRunner` of the test matrix in CI. The XCFramework has no x86_64 simulator slice, so build the package for a concrete
+simulator (Xcode's scheme is `vck`), not for "Any iOS Simulator Device". Linking frameworks and running iOS tests
 (`./gradlew :vck-ios:iosSimulatorArm64Test`) requires macOS with Xcode.

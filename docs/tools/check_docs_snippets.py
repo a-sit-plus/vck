@@ -8,7 +8,7 @@ Enforces the documentation rules of DEVELOPMENT.md that a script can check:
 * Every include points to an existing region in one of the base paths of docs/zensical.toml, or to a generated file.
 * Region ids are unique, every region is closed and used.
 * The number of annotation markers in a snippet matches the numbered list below it.
-* `legacy-` regions live in docs/migration-legacy, and nowhere else.
+* `legacy-` regions live in docs/examples/migration-legacy, and nowhere else.
 * Links have a meaningful text instead of "here".
 
 Usage: python3 -I docs/tools/check_docs_snippets.py [--root DIR]
@@ -27,7 +27,7 @@ VERBATIM_LANGUAGES = {"bash", "shell", "xml"}
 SOURCE_SUFFIXES = {".kt", ".java", ".swift"}
 GENERATED_SUFFIXES = {".json", ".yaml", ".txt"}
 GENERATED_PAGES = ("docs/docs/CHANGELOG.md", "docs/docs/dokka/")
-LEGACY_BUILD = "docs/migration-legacy/"
+LEGACY_BUILD = "docs/examples/migration-legacy/"
 MIGRATION_GUIDE = "docs/docs/migration.md"
 
 MARKER_RE = re.compile(r"--8<--\s*\[(start|end):([A-Za-z0-9_.-]+)\]")

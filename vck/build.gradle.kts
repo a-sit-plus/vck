@@ -56,6 +56,8 @@ kotlin {
             }
         }
         commonTest {
+            // The manual's examples, see "Documentation Examples" in DEVELOPMENT.md
+            kotlin.srcDir(layout.projectDirectory.dir("../docs/examples/vck/commonTest/kotlin"))
             // Shares the lists of trusted entities in `etsi-data-classes/src/commonTest/resources/lote`
             resources.srcDir(layout.projectDirectory.dir("../etsi-data-classes/src/commonTest/resources"))
             dependencies {

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Tests the Swift package: builds the debug XCFramework, which Package.swift then uses, and runs the tests of
-# Tests/VckIosSwiftTests on an iPhone simulator. Writes a JUnit report to build/test-results/swift for CI reporting.
-# Run from the repository root on macOS with Xcode.
+# Tests/VckIosSwiftTests and the manual's examples in docs/examples/swift on an iPhone simulator. Writes a JUnit report
+# to build/test-results/swift for CI reporting. Run from the repository root on macOS with Xcode; the Gradle task
+# :vck-ios:swiftPackageTest runs it with iosSimulatorArm64Test.
 set -euo pipefail
 
-./gradlew :vck-ios:assembleVckIosDebugXCFramework
+# Unless the Gradle task swiftPackageTest, which runs this script after building it, says it is built already
+if [[ "${VCK_XCFRAMEWORK_BUILT:-}" != "true" ]]; then
+  ./gradlew :vck-ios:assembleVckIosDebugXCFramework
+fi
 
 # The XCFramework has only an arm64 simulator slice, so pick an arm64 iPhone simulator
 simulator="$(xcodebuild -showdestinations -scheme vck 2>/dev/null \
