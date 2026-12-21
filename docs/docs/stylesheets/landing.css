@@ -2,7 +2,7 @@
 
 /*
  * VC-K deals in identity documents, and its logo is built from "<", the filler of the machine-readable zone. So the
- * landing page is a passport: security paper with guilloche rosettes, a foil strip with the logo, a data page with an
+ * landing page is a passport: security paper in iris print, with guilloche rosettes and the logo, a data page with an
  * MRZ, postage stamps, a section under UV light, where the VC-K chevrons and the EU stars glow, and visa stamps.
  * Scrolling turns the hologram (scroll timelines only).
  */
@@ -15,6 +15,14 @@
     linear-gradient(100deg, #e6ddfa 0, #f4f0de 38%, #f8dcd6 68%, #d8e2f6 100%);
   background-blend-mode: soft-light;
   color: var(--vck-ink);
+  /*
+   * Iris print (split fountain): one run of inks blending into each other across the whole sheet. The tint behind the
+   * logo is a pale screen of it; the rosettes are printed in it at full strength. Both share the hues, left to right.
+   */
+  --vck-iris-tint: #e3cfff 0, #cfd8ff 9%, #f3cdf0 18%, #ffe3c4 27%, #e6fbc9 36%, #d6c4ff 45%, #c3d6ff 54%, #efc9f2 63%,
+    #ffe0c0 72%, #dffac8 81%, #dccbff 90%, #e3cfff 100%;
+  --vck-iris-ink: #8a3ee0 0, #4a63d8 9%, #c43fb4 18%, #e07a2e 27%, #5fa83a 36%, #7a46e0 45%, #3f6fd8 54%, #b83fc0 63%,
+    #df7a34 72%, #5aa63e 81%, #7d4ae0 90%, #8a3ee0 100%;
 }
 
 .md-main::before,
@@ -22,8 +30,14 @@
   opacity: 0.3;
 }
 
-/* Here, both rosettes are printed on the paper, larger than on the other pages. They stay still. */
+/*
+ * Here, both rosettes are printed on the paper, larger than on the other pages, in the iris inks. They stay still.
+ * Across the tint's 180rem tile at 115deg, the hue runs from 2.5rem left of the screen's edge over 185rem to the
+ * right; each rosette's ink starts there, wherever the rosette sits, so that its lines match the tint they cross.
+ */
 .md-main::before {
+  /* The rosette's left edge is at 100vw - 40rem. */
+  background: linear-gradient(90deg, var(--vck-iris-ink)) calc(37.5rem - 100vw) 0 / 185rem 100%;
   position: absolute;
   right: -22rem;
   top: 2rem;
@@ -32,6 +46,7 @@
 
 /* The bottom-left rosette is two thirds the size of the top-right one, and fainter: it lies behind the visas' text. */
 .md-main::after {
+  background: linear-gradient(90deg, var(--vck-iris-ink)) 14.83rem 0 / 185rem 100%; /* left edge at -17.33rem */
   bottom: -9.33rem;
   left: -17.33rem;
   opacity: 0.2;
@@ -68,7 +83,10 @@
   visibility: hidden;
 }
 
-/* The foil strip with the logo */
+/*
+ * The logo, printed on the paper where the iris print is strongest: the tint and fine guilloche in ink fade into the
+ * paper above and below, without an edge.
+ */
 .md-typeset h1 {
   margin: 0 0 2.5rem;
   padding: 2.6rem 0;
@@ -76,8 +94,7 @@
   text-align: center;
 }
 
-.md-typeset h1::before,
-.md-typeset h1::after {
+.md-typeset h1::before {
   content: "";
   inset: 0 auto 0 50%;
   margin-left: -50vw;
@@ -88,24 +105,12 @@
 
 .md-typeset h1::before {
   background:
-    var(--vck-mark) 0 50% / 2.4rem auto repeat-x,
-    linear-gradient(
-      115deg,
-      #e3cfff 0, #cfd8ff 9%, #f3cdf0 18%, #ffe3c4 27%, #e6fbc9 36%, #d6c4ff 45%, #c3d6ff 54%, #efc9f2 63%, #ffe0c0 72%,
-      #dffac8 81%, #dccbff 90%, #e3cfff 100%
-    )
-    0 0 / 180rem 100%;
-  background-blend-mode: soft-light, normal;
-  border-block: 1px solid rgba(29, 16, 48, 0.35);
-  box-shadow: 0 0.3rem 1rem rgba(29, 16, 48, 0.18);
-}
-
-.md-typeset h1::after {
-  background: #fff;
-  /* Fine guilloche waves run along the foil, as on the security strip of a passport. */
-  -webkit-mask: var(--vck-waves) 0 50% / 240px 120px repeat;
-  mask: var(--vck-waves) 0 50% / 240px 120px repeat;
-  opacity: 0.6;
+    var(--vck-waves) 0 0 / 120px 60px,
+    linear-gradient(115deg, var(--vck-iris-tint)) 0 0 / 180rem 100%;
+  background-blend-mode: multiply, normal;
+  -webkit-mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  opacity: 0.75;
 }
 
 /* The logo is not a section heading to link to: no permalink, which would add a line below it. */
@@ -452,7 +457,7 @@
 }
 
 /*
- * The hidden print, lit by the lamp (extra.css): the foil strip's guilloche waves across the whole section, a row of
+ * The hidden print, lit by the lamp (extra.css): the paper's guilloche waves across the whole section, a row of
  * VC-K chevrons through the steps (.vck-uv__steps::before), and the EU stars, which light up yellow as on real EU
  * documents.
  */
@@ -655,6 +660,7 @@
 
 @media screen and (max-width: 900px) {
   .md-main::before {
+    background-position-x: calc(11.5rem - 100vw); /* left edge at 100vw - 14rem */
     width: 36rem;
   }
 
