@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.data
 
+import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.OidcUserInfo
@@ -13,6 +14,8 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElement
+import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElementOrNull
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.mdl.DrivingPrivilege
 import at.asitplus.wallet.mdl.DrivingPrivilegeCode
@@ -25,6 +28,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ArraySerializer
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
@@ -32,9 +36,41 @@ import kotlinx.serialization.json.put
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
-/** [CredentialToJsonConverter] converts the data elements of an ISO mdoc from their CBOR items (RFC 8949, 6.1). */
-val CredentialToJsonConverterIsoTest by matrixSuite {
+val CredentialToJsonConverterTest by matrixSuite {
+
+    "values, e.g. of SD-JWT claims" - {
+        "dates, date-times and byte strings are converted to their string" {
+            val values = listOf(LocalDate(1990, 1, 1), Instant.parse("2026-10-22T08:15:30Z"), byteArrayOf(-5, -1))
+
+            val json = values.map { it.toJsonElementOrNull() }
+
+            json shouldBe listOf(
+                JsonPrimitive("1990-01-01"),
+                JsonPrimitive("2026-10-22T08:15:30Z"),
+                JsonPrimitive("-_8"),
+            )
+        }
+        "a type without an encoding is not converted, instead of being represented by its string" {
+            val value = UnknownValue("1")
+
+            val json = value.toJsonElementOrNull()
+            val result = catchingUnwrapped { value.toJsonElement() }
+
+            json shouldBe null
+            result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+        }
+        "a collection with an item of a type without an encoding is not converted" {
+            val value = listOf("a", UnknownValue("1"))
+
+            val result = catchingUnwrapped { value.toJsonElement() }
+
+            result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+        }
+    }
+
+    /* The data elements of an ISO mdoc are converted from their CBOR items (RFC 8949, 6.1). */
 
     suspend fun storeEntryWith(vararg values: Pair<String, CborRaw>) =
         IssuerAgent(
@@ -95,6 +131,8 @@ val CredentialToJsonConverterIsoTest by matrixSuite {
                 JsonArray(privileges.map { joseCompliantSerializer.encodeToJsonElement(it) })
     }
 }
+
+private data class UnknownValue(val value: String)
 
 @Serializable
 private data class TestMap(

@@ -5,17 +5,13 @@ import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.LibraryInitializer
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider.issueIsoMdoc
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
-import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElement
-import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElementOrNull
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.procedures.dcql.toDcqlClaimValue
 import at.asitplus.wallet.mdl.IsoSexEnum
 import at.asitplus.wallet.mdl.IsoSexEnumSerializer
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -35,24 +31,6 @@ import kotlin.time.Instant
  * `values` of a claims query.
  */
 val DCQLIsoMdocValueMatchingTest by matrixSuite {
-
-    "conversion to JSON for matching" - {
-        "dates, date-times and byte strings are converted to their string" {
-            LocalDate(1990, 1, 1).toJsonElementOrNull() shouldBe JsonPrimitive("1990-01-01")
-            Instant.parse("2026-10-22T08:15:30Z").toJsonElementOrNull() shouldBe JsonPrimitive("2026-10-22T08:15:30Z")
-            byteArrayOf(-5, -1).toJsonElementOrNull() shouldBe JsonPrimitive("-_8")
-        }
-        "a type with a registered encoder is converted by it" {
-            LibraryInitializer.registerCredentialSerializers(
-                jsonValueEncoder = { (it as? RegisteredCode)?.let { JsonPrimitive(it.code) } }
-            )
-            RegisteredCode(1).toJsonElementOrNull() shouldBe JsonPrimitive(1)
-        }
-        "a type without an encoding is not converted, instead of being represented by its string" {
-            UnknownValue("1").toJsonElementOrNull().shouldBeNull()
-            UnknownValue("1").toJsonElement() shouldBe JsonPrimitive("UnknownValue(value=1)")
-        }
-    }
 
     "conversion of data elements from their CBOR item (RFC 8949, 6.1)" - {
         fun item(value: CborRaw) = IssuerSignedItem(0u, Random.nextBytes(16), "element", value)
@@ -142,10 +120,6 @@ val DCQLIsoMdocValueMatchingTest by matrixSuite {
         }
     }
 }
-
-private data class RegisteredCode(val code: Int)
-
-private data class UnknownValue(val value: String)
 
 @Serializable
 private data class TestCode(@SerialName("code") val code: Int)

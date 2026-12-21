@@ -1,11 +1,13 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentIndex
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.SdJwtCreator.toSdJsonObject
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElement
+import at.asitplus.wallet.eupidsdjwt.PlaceOfBirthSdJwt
 import at.asitplus.wallet.lib.data.SdJwtConstants
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
@@ -22,6 +24,8 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
@@ -77,8 +81,8 @@ val SdJwtCreatorTest by matrixSuite {
 
     "nested structures with sd elements are added to the top level" {
         listOf(
-            ClaimToBeIssued("outer", uuid4(), true),
-            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4(), true)), false)
+            ClaimToBeIssued("outer", uuid4().toString(), true),
+            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4().toString(), true)), false)
         ).toSdJsonObject().apply {
             second.shouldHaveSize(2)
             first["nested"].shouldNotBeNull().jsonObject["_sd"] shouldNotBe null
@@ -94,8 +98,8 @@ val SdJwtCreatorTest by matrixSuite {
 
     "nested structures with elements are added to the top level" {
         listOf(
-            ClaimToBeIssued("outer", uuid4(), true),
-            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4(), false)), false)
+            ClaimToBeIssued("outer", uuid4().toString(), true),
+            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4().toString(), false)), false)
         ).toSdJsonObject().apply {
             second.shouldHaveSize(1)
             first["nested"].shouldNotBeNull().jsonObject["_sd"] shouldBe null
@@ -111,8 +115,8 @@ val SdJwtCreatorTest by matrixSuite {
 
     "nested sd structures with inner sd elements are not added to the top level" {
         listOf(
-            ClaimToBeIssued("outer", uuid4(), true),
-            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4(), true)), true)
+            ClaimToBeIssued("outer", uuid4().toString(), true),
+            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4().toString(), true)), true)
         ).toSdJsonObject().apply {
             second.shouldHaveSize(3)
             first["nested"] shouldBe null
@@ -128,8 +132,8 @@ val SdJwtCreatorTest by matrixSuite {
 
     "nested sd structures with inner elements are not added to the top level" {
         listOf(
-            ClaimToBeIssued("outer", uuid4(), true),
-            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4(), false)), true)
+            ClaimToBeIssued("outer", uuid4().toString(), true),
+            ClaimToBeIssued("nested", listOf(ClaimToBeIssued("inner", uuid4().toString(), false)), true)
         ).toSdJsonObject().apply {
             second.shouldHaveSize(2)
             first["nested"] shouldBe null
@@ -260,6 +264,41 @@ val SdJwtCreatorTest by matrixSuite {
         }
     }
 
+    "a claim of a custom type built with ClaimToBeIssued.of is disclosed as its JSON object" {
+        val placeOfBirth = PlaceOfBirthSdJwt(country = "AT", locality = "Graz")
+        val claims = listOf(ClaimToBeIssued.of("place_of_birth", placeOfBirth, PlaceOfBirthSdJwt.serializer()))
+
+        val sdJsonObject = claims.toSdJsonObject()
+
+        sdJsonObject.signDecodeReconstruct()["place_of_birth"] shouldBe buildJsonObject {
+            put("country", "AT")
+            put("locality", "Graz")
+        }
+    }
+
+    "an array element of a custom type built with ClaimToBeIssuedArrayElement.of is disclosed as its JSON object" {
+        val placeOfBirth = PlaceOfBirthSdJwt(country = "AT")
+        val claims = listOf(
+            ClaimToBeIssued(
+                "places",
+                listOf(ClaimToBeIssuedArrayElement.of(placeOfBirth, PlaceOfBirthSdJwt.serializer())),
+                false
+            )
+        )
+
+        val sdJsonObject = claims.toSdJsonObject()
+
+        sdJsonObject.signDecodeReconstruct()["places"] shouldBe JsonArray(listOf(buildJsonObject { put("country", "AT") }))
+    }
+
+    "a claim of a type without a JSON encoding fails, instead of being disclosed as its string" {
+        val claims = listOf(ClaimToBeIssued("place_of_birth", PlaceOfBirthSdJwt(country = "AT")))
+
+        val result = catchingUnwrapped { claims.toSdJsonObject() }
+
+        result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+    }
+
     "empty claims list produces valid SD-JWT with only _sd_alg and no _sd array" {
         emptyList<ClaimToBeIssued>().toSdJsonObject(RandomSource.Default).apply {
             second.shouldHaveSize(0)
@@ -300,4 +339,4 @@ private suspend fun Pair<JsonObject, Collection<String>>.signDecodeReconstruct()
 ).reconstructedJsonObject
 
 private fun listOfClaims(vararg claimName: String): List<ClaimToBeIssued> =
-    claimName.map { ClaimToBeIssued(it, uuid4(), true) }
+    claimName.map { ClaimToBeIssued(it, uuid4().toString(), true) }

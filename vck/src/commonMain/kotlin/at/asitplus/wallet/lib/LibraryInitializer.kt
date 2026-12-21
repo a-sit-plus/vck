@@ -11,7 +11,6 @@ import at.asitplus.signum.supreme.installSupremeMlDsa
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.CredentialMetadataRegistry
 import at.asitplus.wallet.lib.data.CredentialScheme
-import at.asitplus.wallet.lib.data.JsonCredentialSerializer
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
 
@@ -82,7 +81,8 @@ object LibraryInitializer {
      * )
      * ```
      *
-     * @param jsonValueEncoder used to describe the credential in input descriptors (Presentation Exchange)
+     * @param jsonValueEncoder unused: VC-K no longer uses registered JSON encoders. Pass a claim of an SD-JWT VC with a
+     * custom type with `ClaimToBeIssued.of(name, value, serializer)`
      * @param itemValueSerializerMap used to actually serialize and deserialize `Any` object in
      * [at.asitplus.iso.IssuerSignedItemSerializer], with `elementIdentifier` and `namespace` as the keys
      */
@@ -90,7 +90,6 @@ object LibraryInitializer {
         jsonValueEncoder: JsonValueEncoder,
         itemValueSerializerMap: IsoNamespaceToElementIdentifierToItemValueSerializerMap = mapOf(),
     ) {
-        JsonCredentialSerializer.register(jsonValueEncoder)
         itemValueSerializerMap.forEach {
             CborCredentialSerializer.register(it.value, it.key)
         }

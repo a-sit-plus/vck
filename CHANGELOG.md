@@ -324,6 +324,14 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `DeviceSignedItemListSerializer` keeps received values byte for byte, needs no registered serializer, and
       rejects a data element identifier that is no text string
     - Fix: `DeviceSignedItem.hashCode` is consistent with `equals` for byte strings
+    - BREAKING: `CredentialToJsonConverter.toJsonElement()` throws an `IllegalArgumentException` for a value of a type
+      it can not convert, also inside a collection, where it returned the value's `toString()`, and so does
+      `SelectiveDisclosureItem.fromAnyValue`. `toJsonElementOrNull()` no longer asks registered `JsonValueEncoder`s.
+      So issuing an SD-JWT VC with a claim of a custom type fails, until it is passed as a `JsonElement`, or with the
+      new `ClaimToBeIssued.of(name, value, serializer)` or `ClaimToBeIssuedArrayElement.of(value, serializer)`, which
+      encode the value with `joseCompliantSerializer`
+    - `LibraryInitializer.registerCredentialSerializers` no longer registers its `jsonValueEncoder`, which VC-K no longer
+      uses
 
 
 Release 10.0.0:

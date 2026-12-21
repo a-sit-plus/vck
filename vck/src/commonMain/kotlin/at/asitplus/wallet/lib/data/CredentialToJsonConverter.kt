@@ -70,16 +70,22 @@ object CredentialToJsonConverter {
         joseCompliantSerializer.encodeToJsonElement(verifiableCredentialJws.vc).jsonObject
 
     /**
-     * Converts any value to a [JsonElement], to be used when serializing values into JSON structures. A value of a type
-     * without a known encoding is converted to the string of [toString], see [toJsonElementOrNull].
+     * Converts a value to a [JsonElement], e.g. the value of a claim of an SD-JWT VC, see [toJsonElementOrNull] for the
+     * supported types.
+     *
+     * @throws IllegalArgumentException for a value of another type, which has no known encoding: pass such a value
+     * as a [JsonElement], e.g. with `ClaimToBeIssued.of(name, value, serializer)`
      */
-    fun Any.toJsonElement(): JsonElement = toJsonElementOrNull() ?: JsonPrimitive(toString())
+    @Throws(IllegalArgumentException::class)
+    fun Any.toJsonElement(): JsonElement = toJsonElementOrNull()
+        ?: throw IllegalArgumentException(
+            "No JSON encoding for ${this::class.simpleName}, pass it with ClaimToBeIssued.of(name, value, serializer)"
+        )
 
     /**
      * Converts a value to a [JsonElement] like [toJsonElement], or returns null if its type has no known encoding,
-     * i.e. it is neither one of the types handled here nor encoded by a [JsonCredentialSerializer]. Use this where a
-     * value must not be represented by its [toString], e.g. when matching it against the `values` of a DCQL claims
-     * query (OpenID4VP 1.0, 6.3).
+     * i.e. it is none of these: [Boolean], [Number], [String], [ByteArray] (base64url), [LocalDate], [Instant],
+     * [LocalDateOrInstant], unsigned integers, [Collection]s and [Array]s of these (item by item), and [JsonElement].
      */
     fun Any.toJsonElementOrNull(): JsonElement? = when (this) {
         is Boolean -> JsonPrimitive(this)
@@ -96,9 +102,15 @@ object CredentialToJsonConverter {
         is Collection<*> -> JsonArray(mapNotNull { it?.toJsonElement() }.toList())
         is Array<*> -> JsonArray(mapNotNull { it?.toJsonElement() }.toList())
         is JsonElement -> this
-        else -> JsonCredentialSerializer.encode(this)
+        else -> null
     }
 }
 
+/**
+ * A disclosure of [claimValue], converted to JSON by [toJsonElement].
+ *
+ * @throws IllegalArgumentException for a value of a type without a known encoding, see [toJsonElement]
+ */
+@Throws(IllegalArgumentException::class)
 fun SelectiveDisclosureItem.Companion.fromAnyValue(salt: ByteArray, claimName: String?, claimValue: Any) =
     SelectiveDisclosureItem(salt, claimName, claimValue.toJsonElement())
