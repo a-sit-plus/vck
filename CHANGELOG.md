@@ -285,6 +285,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - An mdoc with an ML-DSA device key has no device MAC, which needs an EC device key for ECDH: verifiers reject a
       device MAC for it
     - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
+- Signum 4, raw ISO element values:
+    - Add `CborToJsonConverter`, which converts a CBOR item to JSON as RFC 8949, Section 6.1 advises, with `JsonNull`
+      as the substitute value, e.g. for a map with a key that is no text string
 
 
 Release 10.0.0:
