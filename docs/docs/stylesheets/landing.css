@@ -67,6 +67,25 @@
   margin-top: 0;
 }
 
+/*
+ * Everything below the header is printed on one sheet of paper: its fine grain lies over the page, the cards and the
+ * UV section alike, and scrolls with them. Multiplied, so that it only ever darkens.
+ */
+.md-container {
+  position: relative;
+}
+
+.md-container::after {
+  background: url("../assets/images/paper-grain.svg") 0 0 / 320px 320px;
+  content: "";
+  inset: 0;
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+  pointer-events: none;
+  position: absolute;
+  z-index: 3; /* below the header (4) */
+}
+
 /* The header keeps the theme's colours, with the gold edge of a passport cover. It has a shadow only after scrolling. */
 .md-header {
   border-bottom: 2px solid #c8a65a;
