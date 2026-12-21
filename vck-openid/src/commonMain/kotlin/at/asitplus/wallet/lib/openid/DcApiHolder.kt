@@ -15,7 +15,6 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.HolderKeyResolver
-import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.agent.filterCredentials
 import at.asitplus.wallet.lib.agent.toDefaultCredentialPresentation
@@ -47,23 +46,6 @@ class DcApiHolder @JvmOverloads constructor(
      */
     private val relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator(),
 ) {
-
-    @Deprecated(
-        "keyMaterial only creates the default holder: pass the holder instead",
-        ReplaceWith(
-            "DcApiHolder(holder = holder, openId4VpHolder = openId4VpHolder, " +
-                "iso180137AnnexCHolder = iso180137AnnexCHolder, relyingPartyValidator = relyingPartyValidator)"
-        )
-    )
-    @JvmOverloads
-    constructor(
-        keyMaterial: KeyMaterial,
-        // Deprecated itself, this constructor keeps creating its default holder from keyMaterial.
-        @Suppress("DEPRECATION") holder: Holder = HolderAgent(keyMaterial),
-        openId4VpHolder: OpenId4VpHolder = OpenId4VpHolder(holder = holder),
-        iso180137AnnexCHolder: Iso180137AnnexCHolder = Iso180137AnnexCHolder(holder = holder),
-        relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator(),
-    ) : this(holder, openId4VpHolder, iso180137AnnexCHolder, relyingPartyValidator)
 
     /**
      * Validates the request and prepares credential selection. Clients can inspect the returned state, ask for user

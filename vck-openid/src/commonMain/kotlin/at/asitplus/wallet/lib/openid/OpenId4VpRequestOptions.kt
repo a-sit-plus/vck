@@ -1,14 +1,10 @@
 package at.asitplus.wallet.lib.openid
 
-import at.asitplus.data.NonEmptyList
-import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.data.validation.third_party.kotlin.collections.requireIsNotNullOrEmpty
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.ResponseMode
 import at.asitplus.openid.OpenIdConstants.VP_TOKEN
-import at.asitplus.openid.OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.TransactionData
-import at.asitplus.openid.VerifierInfo
 import at.asitplus.wallet.lib.RequestOptions
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
@@ -71,18 +67,6 @@ data class OpenId4VpRequestOptions(
     val expectedOrigins: List<String>? = null,
 
     /**
-     * OID4VP 1.0: OPTIONAL. A non-empty array of attestations about the Verifier relevant to the Credential Request.
-     * These attestations MAY include Verifier metadata, policies, trust status, or authorizations.
-     *
-     * VC-K supports only the registration certificate (WRPRC) of the relying party as such an attestation: give it in
-     * [registrationCertificate], which adds its `verifier_info` element. Elements given here are still sent.
-     */
-    @Deprecated(
-        "VC-K supports only the registration certificate (WRPRC) as verifier_info: give it in registrationCertificate"
-    )
-    val verifierInfo: NonEmptyList<VerifierInfo>? = null,
-
-    /**
      * Whether the client_id should be added to the request. Required for DC API:
      * The client_id parameter MUST be omitted in unsigned requests defined in Appendix A.3.1.
      * The client_id parameter MUST be present in signed requests defined in Appendix A.3.2, as it communicates to the
@@ -100,17 +84,6 @@ data class OpenId4VpRequestOptions(
     val verifierMetadataMode: VerifierMetadataMode = VerifierMetadataMode.AUTO,
 
     /**
-     * ISO/IEC 18013-5:2026 `euWrprc`: The CBOR-encoded, COSE-signed registration certificate (WRPRC) of the
-     * relying party, set in the [at.asitplus.iso.DocRequestInfo] of every document request of an
-     * ISO/IEC 18013-7 Annex C request, see [DcApiCreationOptions.Iso180137AnnexC].
-     */
-    @Deprecated(
-        "Give the WRPRC in registrationCertificate, for OpenID4VP and ISO/IEC 18013-7 Annex C",
-        ReplaceWith("registrationCertificate = RelyingPartyRegistrationCertificate(cwt = euWrprc)"),
-    )
-    val euWrprc: ByteArray? = null,
-
-    /**
      * The registration certificate (WRPRC) of the relying party: its JWT is sent in `verifier_info` of an OpenID4VP
      * request, its CWT in `euWrprc` of an ISO/IEC 18013-7 Annex C request, see [RelyingPartyRegistrationCertificate].
      * Requesting over a protocol without its encoding fails, instead of sending the request without the WRPRC.
@@ -119,10 +92,8 @@ data class OpenId4VpRequestOptions(
 ) : RequestOptions {
 
     init {
-        @Suppress("DEPRECATION") val credentialIds = when (presentationRequest) {
-            is DCQLRequest -> presentationRequest.dcqlQuery
-                .credentials.map { it.id.string }
-
+        val credentialIds = when (presentationRequest) {
+            is DCQLRequest -> presentationRequest.dcqlQuery.credentials.map { it.id.string }
             // Transaction Data and Verifier Info for credentials not supported for Device Retrieval
             is IsoDeviceRetrieval -> setOf()
             null -> setOf()
@@ -133,7 +104,7 @@ data class OpenId4VpRequestOptions(
             require(transactionData.all { it.credentialIds.isNotEmpty() }) {
                 "credential_ids of every transaction data must be non-empty"
             }
-            val transactionIds = transactionData.map { it.credentialIds.toList() }.flatten().toSet()
+            val transactionIds = transactionData.flatMap { it.credentialIds.toList() }.toSet()
             // OpenID4VP 1.0, 5.1: credential_ids are "each referencing a Credential requested by the Verifier that can
             // be used to authorize this transaction", so other requested credentials, e.g. optional ones, may be absent
             require(credentialIds.containsAll(transactionIds)) {
@@ -151,25 +122,7 @@ data class OpenId4VpRequestOptions(
                 }
             }
         }
-        // OpenID4VP 1.0, 5.1: credential_ids of verifier_info, if present, are "A non-empty array of strings each
-        // referencing a Credential requested by the Verifier for which the attestation is relevant"
-        @Suppress("DEPRECATION")
-        verifierInfo?.forEach { info ->
-            val infoIds = info.credentialIds ?: return@forEach
-            require(infoIds.isNotEmpty()) { "credential_ids of verifier_info must be non-empty if present" }
-            require(credentialIds.containsAll(infoIds)) {
-                "credential_ids of verifier_info reference no credential query: ${infoIds - credentialIds}"
-            }
-        }
         if (registrationCertificate != null) {
-            @Suppress("DEPRECATION")
-            require(verifierInfo.orEmpty().none { it.format.equals(REGISTRATION_CERT_FORMAT, ignoreCase = true) }) {
-                "Give the WRPRC either in registrationCertificate or in verifierInfo, not in both"
-            }
-            @Suppress("DEPRECATION")
-            require(euWrprc == null || registrationCertificate.cwt == null) {
-                "Give the CWT of the WRPRC either in registrationCertificate or in euWrprc, not in both"
-            }
             // only DC API requests may be offered over ISO/IEC 18013-7 Annex C too, see DcApiVerifier
             require(isAnyDcApi || registrationCertificate.jwt != null) {
                 "An OpenID4VP request needs the JWT of the WRPRC"
@@ -203,11 +156,5 @@ data class OpenId4VpRequestOptions(
 
     val isAnyDcApi: Boolean
         get() = responseMode == ResponseMode.DcApi || responseMode == ResponseMode.DcApiJwt
-
-    /** The `verifier_info` of an OpenID4VP request: [verifierInfo], and the element of [registrationCertificate]. */
-    internal val verifierInfoWithRegistrationCertificate: NonEmptyList<VerifierInfo>?
-        @Suppress("DEPRECATION")
-        get() = (verifierInfo.orEmpty() + listOfNotNull(registrationCertificate?.verifierInfo))
-            .takeIf { it.isNotEmpty() }?.toNonEmptyList()
 
 }

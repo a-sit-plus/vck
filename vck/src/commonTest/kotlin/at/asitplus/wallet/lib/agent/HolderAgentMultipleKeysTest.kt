@@ -155,14 +155,6 @@ val HolderAgentMultipleKeysTest by matrixSuite {
                 .message shouldBe "The credential is bound to a holder key that can't be read"
             it.first.signatures shouldBe 0
         }
-
-        test("keyMaterial of a holder with a resolver fails") {
-            shouldThrow<UnsupportedOperationException> {
-                @Suppress("DEPRECATION") // tests the deprecated keyMaterial
-                it.holder.keyMaterial
-            }
-            it.holder.holderKeyResolver shouldBe it.resolver
-        }
     }
 }
 

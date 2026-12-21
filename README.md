@@ -236,7 +236,6 @@ twice. All other parameters are those of `OpenId4VpHolder`:
 ```kotlin
 val wallet = OpenId4VpKtorHolder(
     httpClient = httpClient, // your app's Ktor HttpClient
-    keyMaterial = holderKeyMaterial,
     holder = holderAgent,
     relyingPartyValidator = RelyingPartyValidator(
         RelyingPartyTrustAnchors(accessCertificates = wrpacAnchors, registrationCertificates = wrprcAnchors),
@@ -272,7 +271,7 @@ fetch the request object and to post the response. Send their requests with your
 [OpenID4VCI](#openid4vci-credential-issuance):
 
 ```kotlin
-val holder = OpenId4VpHolder(keyMaterial = holderKeyMaterial, holder = holderAgent)
+val holder = OpenId4VpHolder(holder = holderAgent)
 val client = OpenId4VpProtocolClient(holder)
 
 val preparation = execute(client.prepareAuthorizationResponse(requestUrlFromQrOrDeepLink))
@@ -425,7 +424,10 @@ val credentialValidator = CredentialValidator(
     trustAnchors = CredentialTrustScopes(/* one CredentialTrustScope per credential type, e.g. from a LoTE */),
     statusValidator = StatusValidator(StatusListTokenResolver { uri -> fetchStatusListToken(uri) }),
 )
-val holderAgent = HolderAgent(keyMaterial = holderKeyMaterial, credentialValidator = credentialValidator)
+val holderAgent = HolderAgent(
+    holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial),
+    credentialValidator = credentialValidator,
+)
 
 val policy = ValidationPolicy(
     trust = TrustPolicy.RequireAuthorizedSigner,
@@ -510,7 +512,6 @@ val request = options.toRequestParametersFrom(
 )
 
 val dcApiHolder = DcApiHolder(
-    keyMaterial = holderKeyMaterial,
     holder = holderAgent,
     relyingPartyValidator = relyingPartyValidator,
 )

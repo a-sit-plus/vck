@@ -51,12 +51,11 @@ internal fun HolderBindingPolicy.check(
 ): CheckOutcome = when (this) {
     HolderBindingPolicy.None -> NotApplicable
     HolderBindingPolicy.RequireExpectedKey -> {
-        val expected = context.allExpectedHolderKeys
         when {
-            expected.isEmpty() ->
+            context.expectedHolderKeys.isEmpty() ->
                 Blocked(IllegalStateException("No expected holder key to check the binding against"))
             // Compared cryptographically, as the key decoded from the credential may be encoded unlike the expected one
-            holderKey != null && expected.any { it.equalsCryptographically(holderKey) } -> Passed
+            holderKey != null && context.expectedHolderKeys.any { it.equalsCryptographically(holderKey) } -> Passed
             holderKey == null && isHolderBound ->
                 Failed(IllegalArgumentException("The credential is bound to a holder key that can't be read"))
             else -> Failed(IllegalArgumentException("The credential is not bound to an expected holder key"))

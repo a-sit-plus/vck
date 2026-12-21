@@ -2,7 +2,13 @@
 
 Release 11.0.0 (unreleased):
 
-Updates to Signum 4.
+Updates to Signum 4. Removes code elements deprecated in earlier releases, most notably the holder built with a single
+`KeyMaterial`, the untyped `RequestOptionsCredential`, and Token Exchange.
+
+- Removals:
+    - Code deprecated with 10.0
+- iOS:
+    - BREAKING: Remove `HolderAgentBuilder.orderingValidator`, which had no effect
 
 
 Release 10.0.0:

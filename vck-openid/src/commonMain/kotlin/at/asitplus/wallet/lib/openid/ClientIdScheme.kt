@@ -18,9 +18,6 @@ sealed class ClientIdScheme(
     val redirectUri: String,
 ) {
 
-    @Deprecated("Removed, we're always using clientId")
-    val issuerUri: String? = null
-
     val clientId: String
         get() = when (scheme) {
             OpenIdConstants.ClientIdScheme.PreRegistered -> clientIdWithoutPrefix
@@ -142,14 +139,6 @@ sealed class ClientIdScheme(
         clientIdWithoutPrefix = clientId,
         redirectUri = redirectUri,
     ) {
-
-        @Deprecated("Use constructor without issuerUri, we're always using clientId")
-        constructor(
-            clientId: String,
-            redirectUri: String,
-            /** Optional parameter, to be used as `iss` for signed authorization requests */
-            issuerUri: String? = null
-        ) : this(clientId, redirectUri)
 
         init {
             require(!clientId.contains(":")) {

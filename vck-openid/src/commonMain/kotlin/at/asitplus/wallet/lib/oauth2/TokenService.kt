@@ -1,9 +1,6 @@
 package at.asitplus.wallet.lib.oauth2
 
 import at.asitplus.KmmResult
-import at.asitplus.catching
-import at.asitplus.openid.TokenRequestParameters
-import at.asitplus.openid.TokenResponseParameters
 import at.asitplus.signum.indispensable.josef.JsonWebKey
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm.Signature
 import at.asitplus.wallet.lib.DefaultNonceService
@@ -37,16 +34,6 @@ interface TokenService {
     )
 
     suspend fun dpopNonce() = generation.dpopNonce()
-
-    @Deprecated("Token Exchange is not supported")
-    suspend fun tokenExchange(
-        request: TokenRequestParameters,
-        expectedResource: String,
-        httpRequest: RequestInfo?,
-        validatedClientKey: JsonWebKey?,
-    ): KmmResult<TokenResponseParameters> = catching {
-        throw NotImplementedError()
-    }
 
     companion object {
         /** Build a [TokenService] combining [JwtTokenGenerationService] and [JwtTokenVerificationService]. */

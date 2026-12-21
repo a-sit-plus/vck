@@ -16,17 +16,10 @@ import kotlin.jvm.JvmInline
  *
  * A request describes what may satisfy the verifier; it does not contain the holder's choice. Match it against the
  * credential store to present candidates to the user, then call the subtype's `toCredentialPresentation` overload
- * with the selected submissions. Calling [toCredentialPresentation] without a selection asks the holder to derive a
- * default submission while creating the response.
+ * with the selected submissions.
  */
 @Serializable(with = CredentialPresentationRequestSerializer::class)
 sealed interface CredentialPresentationRequest {
-
-    @Deprecated(
-        "Use CredentialMatchingResult.toDefaultCredentialPresentation as a parameter",
-        level = DeprecationLevel.ERROR
-    )
-    fun toCredentialPresentation(): CredentialPresentation
 
     /** Credential requirements expressed as a DCQL query, as used by OpenID4VP. */
     @Serializable
@@ -35,11 +28,6 @@ sealed interface CredentialPresentationRequest {
         @SerialName(SerialNames.DCQL_QUERY)
         val dcqlQuery: DCQLQuery
     ) : CredentialPresentationRequest {
-        @Deprecated(
-            "Use CredentialMatchingResult.toDefaultCredentialPresentation as a parameter",
-            level = DeprecationLevel.ERROR
-        )
-        override fun toCredentialPresentation(): CredentialPresentation = throw NotImplementedError()
 
         fun toCredentialPresentation(
             credentialQuerySubmissions: Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>>>
@@ -60,11 +48,6 @@ sealed interface CredentialPresentationRequest {
         @SerialName(SerialNames.DEVICE_REQUEST)
         val deviceRequest: DeviceRequest
     ) : CredentialPresentationRequest {
-        @Deprecated(
-            "Use CredentialMatchingResult.toDefaultCredentialPresentation as a parameter",
-            level = DeprecationLevel.ERROR
-        )
-        override fun toCredentialPresentation(): CredentialPresentation = throw NotImplementedError()
 
         object SerialNames {
             const val DEVICE_REQUEST = "deviceRequest"

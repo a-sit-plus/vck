@@ -184,8 +184,6 @@ sealed interface RegistrationPolicy {
  * [expectedCredentialIdentifier] does not select trust anchors for a credential whose signed type differs.
  */
 data class CredentialValidationContext @JvmOverloads constructor(
-    @Deprecated("A credential may be bound to one of several expected keys: use expectedHolderKeys")
-    val expectedHolderKey: CryptoPublicKey? = null,
     /** The signed `vct`, `docType`, or VC type the credential has to carry. */
     val expectedCredentialIdentifier: String? = null,
     /**
@@ -194,17 +192,4 @@ data class CredentialValidationContext @JvmOverloads constructor(
      */
     val expectedHolderKeys: Set<CryptoPublicKey> = emptySet(),
 ) {
-    constructor(
-        expectedCredentialIdentifier: String,
-        expectedHolderKeys: Set<CryptoPublicKey>,
-    ) : this(
-        expectedHolderKey = null,
-        expectedCredentialIdentifier = expectedCredentialIdentifier,
-        expectedHolderKeys = expectedHolderKeys
-    )
-
-    /** [expectedHolderKeys] and the deprecated [expectedHolderKey]. */
-    @Suppress("DEPRECATION")
-    internal val allExpectedHolderKeys: Set<CryptoPublicKey>
-        get() = expectedHolderKeys + setOfNotNull(expectedHolderKey)
 }

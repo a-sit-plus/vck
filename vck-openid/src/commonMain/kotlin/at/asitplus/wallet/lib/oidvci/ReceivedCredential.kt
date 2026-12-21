@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.oidvci
 
 import at.asitplus.KmmResult
+import at.asitplus.catching
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.wallet.lib.agent.CredentialRenewalInfo
 import at.asitplus.wallet.lib.agent.HolderAgent
@@ -41,7 +42,8 @@ sealed interface ReceivedCredential {
      * [Decoded.proofKeys], or to no key unless [Decoded.holderBindingRequired]. A credential that could not be decoded
      * is prepared as rejected, so that it is reported like every other credential of a batch, but can never be stored.
      *
-     * Fails if [scheme] does not support the representation of the credential.
+     * Fails if [scheme] does not support the representation of the credential, or if the credential has to be bound
+     * but the keys of the proof of its request are unknown (see [CreatedProof.keys]).
      */
     suspend fun prepareCredentialStorage(
         holder: HolderAgent,
@@ -49,26 +51,24 @@ sealed interface ReceivedCredential {
         policy: ValidationPolicy,
         renewalInfo: CredentialRenewalInfo? = null,
     ): KmmResult<PreparedCredentialStorage> = when (this) {
-        is Decoded -> policy.copy(
-            holderBinding = if (holderBindingRequired) HolderBindingPolicy.RequireExpectedKey
-            else HolderBindingPolicy.RequireNoKey
-        ).let { bindingPolicy ->
-            if (!holderBindingRequired || proofKeys.isNotEmpty()) holder.prepareCredentialStorageBoundTo(
+        is Decoded -> catching {
+            // The key of the proof is unknown, e.g. for a proof creator that implements only `invoke`, see
+            // CreatedProof.keys: the holder can not know which key to expect
+            check(!holderBindingRequired || proofKeys.isNotEmpty()) {
+                "The keys of the proof are unknown, so the holder binding of the credential can not be checked"
+            }
+            holder.prepareCredentialStorageBoundTo(
                 input = input,
                 scheme = scheme,
-                policy = bindingPolicy,
+                policy = policy.copy(
+                    holderBinding = if (holderBindingRequired) HolderBindingPolicy.RequireExpectedKey
+                    else HolderBindingPolicy.RequireNoKey
+                ),
                 expectedHolderKeys = proofKeys,
                 renewalInfo = renewalInfo,
-            )
-            // The key of the proof is unknown, e.g. for a proof creator that implements only `invoke`: a holder with
-            // one key expects its key, any other holder fails, as it can not know which key to expect
-            else @Suppress("DEPRECATION") holder.prepareCredentialStorage(
-                input = input,
-                scheme = scheme,
-                policy = bindingPolicy,
-                renewalInfo = renewalInfo,
-            )
+            ).getOrThrow()
         }
+
         is Undecodable -> KmmResult.success(holder.rejectUndecodable(cause, policy, renewalInfo))
     }
 }

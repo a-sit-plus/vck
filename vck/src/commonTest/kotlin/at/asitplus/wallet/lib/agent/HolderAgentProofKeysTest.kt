@@ -95,50 +95,6 @@ val HolderAgentProofKeysTest by matrixSuite {
                 holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldBeNull()
             }
 
-            "a holder with a resolver fails to prepare a credential without being told the expected keys" {
-                val issuance = issuance()
-                val holder = HolderAgent(
-                    holderKeyResolver = resolverOf(issuance.holderKey),
-                    credentialValidator = issuance.validator(),
-                )
-
-                @Suppress("DEPRECATION") // tests the deprecated prepareCredentialStorage without expected keys
-                holder.prepareCredentialStorage(issuance.issue(representation).input(), scheme, strictPolicy)
-                    .exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
-            }
-
-            "a holder with a resolver needs no expected keys for a credential that must not be bound" {
-                val issuance = issuance()
-                val holder = HolderAgent(
-                    holderKeyResolver = resolverOf(issuance.holderKey),
-                    credentialValidator = issuance.validator(),
-                )
-
-                // Does not fail for lack of keys; the credential is bound, so its binding is rejected
-                @Suppress("DEPRECATION") // tests the RequireNoKey path of the deprecated prepareCredentialStorage
-                val prepared = holder.prepareCredentialStorage(
-                    input = issuance.issue(representation).input(),
-                    scheme = scheme,
-                    policy = strictPolicy.copy(holderBinding = HolderBindingPolicy.RequireNoKey),
-                ).getOrThrow()
-
-                prepared.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().holderBinding
-                    .shouldBeInstanceOf<CheckOutcome.Failed>()
-            }
-
-            "without proof keys, a holder with one key expects that key, as before" {
-                val issuance = issuance()
-                @Suppress("DEPRECATION") // tests the single-key default of the deprecated constructor
-                val holder = HolderAgent(issuance.holderKey, credentialValidator = issuance.validator())
-
-                @Suppress("DEPRECATION") // tests the single-key default of the deprecated prepareCredentialStorage
-                val prepared = holder.prepareCredentialStorage(issuance.issue(representation).input(), scheme, strictPolicy)
-                    .getOrThrow()
-
-                prepared.validation.report.decision shouldBe ACCEPTED
-                holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldNotBeNull()
-            }
-
             "a credential to store is bound to one of the expected keys of a holder with a resolver" {
                 val issuance = issuance()
                 val otherKey = EphemeralKeyWithoutCert()
@@ -180,29 +136,11 @@ val HolderAgentProofKeysTest by matrixSuite {
                 holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
             }
 
-            "a credential to store without expected keys fails for a holder with a resolver" {
-                val issuance = issuance()
-                val holder = HolderAgent(
-                    holderKeyResolver = resolverOf(issuance.holderKey),
-                    credentialValidator = issuance.validator(),
-                )
-                val credential = issuance.issue(representation).toStoreCredentialInput()
-
-                @Suppress("DEPRECATION") // tests the deprecated storeCredentialWithReport without expected keys
-                holder.storeCredentialWithReport(credential, strictPolicy)
-                    .exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
-                @Suppress("DEPRECATION") // tests the deprecated storeCredential without expected keys
-                holder.storeCredential(credential).exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
-                holder.storeCredentialBoundTo(credential, strictPolicy, expectedHolderKeys = emptySet()).getOrThrow()
-                    .storedEntry.shouldBeNull()
-                holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
-            }
-
             "a credential whose key has been deleted since its preparation is not stored" {
                 val issuance = issuance()
                 var known = true
                 val holder = HolderAgent(
-                    holderKeyResolver = HolderKeyResolver { bound ->
+                    holderKeyResolver = { bound ->
                         catching {
                             check(known) { "Deleted" }
                             issuance.holderKey.also { require(it.publicKey == bound) }
@@ -223,14 +161,6 @@ val HolderAgentProofKeysTest by matrixSuite {
                 holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
             }
         }
-
-    "the expected keys of a validation context include the deprecated single expected key" {
-        val first = EphemeralKeyWithoutCert().publicKey
-        val second = EphemeralKeyWithoutCert().publicKey
-
-        CredentialValidationContext(expectedHolderKey = first, expectedHolderKeys = setOf(second))
-            .allExpectedHolderKeys shouldBe setOf(first, second)
-    }
 
     // The holder key of a VC-JWT is the did:key in `sub`; a JWK thumbprint is no key binding
     "a VC-JWT bound by the did:key of an expected key is stored" {

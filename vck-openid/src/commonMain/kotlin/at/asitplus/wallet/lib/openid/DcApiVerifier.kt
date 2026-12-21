@@ -240,21 +240,6 @@ class DcApiVerifier @JvmOverloads constructor(
         )
     }
 
-    /**
-     * Creates a new authentication request for the W3C Digital Credentials API, see the overload taking
-     * [DcApiRequestOptions], which [DcApiRequestOptions.from] converts [requestOptions] to.
-     */
-    @Deprecated(
-        "Pass DcApiRequestOptions, which can hold a typed request too",
-        ReplaceWith("createAuthnRequest(DcApiRequestOptions.from(requestOptions), *creationOptions)"),
-    )
-    suspend fun createAuthnRequest(
-        requestOptions: OpenId4VpRequestOptions,
-        vararg creationOptions: DcApiCreationOptions,
-    ): KmmResult<CredentialRequestOptions> = catching {
-        createAuthnRequest(DcApiRequestOptions.from(requestOptions), *creationOptions).getOrThrow()
-    }
-
     /** The ISO `DeviceRequest` of ISO/IEC 18013-7 Annex C, see [createAuthnRequest]. */
     private fun DcApiRequestOptions.toDeviceRequest(): DeviceRequest = when (presentationRequest) {
         is DcApiPresentationRequest.Typed -> presentationRequest.presentation.toDeviceRequest()

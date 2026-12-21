@@ -1,12 +1,10 @@
 package at.asitplus.wallet.lib.openid
 
 import at.asitplus.openid.OpenIdConstants
-import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.formUrlEncode
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.lib.RequestOptionsCredential
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
@@ -207,28 +205,6 @@ val OpenId4VpIsoProtocolTest by matrixSuite {
                         .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == atomicGivenName }
                     values.first { it.first().hasDocType(scope.mdlScheme.isoDocType) }.first()
                         .issuerSignedItems.shouldHaveSingleElement { it.elementIdentifier == mdlFamilyName }
-                }
-        }
-
-        "Selective Disclosure with an mDL claims path pointer" {
-            @Suppress("DEPRECATION") // the claims path pointers of the deprecated RequestOptionsCredential
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestOptionsCredential(
-                        credentialScheme = it.mdlScheme,
-                        representation = ISO_MDOC,
-                        attributePaths = setOf(DCQLClaimsPathPointer(FAMILY_NAME))
-                    )
-                ).toDCQLRequest(),
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, Query(it.walletUrl))
-                .getOrThrow().url
-            val authnResponse = it.holderOid4vp.createAuthorizationResponse(authnRequest).getOrThrow()
-                .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
-            it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .singleAcceptedPresentation().issuerSignedItems.apply {
-                    shouldBeSingleton()
-                    shouldHaveSingleElement { it.elementIdentifier == FAMILY_NAME }
                 }
         }
     }

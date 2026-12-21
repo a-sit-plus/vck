@@ -13,7 +13,6 @@ import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.OpenIdConstants.CODE_CHALLENGE_METHOD_SHA256
 import at.asitplus.openid.OpenIdConstants.GRANT_TYPE_CODE
-import at.asitplus.openid.OpenIdConstants.TokenTypes
 import at.asitplus.openid.PushedAuthenticationResponseParameters
 import at.asitplus.openid.TokenRequestParameters
 import at.asitplus.openid.TokenResponseParameters
@@ -123,13 +122,10 @@ class OAuth2Client(
         createAuthRequest(state, authorizationDetails, scope, resource, issuerState).let {
             JarRequestParameters(
                 clientId = clientId,
-                request = signPushedAuthorizationRequest(
-                    JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST,
-                    it.copy(
-                        audience = audience,
-                        issuer = it.clientId,
-                    ),
-                    AuthenticationRequestParameters.serializer(),
+                request = signJwtFun(
+                    type = JwsContentTypeConstants.OAUTH_AUTHZ_REQUEST,
+                    payload = it.copy(audience = audience, issuer = it.clientId),
+                    serializer = AuthenticationRequestParameters.serializer(),
                 ).getOrThrow().toString()
             )
         }
@@ -176,11 +172,6 @@ class OAuth2Client(
             val transactionCode: String? = null,
         ) : AuthorizationForToken()
 
-        /** Use a [subjectToken] provided by another entity to perform Token Exchange. */
-        @Deprecated("Token Exchange is not supported")
-        data class TokenExchange(
-            val subjectToken: String,
-        ) : AuthorizationForToken()
     }
 
     /**
@@ -229,7 +220,6 @@ class OAuth2Client(
      * @param resource from RFC 8707 Resource Indicators for OAuth 2.0, in OID4VCI flows the value
      * of [IssuerMetadata.credentialIssuer]
      */
-    @Suppress("DEPRECATION")
     suspend fun createTokenRequestParameters(
         authorization: AuthorizationForToken,
         state: String? = null,
@@ -265,17 +255,6 @@ class OAuth2Client(
             redirectUrl = redirectUrl,
             clientId = clientId,
             authorizationDetails = authorizationDetails,
-            scope = scope,
-            resource = resource,
-        )
-
-        is AuthorizationForToken.TokenExchange -> TokenRequestParameters(
-            grantType = OpenIdConstants.GRANT_TYPE_TOKEN_EXCHANGE,
-            subjectToken = authorization.subjectToken,
-            subjectTokenType = TokenTypes.ACCESS_TOKEN,
-            requestedTokenType = TokenTypes.ACCESS_TOKEN,
-            redirectUrl = redirectUrl,
-            clientId = clientId,
             scope = scope,
             resource = resource,
         )

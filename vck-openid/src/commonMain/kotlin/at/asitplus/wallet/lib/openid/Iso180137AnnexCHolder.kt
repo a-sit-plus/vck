@@ -9,7 +9,6 @@ import at.asitplus.wallet.lib.agent.Holder
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
-import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -24,17 +23,6 @@ import kotlin.jvm.JvmOverloads
 class Iso180137AnnexCHolder @JvmOverloads constructor(
     private val holder: Holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert())),
 ) {
-
-    @Deprecated(
-        "keyMaterial only creates the default holder: pass the holder instead",
-        ReplaceWith("Iso180137AnnexCHolder(holder = holder)")
-    )
-    @JvmOverloads
-    constructor(
-        keyMaterial: KeyMaterial,
-        // Deprecated itself, this constructor keeps creating its default holder from keyMaterial.
-        @Suppress("DEPRECATION") holder: Holder = HolderAgent(keyMaterial),
-    ) : this(holder)
 
     /** Adapts the Annex C device request to the presentation model used by VC-K's credential matcher. */
     fun createPresentationRequest(

@@ -104,37 +104,6 @@ class VerifiablePresentationFactory private constructor(
         clock = clock,
     )
 
-    /** Signs with [keyMaterial] and the given signers, for credentials bound to [keyMaterial] only. */
-    @Deprecated(
-        "Use the constructor taking a holderKeyResolver, which signs each credential with the key it is bound to",
-        ReplaceWith(
-            "VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(keyMaterial), " +
-                    "signVerifiablePresentation = { signVerifiablePresentation }, signKeyBinding = { signKeyBinding }, " +
-                    "mdocZkEngine = mdocZkEngine, signDeviceAuthDetached = { signDeviceAuthDetached }, clock = clock)",
-            "at.asitplus.wallet.lib.agent.HolderKeyResolver",
-        )
-    )
-    @JvmOverloads
-    constructor(
-        keyMaterial: KeyMaterial,
-        signVerifiablePresentation: SignJwtFun<VerifiablePresentationJws> =
-            SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
-        signKeyBinding: SignJwtFun<KeyBindingJws> =
-            SignJwt(keyMaterial, JwsHeaderNone()),
-        mdocZkEngine: IsoMdocZkEngine = IsoMdocZkEngine(),
-        signDeviceAuthDetached: SignCoseDetachedFun<ByteArray> = SignCoseDetached(
-            keyMaterial = keyMaterial,
-            protectedHeaderModifier = CoseHeaderNone(),
-            unprotectedHeaderModifier = CoseHeaderNone()
-        ),
-        clock: Clock = Clock.System,
-    ) : this(
-        holderKeyResolver = HolderKeyResolver.single(keyMaterial),
-        signers = Signers({ signVerifiablePresentation }, { signKeyBinding }, { signDeviceAuthDetached }),
-        mdocZkEngine = mdocZkEngine,
-        clock = clock,
-    )
-
     /**
      * The key [credential] is bound to, failing if it is not holder-bound, if its key can't be read, e.g. a `cnf` with a
      * `kid`, or if the key can't be resolved.

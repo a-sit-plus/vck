@@ -154,19 +154,4 @@ data class WrpPayload(
         require(supportUris.isNotEmpty()) { "support_uri must not be empty" } // B.2.1: [1..*]
     }
 
-    @Deprecated("A WRPRC is issued for one service", ReplaceWith("serviceDescription"))
-    val srvDescription: List<List<WrpLangString>>
-        get() = listOf(serviceDescription)
-
-    @Deprecated("Several legal names may be registered", ReplaceWith("subjectLegalNames?.first()"))
-    val subjectLegalName: String?
-        get() = subjectLegalNames?.first()
-
-    @Deprecated("Several information URLs may be registered", ReplaceWith("infoUris?.first()"))
-    val infoUri: String?
-        get() = infoUris?.first()
-
-    @Deprecated("Several support URLs may be registered", ReplaceWith("supportUris.first()"))
-    val supportUri: String
-        get() = supportUris.first()
 }

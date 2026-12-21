@@ -1,6 +1,5 @@
 package at.asitplus.wallet.lib.openid
 
-import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.QCertCreationAcceptance
@@ -48,10 +47,11 @@ val OpenId4VpRequestOptionsTest by matrixSuite {
             qcHashAlgorithmOid = ObjectIdentifier("1.2.3.4"),
             credentialIds = setOf("cred-1")
         )
-        val create = { OpenId4VpRequestOptions(presentationRequest = request, transactionData = listOf(transactionData)) }
+        val create =
+            { OpenId4VpRequestOptions(presentationRequest = request, transactionData = listOf(transactionData)) }
 
         // OpenID4VP 1.0, IETF SD-JWT VC, "Transaction Data": wallets reject such requests
-        if (requireBinding) shouldNotThrowAny { val _ = create() } else shouldThrowAny { create() }
+        if (requireBinding) shouldNotThrowAny { create() } else shouldThrowAny { create() }
     }
 
     test("transaction data checks holder binding only for referenced queries") {
@@ -151,34 +151,6 @@ val OpenId4VpRequestOptionsTest by matrixSuite {
         result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
     }
 
-    "credential ids of verifier info" - {
-        val presentationRequest = CredentialPresentationRequestBuilder(
-            RequestedCredential.SdJwt(ConstantIndex.AtomicAttribute2023, id = "pid")
-        ).toDCQLRequest()
-        fun verifierInfo(credentialIds: Set<String>?) =
-            VerifierInfo(format = "jwt", data = "eyJhbGciOiJFUzI1NiJ9", credentialIds = credentialIds)
-
-        listOf(setOf("pid"), null).forEach { credentialIds ->
-            test("$credentialIds are accepted") {
-                val info = nonEmptyListOf(verifierInfo(credentialIds))
-
-                val result = runCatching { OpenId4VpRequestOptions(presentationRequest, verifierInfo = info) }
-
-                result.isSuccess shouldBe true
-            }
-        }
-
-        listOf(setOf("unknown"), setOf()).forEach { credentialIds ->
-            test("$credentialIds are rejected") {
-                val info = nonEmptyListOf(verifierInfo(credentialIds))
-
-                val result = runCatching { OpenId4VpRequestOptions(presentationRequest, verifierInfo = info) }
-
-                result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
-            }
-        }
-    }
-
     test("dc api requires dcql and expected origins") {
         shouldThrowAny {
             OpenId4VpRequestOptions(
@@ -232,31 +204,6 @@ val OpenId4VpRequestOptionsTest by matrixSuite {
                 format = OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT,
                 data = jwt.encodeToByteArray().encodeToString(Base64UrlStrict),
             )
-        }
-
-        test("is rejected next to a registration_cert in verifierInfo") {
-            shouldThrowAny {
-                OpenId4VpRequestOptions(
-                    presentationRequest = presentationRequest,
-                    verifierInfo = nonEmptyListOf(
-                        VerifierInfo(OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT, jwt)
-                    ),
-                    registrationCertificate = RelyingPartyRegistrationCertificate(jwt = jwt),
-                )
-            }
-        }
-
-        test("is rejected with its CWT next to euWrprc") {
-            shouldThrowAny {
-                @Suppress("DEPRECATION")
-                OpenId4VpRequestOptions(
-                    presentationRequest = presentationRequest,
-                    responseMode = OpenIdConstants.ResponseMode.DcApi,
-                    expectedOrigins = listOf("https://example.com"),
-                    euWrprc = cwt,
-                    registrationCertificate = RelyingPartyRegistrationCertificate(cwt = cwt),
-                )
-            }
         }
 
         test("is rejected without its JWT for an OpenID4VP request outside of the DC API") {

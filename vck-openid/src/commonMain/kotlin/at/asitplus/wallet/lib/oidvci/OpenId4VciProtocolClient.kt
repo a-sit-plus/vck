@@ -85,32 +85,6 @@ class OpenId4VciProtocolClient @JvmOverloads constructor(
     private val issuerMetadataValidator: IssuerMetadataValidator = IssuerMetadataValidator(),
 ) {
 
-    @Deprecated("Use the other constructor with re-ordered arguments")
-    constructor(
-        /**
-         * Implements OID4VCI protocol, i.e. creates credential requests with proofs of possession for the credential key
-         * material, and parses the credential responses.
-         */
-        vciClient: OpenId4VciClient,
-        /** Implements OAuth 2.0 with the authorization server, and authenticates requests to the credential issuer. */
-        oauth2Client: OAuth2ProtocolClient,
-        /**
-         * Validates signed issuer metadata, see [loadIssuerMetadata]: configure it with the anchors of the WRPAC
-         * providers, and of the WRPRC providers.
-         */
-        issuerMetadataValidator: IssuerMetadataValidator,
-    ) : this(
-        oauth2ProtocolClient = oauth2Client,
-        openId4VciClient = vciClient,
-        issuerMetadataValidator = issuerMetadataValidator
-    )
-
-    @Deprecated("Renamed to oauth2ProtocolClient, and made private")
-    val oauth2Client: OAuth2ProtocolClient get() = oauth2ProtocolClient
-
-    @Deprecated("Renamed to openId4VciClient, and made private")
-    val vciClient: OpenId4VciClient get() = openId4VciClient
-
     /**
      * Loads the [CredentialOffer] from [input], which is either a JSON-encoded credential offer, or a credential offer
      * URL with an embedded `credential_offer` (by value) or a `credential_offer_uri` (by reference).

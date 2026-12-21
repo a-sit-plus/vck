@@ -113,13 +113,6 @@ data class HolderDCQLQueryMatchingResult<Credential : Any>(
             credentials = kept.map { credentials[it] },
         )
     }
-
-    /** [toDefaultSubmission] for [dcqlQuery] instead of the query this result holds. */
-    @Deprecated("The result holds the query it matches", ReplaceWith("toDefaultSubmission()"))
-    fun toDefaultSubmission(
-        dcqlQuery: DCQLQuery,
-    ): KmmResult<Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<Credential>>>> =
-        copy(dcqlQuery = dcqlQuery).toDefaultSubmission()
 }
 
 /**

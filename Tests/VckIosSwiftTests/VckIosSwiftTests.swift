@@ -328,9 +328,6 @@ struct VckIosSwiftTests {
             proofCreators: [JwtProofCreator(keyMaterial: KotlinDefaults.ephemeralKey, clientId: testClientId)]
         )
         let client = wallet.protocolClient(clientId: "https://custom.example/wallet")
-        #expect(client.vciClient === wallet.client)
-        #expect(client.oauth2Client.oAuth2Client.clientId == "https://custom.example/wallet")
-        #expect(client.oauth2Client.oAuth2Client.redirectUrl == "https://custom.example/wallet/callback")
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [IssuerMetadataURLProtocol.self]

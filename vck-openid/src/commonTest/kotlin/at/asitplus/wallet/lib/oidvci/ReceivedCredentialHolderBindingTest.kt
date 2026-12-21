@@ -87,43 +87,39 @@ val ReceivedCredentialHolderBindingTest by matrixSuite {
             }
     }
 
-    "a credential of a proof with an unknown key is expected to be bound to the key of a holder with one key" {
+    "a credential to be bound can not be prepared without the keys of its proof" {
         val holderKey = EphemeralKeyWithoutCert()
+        val signed = SignJwt<JsonObject>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())(
+            type = JwsContentTypeConstants.SD_JWT,
+            payload = buildJsonObject {
+                put("iss", "https://issuer.example.com")
+                put("vct", AtomicAttribute2023.sdJwtType)
+                put("cnf", buildJsonObject {
+                    put("jwk", joseCompliantSerializer.encodeToJsonElement(JsonWebKey.serializer(), holderKey.jsonWebKey))
+                })
+            },
+            serializer = JsonObject.serializer(),
+        ).getOrThrow()
+        val holder = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        // e.g. from a proof creator that implements only `invoke`, see CreatedProof.keys
         val received = ReceivedCredential.Decoded(
-            input = boundSdJwtVc(holderKey),
+            input = CredentialValidationInput.SdJwtVc("${signed.jws}~"),
             proofKeys = emptySet(),
+            holderBindingRequired = true,
         )
 
-        @Suppress("DEPRECATION") // tests the fallback of the deprecated constructor for an unknown proof key
-        val single = HolderAgent(holderKey)
-        val resolving = HolderAgent(holderKeyResolver = HolderKeyResolver.single(holderKey))
+        val result = received.prepareCredentialStorage(
+            holder = holder,
+            scheme = AtomicAttribute2023,
+            policy = ValidationPolicy(
+                trust = TrustPolicy.IntegrityOnly,
+                status = StatusPolicy.Skip,
+                timeLeeway = Duration.ZERO,
+                requireTimeliness = false,
+            ),
+        )
 
-        received.prepareCredentialStorage(single, AtomicAttribute2023, lenientPolicy).getOrThrow()
-            .validation.report.decision shouldBe ValidationDecision.ACCEPTED
-        // A holder with a resolver can not know which key to expect: the caller has to say, so it fails
-        received.prepareCredentialStorage(resolving, AtomicAttribute2023, lenientPolicy)
-            .exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
+        result.exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
     }
 }
 
-private val lenientPolicy = ValidationPolicy(
-    trust = TrustPolicy.IntegrityOnly,
-    status = StatusPolicy.Skip,
-    timeLeeway = Duration.ZERO,
-    requireTimeliness = false,
-)
-
-private suspend fun boundSdJwtVc(key: EphemeralKeyWithoutCert): CredentialValidationInput.SdJwtVc {
-    val signed = SignJwt<JsonObject>(EphemeralKeyWithoutCert(), JwsHeaderCertOrJwk())(
-        type = JwsContentTypeConstants.SD_JWT,
-        payload = buildJsonObject {
-            put("iss", "https://issuer.example.com")
-            put("vct", AtomicAttribute2023.sdJwtType)
-            put("cnf", buildJsonObject {
-                put("jwk", joseCompliantSerializer.encodeToJsonElement(JsonWebKey.serializer(), key.jsonWebKey))
-            })
-        },
-        serializer = JsonObject.serializer(),
-    ).getOrThrow()
-    return CredentialValidationInput.SdJwtVc("${signed.jws}~")
-}

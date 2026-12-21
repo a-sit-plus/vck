@@ -4,7 +4,6 @@ import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.csc.api.serializers.Base64X509CertificateSerializer
 import at.asitplus.iso.IssuerSigned
-import at.asitplus.iso.sha256
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
@@ -13,7 +12,6 @@ import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.cosef.CoseSigned
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
-import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.pki.X509Certificate
 import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.data.AttributeIndex
@@ -29,13 +27,11 @@ import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
 import at.asitplus.wallet.lib.validation.ValidatedCredential
-import io.ktor.utils.io.core.toByteArray
 import io.matthewnelson.encoding.base64.Base64
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
 import kotlin.String
 
 /**
@@ -216,16 +212,6 @@ interface SubjectCredentialStore {
             is Vc -> vc.holderKey()
             is SdJwt -> sdJwt.holderKey()
             is Iso -> issuerSigned.issuerAuth.payload?.holderKey()
-        }
-
-        @Deprecated("Has been renamed to calcDcApiId() and moved to DcApiHolder")
-        @Throws(IllegalArgumentException::class)
-        fun getDcApiId(): String = when (this) {
-            is Vc -> vc.jwtId
-            is SdJwt -> sdJwt.jwtId
-                ?: joseCompliantSerializer.encodeToString(sdJwt).toByteArray().sha256().toHexString()
-
-            is Iso -> coseCompliantSerializer.encodeToByteArray(issuerSigned).sha256().toHexString()
         }
 
         companion object {
