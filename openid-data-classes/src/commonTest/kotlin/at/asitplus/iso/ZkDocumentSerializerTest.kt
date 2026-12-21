@@ -18,7 +18,6 @@ import io.kotest.matchers.equals.shouldBeEqual
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.Contextual
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
@@ -31,28 +30,20 @@ import kotlin.time.Instant
 
 val ZkDocumentSerializationTest by matrixSuite {
     fixture {
-        // Define and register namespaces used for issuer- and deviceSigned (with predefined values).
-        // In production this should be done via import `LibraryInitializer` instead.
         val namespacesWithValues = listOf(
-            uuid4().toString() to listOf<Triple<String, @Serializable Any, KSerializer<*>>>(
-                Triple(uuid4().toString(), uuid4().toString(), String.serializer()),
-                Triple(uuid4().toString(), Random.nextInt(0, 1001), Int.serializer()),
-                Triple(uuid4().toString(), Clock.System.now().truncateToSeconds(), Instant.serializer()),
+            uuid4().toString() to listOf(
+                uuid4().toString() to ElementValue.text(uuid4().toString()),
+                uuid4().toString() to ElementValue.integer(Random.nextLong(0, 1001)),
+                uuid4().toString() to ElementValue.dateTime(Clock.System.now().truncateToSeconds()),
             ),
-            uuid4().toString() to listOf<Triple<String, @Serializable Any, KSerializer<*>>>(
-                Triple(uuid4().toString(), uuid4().toString(), String.serializer()),
+            uuid4().toString() to listOf(
+                uuid4().toString() to ElementValue.text(uuid4().toString()),
             ),
-            uuid4().toString() to listOf<Triple<String, @Serializable Any, KSerializer<*>>>(
-                Triple(uuid4().toString(), uuid4().toString(), String.serializer()),
-                Triple(uuid4().toString(), Random.nextDouble(0.0, 1337.327), Double.serializer()),
+            uuid4().toString() to listOf(
+                uuid4().toString() to ElementValue.text(uuid4().toString()),
+                uuid4().toString() to ElementValue.of(Random.nextDouble(0.0, 1337.327), Double.serializer()),
             ),
         )
-        namespacesWithValues.forEach { (namespace, elementIdentifiersAndValuesAndSerializers) ->
-            CborCredentialSerializer.register(
-                serializerMap = elementIdentifiersAndValuesAndSerializers.associate { (identifier, _, serializer) -> identifier to serializer },
-                isoNamespace = namespace
-            )
-        }
 
         object {
             val docType = uuid4().toString()
@@ -61,17 +52,13 @@ val ZkDocumentSerializationTest by matrixSuite {
             val issuerSigned = namespacesWithValues.take(2).associate {
                 val (namespace, elementIdentifiersAndSerializers) = it
                 namespace to ZkSignedList(
-                    elementIdentifiersAndSerializers.map { (identifier, value, serializer) ->
-                        ZkSignedItem(identifier, value)
-                    }
+                    elementIdentifiersAndSerializers.map { ZkSignedItem(it.first, it.second) }
                 )
             }
             val deviceSigned = namespacesWithValues.takeLast(1).associate {
                 val (namespace, elementIdentifiersAndSerializers) = it
                 namespace to ZkSignedList(
-                    elementIdentifiersAndSerializers.map { (identifier, value, serializer) ->
-                        ZkSignedItem(identifier, value)
-                    }
+                    elementIdentifiersAndSerializers.map { ZkSignedItem(it.first, it.second) }
                 )
             }
             val proof = uuid4().toString().encodeToByteArray()

@@ -1,19 +1,20 @@
 package at.asitplus.wallet.lib.cbor
 
-import at.asitplus.iso.CborCredentialSerializer
 import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
+import at.asitplus.iso.FullDateSerializer
 import at.asitplus.iso.IssuerSignedList
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigestList
+import at.asitplus.iso.decodeElementValue
 import at.asitplus.iso.toIsoString
 import at.asitplus.signum.indispensable.cosef.CoseSign1
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
-import at.asitplus.wallet.mdl.MDL_NAMESPACE
 import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -26,14 +27,6 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlin.time.Instant
 
 val Iso18013SpecTest by matrixSuite {
-
-    CborCredentialSerializer.register(
-        serializerMap = mapOf(
-            "issue_date" to LocalDate.serializer(),
-            "expiry_date" to LocalDate.serializer(),
-        ),
-        isoNamespace = MDL_NAMESPACE
-    )
 
     // From ISO/IEC 18013-5:2021(E), D4.1.1, page 115
     "mdoc request" {
@@ -202,17 +195,17 @@ val Iso18013SpecTest by matrixSuite {
         val issuerSignedList = document.issuerSigned.namespaces?.get("org.iso.18013.5.1")
         issuerSignedList.shouldNotBeNull()
         issuerSignedList.findItem(0U).elementIdentifier shouldBe "family_name"
-        issuerSignedList.findItem(0U).elementValue shouldBe "Doe"
+        issuerSignedList.findItem(0U).elementValue.text() shouldBe "Doe"
         issuerSignedList.findItem(3U).elementIdentifier shouldBe "issue_date"
-        issuerSignedList.findItem(3U).elementValue shouldBe LocalDate.parse("2019-10-20")
+        issuerSignedList.findItem(3U).decodeElementValue(FullDateSerializer) shouldBe LocalDate.parse("2019-10-20")
         issuerSignedList.findItem(4U).elementIdentifier shouldBe "expiry_date"
-        issuerSignedList.findItem(4U).elementValue shouldBe LocalDate.parse("2024-10-20")
+        issuerSignedList.findItem(4U).decodeElementValue(FullDateSerializer) shouldBe LocalDate.parse("2024-10-20")
         issuerSignedList.findItem(7U).elementIdentifier shouldBe "document_number"
-        issuerSignedList.findItem(7U).elementValue shouldBe "123456789"
+        issuerSignedList.findItem(7U).elementValue.text() shouldBe "123456789"
         issuerSignedList.findItem(8U).elementIdentifier shouldBe "portrait"
-        issuerSignedList.findItem(8U).elementValue.shouldNotBeNull()
+        issuerSignedList.findItem(8U).elementValue.type shouldBe CborRaw.Type.BYTE_STRING
         issuerSignedList.findItem(9U).elementIdentifier shouldBe "driving_privileges"
-        issuerSignedList.findItem(9U).elementValue.shouldNotBeNull()
+        issuerSignedList.findItem(9U).elementValue.type shouldBe CborRaw.Type.ARRAY
 
         val mso = document.issuerSigned.issuerAuth.payload!!
 

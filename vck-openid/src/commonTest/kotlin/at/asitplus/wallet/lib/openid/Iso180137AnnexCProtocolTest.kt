@@ -13,10 +13,12 @@ import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.FullDateSerializer
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
+import at.asitplus.iso.decodeElementValue
 import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
 import at.asitplus.openid.OpenIdConstants
@@ -266,9 +268,9 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 result.shouldBeInstanceOf<Iso180137AnnexCWrapper>().acceptedDocuments().shouldBeSingleton().first()
                     .issuerSignedItems.apply {
                         firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
-                            .shouldNotBeNull().elementValue shouldBe "Susanne"
+                            .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
                         firstOrNull { it.elementIdentifier == CLAIM_DATE_OF_BIRTH }
-                            .shouldNotBeNull().elementValue shouldBe LocalDate(1990, 1, 1)
+                            .shouldNotBeNull().decodeElementValue(FullDateSerializer) shouldBe LocalDate(1990, 1, 1)
                     }
                 result.validationReport.decision shouldBe ValidationDecision.ACCEPTED
                 result.presentationValidations.shouldBeSingleton().first().presentation
@@ -295,7 +297,7 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                         validationReport.decision shouldBe ValidationDecision.ACCEPTED
                         acceptedDocuments().shouldBeSingleton().first().issuerSignedItems
                             .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
-                            .shouldNotBeNull().elementValue shouldBe "Susanne"
+                            .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
                     }
             }
 

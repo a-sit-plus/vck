@@ -48,11 +48,15 @@ object CredentialToJsonConverter {
         is ValidatedCredential.IsoMdoc -> credential.issuerSigned.toJsonObject()
     }
 
+    /**
+     * The data elements by namespace, each value converted from its CBOR item by [CborToJsonConverter], as for DCQL
+     * value matching (OpenID4VP 1.0, 6.3).
+     */
     private fun IssuerSigned.toJsonObject() = buildJsonObject {
         namespaces?.forEach {
             put(it.key, buildJsonObject {
                 it.value.entries.map { it.value }.forEach { value ->
-                    put(value.elementIdentifier, value.elementValue.toJsonElement())
+                    put(value.elementIdentifier, CborToJsonConverter.toJsonElement(value.elementValue))
                 }
             })
         }

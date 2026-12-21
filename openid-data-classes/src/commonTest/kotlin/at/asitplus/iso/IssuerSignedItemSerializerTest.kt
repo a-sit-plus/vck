@@ -4,22 +4,23 @@ import at.asitplus.iso.IssuerSignedItem.Companion.PROP_DIGEST_ID
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_ELEMENT_ID
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_ELEMENT_VALUE
 import at.asitplus.iso.IssuerSignedItem.Companion.PROP_RANDOM
+import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.testballoon.matrix.fixture
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.LocalDateOrInstant
 import at.asitplus.wallet.lib.data.LocalDateOrInstantSerializer
 import com.benasher44.uuid.uuid4
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.base16.Base16
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.decodeFromHexString
@@ -39,87 +40,55 @@ val IssuerSignedItemSerializerTest by matrixSuite {
         }
     } - {
 
-        test("serialization with String (unregistered)") {
+        listOf(
+            "text" to ElementValue.text(uuid4().toString()),
+            "integer" to ElementValue.integer(Random.nextLong()),
+            "boolean" to ElementValue.bool(Random.nextBoolean()),
+            "byte string" to ElementValue.bytes(Random.nextBytes(32)),
+            "map" to ElementValue.of(RegisteredValue(uuid4().toString(), Random.nextInt()), RegisteredValue.serializer()),
+        ).forEach { (name, value) ->
+            test("serialization with a $name") {
+                val item = IssuerSignedItem(
+                    digestId = Random.nextUInt(),
+                    random = Random.nextBytes(16),
+                    elementIdentifier = it.elementId,
+                    elementValue = value,
+                )
+
+                val serialized = coseCompliantSerializer
+                    .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
+
+                serialized shouldContain "elementValue".toHex() + value.encoded.toHexString()
+                coseCompliantSerializer
+                    .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
+                    .shouldBe(item)
+            }
+        }
+
+        test("serialization with a date-time, tagged") {
             val item = IssuerSignedItem(
                 digestId = Random.nextUInt(),
                 random = Random.nextBytes(16),
                 elementIdentifier = it.elementId,
-                elementValue = uuid4().toString(),
+                elementValue = ElementValue.dateTime(Instant.fromEpochSeconds(Clock.System.now().epochSeconds)),
             )
+
             val serialized = coseCompliantSerializer
                 .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
-                .uppercase()
-                .shouldNotContain("d903ec")
-                .shouldNotBeNull()
 
+            //                                                   tag(0)  text(20)
+            serialized shouldContain "elementValue".toHex() + "c0" + "74"
             coseCompliantSerializer
                 .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
                 .shouldBe(item)
         }
 
-        test("serialization with Long (unregistered)") {
+        test("serialization with a full-date, tagged") {
             val item = IssuerSignedItem(
                 digestId = Random.nextUInt(),
                 random = Random.nextBytes(16),
                 elementIdentifier = it.elementId,
-                elementValue = Random.nextLong(),
-            )
-            val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
-                .uppercase()
-                .shouldNotContain("d903ec")
-                .shouldNotBeNull()
-
-            coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
-                .shouldBe(item)
-        }
-
-        test("serialization with Boolean (unregistered)") {
-            val item = IssuerSignedItem(
-                digestId = Random.nextUInt(),
-                random = Random.nextBytes(16),
-                elementIdentifier = it.elementId,
-                elementValue = Random.nextBoolean(),
-            )
-            val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
-                .uppercase()
-                .shouldNotContain("d903ec")
-                .shouldNotBeNull()
-
-            coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
-                .shouldBe(item)
-        }
-
-        test("serialization with Instant (registered)") {
-            CborCredentialSerializer.register(mapOf(it.elementId to Instant.serializer()), it.namespace)
-            val item = IssuerSignedItem(
-                digestId = Random.nextUInt(),
-                random = Random.nextBytes(16),
-                elementIdentifier = it.elementId,
-                elementValue = Clock.System.now(),
-            )
-
-            val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
-                .shouldContain(
-                    //                     tag(0)  text(...)
-                    "elementValue".toHex() + "c0" + "78"
-                ).shouldNotBeNull()
-
-            coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
-                .shouldBe(item)
-        }
-
-        test("serialization with Instant (unregistered), tagged as a date-time") {
-            val item = IssuerSignedItem(
-                digestId = Random.nextUInt(),
-                random = Random.nextBytes(16),
-                elementIdentifier = it.elementId,
-                elementValue = Clock.System.now(),
+                elementValue = ElementValue.fullDate(LocalDate(1990, 1, 1)),
             )
 
             val serialized = coseCompliantSerializer
@@ -127,17 +96,21 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             val parsed = coseCompliantSerializer
                 .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
 
-            //                                                   tag(0)  text(...)
-            serialized shouldContain "elementValue".toHex() + "c0" + "78"
+            //                                                   tag(1004)  text(10)
+            serialized shouldContain "elementValue".toHex() + "d903ec" + "6a"
             parsed shouldBe item
+            parsed.decodeElementValue(FullDateSerializer) shouldBe LocalDate(1990, 1, 1)
         }
 
-        test("serialization with LocalDate (unregistered), tagged as a full-date") {
+        test("serialization with LocalDateOrInstant, tagged by the type of its date") {
             val item = IssuerSignedItem(
                 digestId = Random.nextUInt(),
                 random = Random.nextBytes(16),
                 elementIdentifier = it.elementId,
-                elementValue = LocalDate(1990, 1, 1),
+                elementValue = ElementValue.of(
+                    LocalDateOrInstant.LocalDate(LocalDate(1990, 1, 1)),
+                    LocalDateOrInstantSerializer
+                ),
             )
 
             val serialized = coseCompliantSerializer
@@ -150,26 +123,7 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             parsed shouldBe item
         }
 
-        test("serialization with LocalDateOrInstant (registered), tagged by the type of its date") {
-            CborCredentialSerializer.register(mapOf(it.elementId to LocalDateOrInstantSerializer), it.namespace)
-            val item = IssuerSignedItem(
-                digestId = Random.nextUInt(),
-                random = Random.nextBytes(16),
-                elementIdentifier = it.elementId,
-                elementValue = LocalDateOrInstant.LocalDate(LocalDate(1990, 1, 1)),
-            )
-
-            val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
-            val parsed = coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
-
-            //                                                   tag(1004)  text(10)
-            serialized shouldContain "elementValue".toHex() + "d903ec" + "6a"
-            parsed shouldBe item
-        }
-
-        test("deserialization keeps an untagged date (unregistered) as a String, as only a tag makes it a date") {
+        test("deserialization keeps an untagged date as a text string, which is no full-date") {
             val serialized = cborMap(
                 cbor(PROP_DIGEST_ID) to cbor(1L),
                 cbor(PROP_RANDOM) to cbor(Random.nextBytes(16)),
@@ -180,32 +134,13 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             val parsed = coseCompliantSerializer
                 .decodeFromByteArray(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
 
-            parsed.elementValue shouldBe "1990-01-01"
+            parsed.elementValue shouldBe ElementValue.text("1990-01-01")
+            parsed.decodeElementValueOrNull(FullDateSerializer) shouldBe null
+            catchingUnwrapped { parsed.decodeElementValue(FullDateSerializer) }
+                .exceptionOrNull().shouldBeInstanceOf<SerializationException>()
         }
 
-        test("serialization with LocalDate (registered)") {
-            CborCredentialSerializer.register(mapOf(it.elementId to LocalDate.serializer()), it.namespace)
-            val item = IssuerSignedItem(
-                digestId = Random.nextUInt(),
-                random = Random.nextBytes(16),
-                elementIdentifier = it.elementId,
-                elementValue = LocalDate.fromEpochDays(Random.nextInt(32768))
-            )
-
-            val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
-                .shouldContain(
-                    //                      tag(1004)  text(10)
-                    "elementValue".toHex() + "d903ec" + "6a"
-                ).shouldNotBeNull()
-
-            coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
-                .shouldBe(item)
-        }
-
-        test("deserialization with a registered value before its element identifier") {
-            CborCredentialSerializer.register(mapOf(it.elementId to RegisteredValue.serializer()), it.namespace)
+        test("deserialization with a value before its element identifier") {
             val value = RegisteredValue(name = uuid4().toString(), count = Random.nextInt())
             val random = Random.nextBytes(16)
             val digestId = Random.nextUInt()
@@ -216,14 +151,67 @@ val IssuerSignedItemSerializerTest by matrixSuite {
 
             val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItemSerializer(it.namespace, ""), serialized)
 
-            parsed shouldBe IssuerSignedItem(digestId, random, it.elementId, value)
+            parsed shouldBe IssuerSignedItem(digestId, random, it.elementId, ElementValue.of(value, RegisteredValue.serializer()))
+            parsed.decodeElementValue(RegisteredValue.serializer()) shouldBe value
+        }
+
+        test("deserialization without a namespace") {
+            val item = IssuerSignedItem(
+                digestId = Random.nextUInt(),
+                random = Random.nextBytes(16),
+                elementIdentifier = it.elementId,
+                elementValue = ElementValue.of(RegisteredValue(uuid4().toString(), 1), RegisteredValue.serializer()),
+            )
+            val serialized = coseCompliantSerializer
+                .encodeToByteArray(IssuerSignedItemSerializer(it.namespace, it.elementId), item)
+
+            val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItemSerializer("", ""), serialized)
+
+            parsed shouldBe item
+        }
+
+        listOf(
+            //                                   uint(1) in 8 bytes, not preferred
+            "a value in a non-preferred encoding" to "1b0000000000000001",
+            //                                   tag(55799) [_ "a", tag(65535) h'01']
+            "a value with tags unknown to VC-K" to "d9d9f79f6161d9ffff4101ff",
+        ).forEach { (name, valueHex) ->
+            test("$name is decoded and encoded again byte for byte") {
+                val serialized = cborMap(
+                    cbor(PROP_DIGEST_ID) to cbor(1L),
+                    cbor(PROP_RANDOM) to cbor(Random.nextBytes(16)),
+                    cbor(PROP_ELEMENT_ID) to cbor(it.elementId),
+                    cbor(PROP_ELEMENT_VALUE) to valueHex.hexToByteArray(),
+                )
+
+                val parsed = coseCompliantSerializer
+                    .decodeFromByteArray(IssuerSignedItemSerializer(it.namespace, it.elementId), serialized)
+
+                parsed.elementValue.encoded.toHexString() shouldBe valueHex
+                coseCompliantSerializer
+                    .encodeToByteArray(IssuerSignedItemSerializer(it.namespace, it.elementId), parsed)
+                    .shouldBe(serialized)
+            }
+        }
+
+        test("decodeElementValue ignores a tag the serializer does not declare") {
+            val item = IssuerSignedItem(
+                digestId = 1u,
+                random = Random.nextBytes(16),
+                elementIdentifier = it.elementId,
+                elementValue = ElementValue.text("https://example.com").tagged(32uL),
+            )
+
+            val decoded = item.decodeElementValue(String.serializer())
+
+            decoded shouldBe "https://example.com"
         }
     }
 }
 
 private fun String.toHex(): String = encodeToByteArray().encodeToString(Base16()).lowercase()
 
-/** A complex element value, to register in [CborCredentialSerializer]. */
+/** A complex element value, a CBOR map. */
 @Serializable
 internal data class RegisteredValue(
     @SerialName("name") val name: String,

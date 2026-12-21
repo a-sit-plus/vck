@@ -376,6 +376,6 @@ object DummyCredentialDataProvider {
             digestId = digestId,
             random = Random.nextBytes(16),
             elementIdentifier = name,
-            elementValue = value
+            elementValue = testElementValue(value)
         )
 }

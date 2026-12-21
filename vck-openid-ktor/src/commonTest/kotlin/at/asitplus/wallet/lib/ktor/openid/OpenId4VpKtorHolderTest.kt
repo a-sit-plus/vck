@@ -3,7 +3,9 @@ package at.asitplus.wallet.lib.ktor.openid
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.openid.AuthenticationResponseParameters
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.JarRequestParameters
@@ -839,7 +841,14 @@ private fun Map.Entry<DCQLClaimsPathPointer, Any>.toClaimToBeIssued(): ClaimToBe
     ClaimToBeIssued(key.getFirstName(), value)
 
 private fun Map.Entry<DCQLClaimsPathPointer, Any>.toIssuerSignedItem(digestId: UInt): IssuerSignedItem =
-    IssuerSignedItem(digestId, Random.nextBytes(16), key.getFirstName(), value)
+    IssuerSignedItem(digestId, Random.nextBytes(16), key.getFirstName(), value.toElementValue())
+
+/** The ISO mdoc data element value of the attribute values these tests issue. */
+private fun Any.toElementValue(): CborRaw = when (this) {
+    is String -> ElementValue.text(this)
+    is Boolean -> ElementValue.bool(this)
+    else -> throw IllegalArgumentException("No element value for ${this::class}")
+}
 
 
 private fun AuthnResponseResult.containsAllAttributes(expectedAttributes: Map<DCQLClaimsPathPointer, String>): Boolean =
@@ -868,7 +877,7 @@ private fun SelectiveDisclosureItem.matchesAttribute(attribute: Map.Entry<DCQLCl
     claimName == attribute.key.getFirstName() && claimValue.jsonPrimitive.content == attribute.value
 
 private fun IssuerSignedItem.matchesAttribute(attribute: Map.Entry<DCQLClaimsPathPointer, String>): Boolean =
-    elementIdentifier == attribute.key.getFirstName() && elementValue.toString() == attribute.value
+    elementIdentifier == attribute.key.getFirstName() && elementValue == ElementValue.text(attribute.value)
 
 private fun DCQLClaimsPathPointer.getFirstName(): String =
     (segments.first() as NameSegment).name

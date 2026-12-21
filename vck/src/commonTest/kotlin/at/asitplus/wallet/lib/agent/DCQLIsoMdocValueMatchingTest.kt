@@ -1,6 +1,8 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.LibraryInitializer
@@ -15,20 +17,17 @@ import at.asitplus.wallet.mdl.IsoSexEnum
 import at.asitplus.wallet.mdl.IsoSexEnumSerializer
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.random.Random
 import kotlinx.datetime.LocalDate
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.builtins.ByteArraySerializer
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.time.Instant
 
 /**
@@ -55,41 +54,51 @@ val DCQLIsoMdocValueMatchingTest by matrixSuite {
         }
     }
 
-    "conversion of data elements with their CBOR serializer" - {
-        LibraryInitializer.registerCredentialSerializers(
-            jsonValueEncoder = {
-                when (it) {
-                    is TestCode -> JsonPrimitive("CODE_${it.code}")
-                    is CborOnlyValue -> JsonPrimitive("display")
-                    else -> null
-                }
-            },
-            itemValueSerializerMap = mapOf(
-                TEST_NAMESPACE to mapOf(
-                    "code" to TestCodeSerializer,
-                    "cbor_only" to CborOnlyValueSerializer,
-                    "portrait" to ByteArraySerializer(),
-                    "sex" to IsoSexEnumSerializer,
-                )
-            ),
-        )
-        fun item(elementIdentifier: String, value: Any) =
-            IssuerSignedItem(0u, Random.nextBytes(16), elementIdentifier, value)
+    "conversion of data elements from their CBOR item (RFC 8949, 6.1)" - {
+        fun item(value: CborRaw) = IssuerSignedItem(0u, Random.nextBytes(16), "element", value)
 
-        "a scheme-specific type is encoded like its CBOR item, not by its display encoder" {
-            item("code", TestCode(1)).toDcqlClaimValue(TEST_NAMESPACE) shouldBe JsonPrimitive(1)
+        "the mDL sex is its integer code" {
+            val item = item(ElementValue.of(IsoSexEnum.FEMALE, IsoSexEnumSerializer))
+
+            val json = item.toDcqlClaimValue()
+
+            json shouldBe JsonPrimitive(IsoSexEnum.FEMALE.code)
         }
-        "the mDL sex is encoded as its integer code" {
-            item("sex", IsoSexEnum.FEMALE).toDcqlClaimValue(TEST_NAMESPACE) shouldBe JsonPrimitive(IsoSexEnum.FEMALE.code)
+        "a date-time is its text exactly as issued, also with an offset and fractional seconds" {
+            val item = item(ElementValue.text("2024-01-01T10:00:00.5+01:00").tagged(0uL))
+
+            val json = item.toDcqlClaimValue()
+
+            json shouldBe JsonPrimitive("2024-01-01T10:00:00.5+01:00")
+            json shouldNotBe JsonPrimitive(Instant.parse("2024-01-01T10:00:00.5+01:00").toString())
         }
-        "a serializer that can not encode to JSON falls back to the registered encoder" {
-            item("cbor_only", CborOnlyValue).toDcqlClaimValue(TEST_NAMESPACE) shouldBe JsonPrimitive("display")
+        "a full-date is its text" {
+            val item = item(ElementValue.fullDate(LocalDate(1990, 1, 1)))
+
+            val json = item.toDcqlClaimValue()
+
+            json shouldBe JsonPrimitive("1990-01-01")
         }
-        "a byte string stays base64url, although its serializer would encode an array" {
-            item("portrait", byteArrayOf(-5, -1)).toDcqlClaimValue(TEST_NAMESPACE) shouldBe JsonPrimitive("-_8")
+        "a byte string is base64url" {
+            val item = item(ElementValue.bytes(byteArrayOf(-5, -1)))
+
+            val json = item.toDcqlClaimValue()
+
+            json shouldBe JsonPrimitive("-_8")
         }
-        "a value without any JSON value is null" {
-            item("unknown", UnknownValue("1")).toDcqlClaimValue(TEST_NAMESPACE) shouldBe JsonNull
+        "a map is an object, no longer the base64url of its bytes" {
+            val item = item(ElementValue.of(TestCode(1), TestCode.serializer()))
+
+            val json = item.toDcqlClaimValue()
+
+            json shouldBe buildJsonObject { put("code", 1) }
+        }
+        "a map with an integer key is null, as its conversion is not clearly defined" {
+            val item = item(CborRaw.deserialize(byteArrayOf(0xa1.toByte(), 0x01, 0x02)))
+
+            val json = item.toDcqlClaimValue()
+
+            json shouldBe JsonNull
         }
     }
 
@@ -138,29 +147,5 @@ private data class RegisteredCode(val code: Int)
 
 private data class UnknownValue(val value: String)
 
-private const val TEST_NAMESPACE = "at.a-sit.wallet.dcql-value-matching-test"
-
-private data class TestCode(val code: Int)
-
-/** Encodes like a CBOR integer, as e.g. `IsoSexEnumSerializer` does. */
-private object TestCodeSerializer : KSerializer<TestCode> {
-    override val descriptor = PrimitiveSerialDescriptor("TestCode", PrimitiveKind.INT)
-    override fun serialize(encoder: Encoder, value: TestCode) = encoder.encodeInt(value.code)
-    override fun deserialize(decoder: Decoder) = TestCode(decoder.decodeInt())
-}
-
-private object CborOnlyValue
-
-/** Refuses to encode to JSON, like a serializer relying on features of CBOR. */
-private object CborOnlyValueSerializer : KSerializer<CborOnlyValue> {
-    override val descriptor = PrimitiveSerialDescriptor("CborOnlyValue", PrimitiveKind.INT)
-    override fun serialize(encoder: Encoder, value: CborOnlyValue) {
-        if (encoder is JsonEncoder) throw SerializationException("CBOR only")
-        encoder.encodeInt(0)
-    }
-    override fun deserialize(decoder: Decoder): CborOnlyValue {
-        val _ = decoder.decodeInt() // consumes the encoded value
-        return CborOnlyValue
-    }
-}
-
+@Serializable
+private data class TestCode(@SerialName("code") val code: Int)

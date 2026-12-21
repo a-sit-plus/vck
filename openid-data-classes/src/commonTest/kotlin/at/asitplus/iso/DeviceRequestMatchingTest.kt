@@ -24,7 +24,7 @@ private fun item(name: String, digestId: UInt) = IssuerSignedItem(
     digestId = digestId,
     random = Random.nextBytes(16),
     elementIdentifier = name,
-    elementValue = "value of $name",
+    elementValue = ElementValue.text("value of $name"),
 )
 
 /** An mdoc of [docType] with the issuer-signed data elements [names] and [authorityKeyIdentifiers]. */

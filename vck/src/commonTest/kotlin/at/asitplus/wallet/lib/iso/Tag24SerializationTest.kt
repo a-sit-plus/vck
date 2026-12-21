@@ -10,6 +10,7 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerAuthSerializer
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
@@ -269,7 +270,7 @@ private suspend fun issuerAuth() = withoutTag24 {
 }.received()
 
 private fun issuerSignedItem() = generateSequence {
-    IssuerSignedItem(0u, Random.nextBytes(16), "identifier", "value")
+    IssuerSignedItem(0u, Random.nextBytes(16), "identifier", ElementValue.text("value"))
 }.first { item ->
     // Exclude accidental tag bytes in the unwrapped data before testing the added tag.
     val serialized = coseCompliantSerializer.encodeToByteArray(

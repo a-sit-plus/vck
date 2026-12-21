@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib
 
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.IssuerSignedList
 import at.asitplus.iso.IssuerSignedListSerializer
@@ -95,7 +96,7 @@ val LibraryInitializerTest by matrixSuite {
                         digestId = 1u,
                         random = Random.nextBytes(16),
                         elementIdentifier = elementId,
-                        elementValue = MockIssuerSignedValue("round-trip"),
+                        elementValue = ElementValue.of(MockIssuerSignedValue("round-trip"), MockIssuerSignedValue.serializer()),
                     )
                 )
             )

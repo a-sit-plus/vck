@@ -1,7 +1,8 @@
 package at.asitplus.wallet.lib.agent
 
-import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.iso.FullDateSerializer
 import at.asitplus.iso.MobileSecurityObject
+import at.asitplus.iso.decodeElementValue
 import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
@@ -18,7 +19,6 @@ import io.kotest.matchers.maps.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.datetime.LocalDate
-import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
@@ -33,14 +33,6 @@ import kotlinx.serialization.json.JsonElement
 val StoreEntryLegacyFixturesTest by matrixSuite {
 
     fun fixture(name: String) = Resource("storeentry-legacy/$name").readText()
-
-    CborCredentialSerializer.register(
-        mapOf(
-            ConstantIndex.AtomicAttribute2023.CLAIM_PORTRAIT to ByteArraySerializer(),
-            ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH to LocalDate.serializer(),
-        ),
-        ConstantIndex.AtomicAttribute2023.isoNamespace
-    )
 
     "VC is decoded, its JWS verifies with its issuer certificate, and it is encoded to the same JSON" {
         val stored = fixture("vc.json")
@@ -79,5 +71,21 @@ val StoreEntryLegacyFixturesTest by matrixSuite {
             ).isSuccess shouldBe true
             Json.parseToJsonElement(joseCompliantSerializer.encodeToString(entry)) shouldBe Json.parseToJsonElement(stored)
         }
+    }
+
+    "ISO mDoc iso.json keeps its data element values as issued, without any registered serializer" {
+        val stored = fixture("iso.json")
+
+        val entry = joseCompliantSerializer.decodeFromString<SubjectCredentialStore.StoreEntry.Iso>(stored)
+
+        val items = entry.issuerSigned.namespaces.shouldNotBeNull()
+            .getValue(ConstantIndex.AtomicAttribute2023.isoNamespace).entries.associate {
+                it.value.elementIdentifier to it.value
+            }
+        items.getValue(ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME).elementValue.text() shouldBe "Susanne"
+        items.getValue(ConstantIndex.AtomicAttribute2023.CLAIM_FAMILY_NAME).elementValue.text() shouldBe "Meier"
+        items.getValue(ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH)
+            .decodeElementValue(FullDateSerializer) shouldBe LocalDate(1990, 1, 1)
+        items.getValue(ConstantIndex.AtomicAttribute2023.CLAIM_PORTRAIT).elementValue.bytes().size shouldBe 32
     }
 }

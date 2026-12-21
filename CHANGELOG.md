@@ -293,6 +293,32 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Add `FullDateSerializer` and `DateTimeSerializer` for `LocalDate` and `Instant`. In CBOR they write and require
       exactly tag 1004 (full-date) and tag 0 (date-time), and reject an untagged text string; in JSON they use a plain
       string
+    - BREAKING: `Item.elementValue`, `IssuerSignedItem.elementValue` and `ZkSignedItem.elementValue` are `CborRaw`:
+      the data element value as encoded, byte for byte and with its tags. They used to be `Any`, typed by the
+      serializers registered with `CborCredentialSerializer`, or by their CBOR type. Items compare their values by
+      their encoding
+        - Decode a value with `item.decodeElementValue(serializer)` (or `decodeElementValueOrNull`), e.g. with
+          `FullDateSerializer` or a serializer of `EuPidItemValueSerializerMap`, or read a simple value with
+          `elementValue.text()`, `long()`, `bool()` or `bytes()`. Decoding verifies the tags a serializer declares
+          (`@ValueTags`), and ignores others
+        - Build a value with `ElementValue`, e.g. `IssuerSignedItem(digestId, random, "birth_date",
+          ElementValue.fullDate(date))`
+        - `toString()` shows the value in CBOR diagnostic notation, e.g. `1004("1990-01-01")`
+    - `IssuerSignedItemSerializer` and `ZkSignedItemSerializer` no longer need a registered serializer to encode a
+      value, and decode an item without a namespace
+    - BREAKING: Remove `ZkSignedItemSerializer.serializeElementValue`; use `elementValue.encoded`
+    - Behavior change: DCQL value matching converts the CBOR item of an ISO mdoc data element with
+      `CborToJsonConverter`, no longer its decoded value with the registered serializer or `JsonValueEncoder`
+      (OpenID4VP 1.0, 6.3):
+        - A date-time matches only its text exactly as issued, e.g. with its offset and fractional seconds
+        - A bignum matches the base64url string of its byte string
+        - A map or array is converted to JSON; it no longer becomes the base64url string of its bytes
+        - An enum such as `IsoSexEnum` is its CBOR integer
+        - A floating-point number is still compared as a JSON number, so `18.0` does not match the integer `18`
+    - Behavior change: `CredentialToJsonConverter.toJsonElement` converts the data elements of an ISO mdoc the same
+      way, e.g. for display and validation reports. So the mDL `sex` is its integer code, where it was the string of
+      the enum, a date-time is its text as issued, and a map without a registered serializer is an object, where it
+      was the base64url string of its bytes. `DrivingPrivilege`s convert to the same JSON as before
 
 
 Release 10.0.0:

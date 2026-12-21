@@ -4,6 +4,7 @@ import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
@@ -195,7 +196,7 @@ val LongfellowBackendTest by matrixSuite {
                                 digestId = 0U,
                                 random = ByteArray(16) { it.toByte() },
                                 elementIdentifier = EuPidDataElements.GIVEN_NAME,
-                                elementValue = givenName,
+                                elementValue = ElementValue.text(givenName),
                             )
                         ),
                         expiration = Clock.System.now().plus(120.minutes).truncateToSeconds(),
@@ -552,7 +553,7 @@ private fun assertZkDeviceResponse(
         ?.single()
         ?.apply {
             elementIdentifier shouldBe EuPidDataElements.GIVEN_NAME
-            elementValue.toString() shouldBe givenName
+            elementValue.text() shouldBe givenName
         }
         .shouldNotBeNull()
 

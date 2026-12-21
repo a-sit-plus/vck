@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.cbor
 
-import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceKeyInfo
@@ -51,13 +51,12 @@ val DocumentSerializationTest by matrixSuite {
     } - {
 
         test("document serialization with ByteArray") {
-            CborCredentialSerializer.register(mapOf(it.elementId to ByteArraySerializer()), it.namespace)
             val digestId = 13u
             val item = IssuerSignedItem(
                 digestId = digestId,
                 random = Random.Default.nextBytes(16),
                 elementIdentifier = it.elementId,
-                elementValue = Random.Default.nextBytes(32),
+                elementValue = ElementValue.bytes(Random.Default.nextBytes(32)),
             )
             val mso = MobileSecurityObject(
                 parsedVersion = Version(1, 0),

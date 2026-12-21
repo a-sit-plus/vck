@@ -9,6 +9,7 @@ import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.serializeOrigin
 import at.asitplus.iso.sha256
@@ -500,7 +501,7 @@ private fun isoCredential(
                 digestId = 0U,
                 random = Random.nextBytes(16),
                 elementIdentifier = elementIdentifier,
-                elementValue = elementValue,
+                elementValue = ElementValue.text(elementValue),
             )
         ),
         expiration = Clock.System.now() + 10.minutes,

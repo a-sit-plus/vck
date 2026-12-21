@@ -8,6 +8,7 @@ import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.Document
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
@@ -238,7 +239,6 @@ class Verifier(keyMaterial: KeyMaterial) {
         key: String,
     ) {
         val issuerSignedItem = issuerSignedItems.entries.first { it.value.elementIdentifier == key }
-        //val elementValue = issuerSignedItem.value.elementValue.toString().shouldNotBeNull()
         val issuerHash = mdlItems.entries.first { it.key == issuerSignedItem.value.digestId }.shouldNotBeNull().value
         // The digest is over IssuerSignedItemBytes, i.e. the encoded item as a byte string wrapped in CBOR tag 24
         val verifierHash = CborRaw.deserialize(issuerSignedItem.serialized).embedded().encoded.sha256()
@@ -251,12 +251,12 @@ private fun extractDataString(
     key: String,
 ): String {
     val element = mdlItems.entries.first { it.value.elementIdentifier == key }
-    return element.value.elementValue.toString().shouldNotBeNull()
+    return element.value.elementValue.text()
 }
 
-fun buildIssuerSignedItem(elementIdentifier: String, elementValue: Any, digestId: UInt) = IssuerSignedItem(
+fun buildIssuerSignedItem(elementIdentifier: String, elementValue: String, digestId: UInt) = IssuerSignedItem(
     digestId = digestId,
     random = Random.nextBytes(16),
     elementIdentifier = elementIdentifier,
-    elementValue = elementValue
+    elementValue = ElementValue.text(elementValue)
 )

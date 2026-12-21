@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.ktor.openid
 
 import at.asitplus.catching
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.CredentialRequestParameters
 import at.asitplus.openid.OidcUserInfo
@@ -120,7 +121,7 @@ val OpenId4VciKtorClientExternalAuthorizationServerTest by matrixSuite {
 
                     ISO_MDOC -> Iso(
                         attributes.map {
-                            IssuerSignedItem(digestId++, Random.nextBytes(32), it.key, it.value)
+                            IssuerSignedItem(digestId++, Random.nextBytes(32), it.key, ElementValue.text(it.value))
                         },
                         Clock.System.now().plus(1.minutes),
                         it.credentialScheme as IsoMdocCredentialScheme,

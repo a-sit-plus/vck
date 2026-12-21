@@ -41,7 +41,7 @@ val DeviceSignedItemSerializerTest by matrixSuite {
             digestId = Random.nextUInt(),
             random = Random.nextBytes(16),
             elementIdentifier = elementId,
-            elementValue = Random.nextBytes(32),
+            elementValue = ElementValue.bytes(Random.nextBytes(32)),
         )
         val deviceSignedItem = DeviceSignedItem(
             key = elementId,

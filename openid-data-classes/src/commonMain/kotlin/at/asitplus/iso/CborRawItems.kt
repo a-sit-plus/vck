@@ -13,9 +13,8 @@ import kotlin.time.Instant
 /**
  * Decodes the item at the position of this decoder as a [CborRaw], byte-exact and with its tags.
  *
- * Serializers whose element types depend on other elements (e.g. the element value of an [IssuerSignedItem] depends on
- * its element identifier, which may come after it in the map) read the item like this instead of element by element,
- * because [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] requires a serializer to call
+ * Serializers that read a map whose entries may come in any order (e.g. an [IssuerSignedItem]) read the item like
+ * this instead of element by element, because [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] requires a serializer to call
  * `decodeElementIndex` before reading an element.
  *
  * Works under [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] only.
@@ -48,16 +47,6 @@ internal fun CborRaw.entriesByTextKey(name: String): Map<String, CborRaw> {
     return entries.toMap()
 }
 
-/**
- * Decodes an element value with the serializer registered in [CborCredentialSerializer] for [namespace] and
- * [elementIdentifier], or `null` if there is none or it fails.
- */
-internal fun CborRaw.decodeRegisteredElementValue(namespace: String, elementIdentifier: String?): Any? =
-    elementIdentifier?.let { CborCredentialSerializer.lookupSerializer(namespace, it) }?.let { serializer ->
-        catchingUnwrapped { decodeAs(serializer) }.getOrNull()
-            ?: catchingUnwrapped { untagged.decodeAs(serializer) }.getOrNull()
-    }
-
 /** CBOR tag of a full-date text string, i.e. a [LocalDate] (RFC 8943, 2). */
 internal const val TAG_FULL_DATE: ULong = 1004uL
 
@@ -65,7 +54,8 @@ internal const val TAG_FULL_DATE: ULong = 1004uL
 internal const val TAG_DATE_TIME: ULong = 0uL
 
 /**
- * Decodes a value without a registered serializer by its CBOR type and tags, or `null` for other types:
+ * Decodes a parameter of a ZK system without a registered serializer (see [ZkSystemSpecSerializer]) by its CBOR type
+ * and tags, or `null` for other types:
  *  - a text string tagged as a full-date ([TAG_FULL_DATE]) as a [LocalDate], tagged as a date-time ([TAG_DATE_TIME]) as
  *    an [Instant], and else, also if the tagged text is no valid date, as a [String],
  *  - a byte string as a [ByteArray], a boolean as a [Boolean], an integer as a [Long],
