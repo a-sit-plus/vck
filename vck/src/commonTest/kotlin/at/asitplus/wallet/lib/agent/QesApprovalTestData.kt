@@ -32,7 +32,7 @@ internal fun CreatePresentationResult.qesApprovalDigest(): ByteArray? = when (th
     is SdJwt -> sdJwt.keyBindingJws?.payload?.qesApproval
     is DeviceResponse -> deviceResponse.documents?.singleOrNull()
         ?.deviceSigned?.namespaces?.value?.entries?.get(QesApprovalBinding.NAMESPACE)?.entries
-        ?.singleOrNull { it.key == QesApprovalBinding.DATA_ELEMENT_IDENTIFIER }?.value as? ByteArray
+        ?.singleOrNull { it.key == QesApprovalBinding.DATA_ELEMENT_IDENTIFIER }?.value?.bytes()
 
     else -> null
 }

@@ -319,6 +319,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       way, e.g. for display and validation reports. So the mDL `sex` is its integer code, where it was the string of
       the enum, a date-time is its text as issued, and a map without a registered serializer is an object, where it
       was the base64url string of its bytes. `DrivingPrivilege`s convert to the same JSON as before
+    - BREAKING: `DeviceSignedItem.value` is a `CborRaw` too, the data element value as encoded. Build it with
+      `ElementValue`, read it with e.g. `value.bytes()` or `value.decodeAs(serializer)`.
+      `DeviceSignedItemListSerializer` keeps received values byte for byte, needs no registered serializer, and
+      rejects a data element identifier that is no text string
+    - Fix: `DeviceSignedItem.hashCode` is consistent with `equals` for byte strings
 
 
 Release 10.0.0:

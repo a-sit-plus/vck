@@ -25,6 +25,7 @@ import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.Document
 import at.asitplus.iso.IssuerSigned
@@ -285,7 +286,7 @@ class VerifiablePresentationFactory private constructor(
                     listOf(
                         DeviceSignedItem(
                             key = at.asitplus.csc.bindings.QesApprovalBinding.DATA_ELEMENT_IDENTIFIER,
-                            value = digest,
+                            value = ElementValue.bytes(digest),
                         ),
                     ),
                 ),

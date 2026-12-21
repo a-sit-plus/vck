@@ -76,8 +76,8 @@ val Tag24SerializationTest by matrixSuite {
                     mapOf(
                         "iso.namespace" to DeviceSignedItemList(
                             listOf(
-                                DeviceSignedItem("name", "foo"),
-                                DeviceSignedItem("date", "bar")
+                                DeviceSignedItem("name", ElementValue.text("foo")),
+                                DeviceSignedItem("date", ElementValue.text("bar"))
                             )
                         )
                     )

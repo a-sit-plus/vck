@@ -139,7 +139,7 @@ val IsoMdocDcapiResponseBuilderTest by matrixSuite {
             DeviceNameSpaces(
                 mapOf(
                     ConstantIndex.AtomicAttribute2023.isoNamespace to DeviceSignedItemList(
-                        listOf(DeviceSignedItem(ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME, "Susanne"))
+                        listOf(DeviceSignedItem(ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME, ElementValue.text("Susanne")))
                     )
                 )
             )

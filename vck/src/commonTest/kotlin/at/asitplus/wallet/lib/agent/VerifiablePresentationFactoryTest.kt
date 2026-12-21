@@ -315,7 +315,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 val approval = deviceNamespaces.entries[QesApprovalBinding.NAMESPACE]
                     ?.entries?.single { item -> item.key == QesApprovalBinding.DATA_ELEMENT_IDENTIFIER }
                     ?.value.shouldNotBeNull()
-                (approval as ByteArray).contentEquals(digest.digest(rawApprovalJson.encodeToByteArray())) shouldBe true
+                approval.bytes().contentEquals(digest.digest(rawApprovalJson.encodeToByteArray())) shouldBe true
             }
 
             "mdoc rejects an unsupported approval hash algorithm" {
