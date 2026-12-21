@@ -3,23 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Page not found – VC-K</title>
   <script>
-    // The API docs used to sit at the root of the site (/vck/<module>/…). Since the manual is versioned with mike, they
-    // are part of each version (/vck/<version>/dokka/<module>/…). Send old links to the latest version.
+    // Runs first, before anything renders. The API docs used to sit at the root of the site (/vck/<module>/…); since
+    // the manual is versioned with mike, they are part of each version (/vck/<version>/dokka/<module>/…). An old link
+    // is sent to the latest version, with the marker "api-docs-moved": if that page does not exist either, this page
+    // is served again, sees the marker, and explains instead of redirecting in a loop. Other 404s show only the 404.
     (function () {
-      var base = "/vck/";
-      var modules = ["vck", "vck-openid", "vck-openid-ktor", "vck-longfellow", "vck-ios", "openid-data-classes",
-        "csc-data-classes", "etsi-data-classes", "dif-data-classes", "rfc3986-uri-syntax", "sd-jwt-type-metadata"];
-      var path = window.location.pathname;
-      if (path.indexOf(base) !== 0) return;
-      var rest = path.substring(base.length);
-      var first = rest.split("/")[0];
-      if (modules.indexOf(first) >= 0 || rest === "navigation.html") {
-        window.location.replace(base + "latest/dokka/" + rest + window.location.search + window.location.hash);
+      var oldApiDocs = /^\/vck\/((vck|vck-openid|vck-openid-ktor|vck-longfellow|vck-ios|openid-data-classes|csc-data-classes|etsi-data-classes|dif-data-classes|rfc3986-uri-syntax|sd-jwt-type-metadata)(\/.*)?|navigation\.html)$/;
+      var marker = "api-docs-moved";
+      var location = window.location;
+      var root = document.documentElement;
+      if (new URLSearchParams(location.search).has(marker)) {
+        root.className += " api-docs-missing";
+        return;
       }
+      var match = oldApiDocs.exec(location.pathname);
+      if (!match) return;
+      var query = location.search ? location.search + "&" + marker : "?" + marker;
+      root.className += " api-docs-redirecting";
+      location.replace("/vck/latest/dokka/" + match[1] + query + location.hash);
     })();
   </script>
+  <title>Page not found – VC-K</title>
   <style>
     body { color: #1d1030; font-family: system-ui, sans-serif; margin: 10vh auto; max-width: 34rem; padding: 0 1rem; text-align: center; }
     svg { display: block; margin: 0 auto 1.5rem; width: 100%; }
@@ -42,6 +47,11 @@
     .failed { color: #b3263a; font-weight: 700; }
     a.button { background: #8a2be2; border-radius: 0.2rem; color: #fff; display: inline-block; font-weight: 700; padding: 0.6rem 1.4rem; text-decoration: none; }
     a.button:hover, a.button:focus { background: #6a1fb0; }
+    /* Hidden while an old API docs link is redirected, so that the 404 does not flash. */
+    .api-docs-redirecting body { visibility: hidden; }
+    .api-docs-note { background: #f3eefd; border-left: 0.25rem solid #8a2be2; border-radius: 0.2rem; margin: 1.5rem 0; padding: 0.8rem 1rem; text-align: left; }
+    .api-docs-note.missing { display: none; }
+    .api-docs-missing .api-docs-note.missing { display: block; }
   </style>
 </head>
 <body>
@@ -143,6 +153,16 @@
 <g class="s" clip-path="url(#s42)" transform="translate(-1.12 0.64) rotate(4.0 1.29 6.64)"><use href="#w"/></g>
 </svg>
   <h1>404: Credential Not Found</h1>
+  <p class="api-docs-note missing">
+    The API documentation has moved into the manual: <a href="/vck/latest/dokka/">/vck/latest/dokka/</a>. We sent you
+    there from an old link, but this page does not exist in the latest version of the API documentation.
+  </p>
+  <noscript>
+    <p class="api-docs-note">
+      The API documentation has moved into the manual: <a href="/vck/latest/dokka/">/vck/latest/dokka/</a>. If you were
+      looking for an old API documentation page and you have JavaScript enabled, you will be redirected.
+    </p>
+  </noscript>
   <p>
     We went through the whole wallet. This page was never issued, has expired, or took selective disclosure a step too
     far.
