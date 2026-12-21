@@ -1,0 +1,781 @@
+/* landing.css, loaded by overrides/home.html for the landing page (index.md) only. */
+
+/*
+ * VC-K deals in identity documents, and its logo is built from "<", the filler of the machine-readable zone. So the
+ * landing page is a passport: security paper in iris print, with guilloche rosettes and the logo, a data page with an
+ * MRZ, postage stamps, a section under UV light, where the VC-K chevrons and the EU stars glow, and visa stamps.
+ * Scrolling turns the hologram (scroll timelines only).
+ */
+/* The paper comes from extra.css, as on every page, here in full colour: twice as intense as on the other pages. */
+.md-main {
+  --md-typeset-a-color: var(--vck-violet-dark);
+  --md-default-fg-color--light: var(--vck-ink);
+  background:
+    var(--vck-waves) 0 0 / 240px 120px,
+    linear-gradient(100deg, #e6ddfa 0, #f4f0de 38%, #f8dcd6 68%, #d8e2f6 100%);
+  background-blend-mode: soft-light;
+  color: var(--vck-ink);
+  /*
+   * Iris print (split fountain): one run of inks blending into each other across the whole sheet. The tint behind the
+   * logo is a pale screen of it; the rosettes are printed in it at full strength. Both share the hues, left to right.
+   */
+  --vck-iris-tint: #e3cfff 0, #cfd8ff 9%, #f3cdf0 18%, #ffe3c4 27%, #e6fbc9 36%, #d6c4ff 45%, #c3d6ff 54%, #efc9f2 63%,
+    #ffe0c0 72%, #dffac8 81%, #dccbff 90%, #e3cfff 100%;
+  --vck-iris-ink: #8a3ee0 0, #4a63d8 9%, #c43fb4 18%, #e07a2e 27%, #5fa83a 36%, #7a46e0 45%, #3f6fd8 54%, #b83fc0 63%,
+    #df7a34 72%, #5aa63e 81%, #7d4ae0 90%, #8a3ee0 100%;
+}
+
+.md-main::before,
+.md-main::after {
+  opacity: 0.3;
+}
+
+/*
+ * Here, both rosettes are printed on the paper, larger than on the other pages, in the iris inks. They stay still.
+ * Across the tint's 180rem tile at 115deg, the hue runs from 2.5rem left of the screen's edge over 185rem to the
+ * right; each rosette's ink starts there, wherever the rosette sits, so that its lines match the tint they cross.
+ */
+.md-main::before {
+  /* The rosette's left edge is at 100vw - 40rem. */
+  background: linear-gradient(90deg, var(--vck-iris-ink)) calc(37.5rem - 100vw) 0 / 185rem 100%;
+  position: absolute;
+  right: -22rem;
+  top: 2rem;
+  width: 62rem;
+}
+
+/* The bottom-left rosette is two thirds the size of the top-right one, and fainter: it lies behind the visas' text. */
+.md-main::after {
+  background: linear-gradient(90deg, var(--vck-iris-ink)) 14.83rem 0 / 185rem 100%; /* left edge at -17.33rem */
+  bottom: -9.33rem;
+  left: -17.33rem;
+  opacity: 0.2;
+  width: 41.33rem;
+}
+
+.md-main__inner,
+.md-content__inner {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.md-content__inner::before {
+  display: none;
+}
+
+.md-typeset h2 {
+  margin-top: 0;
+}
+
+/*
+ * Everything below the header is printed on one sheet of paper: its fine grain lies over the page, the cards and the
+ * UV section alike, and scrolls with them. Multiplied, so that it only ever darkens.
+ */
+.md-container {
+  position: relative;
+}
+
+.md-container::after {
+  background: url("../assets/images/paper-grain.svg") 0 0 / 320px 320px;
+  content: "";
+  inset: 0;
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+  pointer-events: none;
+  position: absolute;
+  z-index: 3; /* below the header (4) */
+}
+
+/* The header keeps the theme's colours, with the gold edge of a passport cover. It has a shadow only after scrolling. */
+.md-header {
+  border-bottom: 2px solid #c8a65a;
+  box-shadow: none;
+}
+
+.vck-scrolled .md-header {
+  box-shadow: var(--md-shadow-z2);
+}
+
+/* The page title is the site name, which the wordmark already shows: no title in the header, not even after scrolling.
+   It keeps its space, so that the search and the repository link stay where they are on the other pages. */
+.md-header__title {
+  visibility: hidden;
+}
+
+/*
+ * The logo, printed on the paper where the iris print is strongest: the tint and fine guilloche in ink fade into the
+ * paper above and below, without an edge.
+ */
+.md-typeset h1 {
+  margin: 0 0 2.5rem;
+  padding: 2.6rem 0;
+  position: relative;
+  text-align: center;
+}
+
+.md-typeset h1::before {
+  content: "";
+  inset: 0 auto 0 50%;
+  margin-left: -50vw;
+  position: absolute;
+  width: 100vw;
+  z-index: -1;
+}
+
+.md-typeset h1::before {
+  background:
+    var(--vck-waves) 0 0 / 120px 60px,
+    linear-gradient(115deg, var(--vck-iris-tint)) 0 0 / 180rem 100%;
+  background-blend-mode: multiply, normal;
+  -webkit-mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  opacity: 0.75;
+}
+
+/* The logo is not a section heading to link to: no permalink, which would add a line below it. */
+.md-typeset h1 .headerlink {
+  display: none;
+}
+
+/* The wordmark, 525 px wide at most. The WebP (3990 px) stays sharp at that size on any screen. */
+.md-typeset h1 img {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+  position: relative;
+  width: min(525px, 80%);
+}
+
+/* The data page */
+.vck-data-page {
+  background:
+    var(--vck-waves) 0 0 / 160px 80px,
+    linear-gradient(105deg, #ece2fb, #fbf7ea 45%, #fbe9e4 80%, #e6ebf8);
+  background-blend-mode: soft-light;
+  border: 1px solid rgba(29, 16, 48, 0.3);
+  border-radius: 1.2rem;
+  box-shadow: 0 1.5rem 3rem rgba(29, 16, 48, 0.22), inset 0 0 0 0.35rem rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  padding: 1.4rem 1.6rem 0;
+  position: relative;
+}
+
+.vck-data-page > h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-bottom: 0.9rem;
+}
+
+/* The document number matches the MRZ below. */
+.vck-data-page::before {
+  color: var(--vck-red);
+  content: "No. VCK100000";
+  float: right;
+  font: 700 0.95rem/1.8 var(--vck-mono);
+  letter-spacing: 0.12em;
+  margin-left: 2rem;
+}
+
+/*
+ * The machine-readable zone: two lines of 44 characters (ICAO 9303, TD3) with valid check digits. Document number
+ * VCK100000, nationality EUE, date of birth 2023-02-17 (VC-K 1.7.2, the oldest tag), expiry 2099-12-31, personal
+ * number APACHE2. Recompute every check digit when changing a field.
+ */
+.vck-data-page::after {
+  background: rgba(255, 255, 255, 0.82);
+  color: #16101f;
+  content: "P<EUEVCK<<VERIFIABLE<CREDENTIALS<<<<<<<<<<<<\A VCK1000000EUE2302177<9912315APACHE2<<<<<<<88";
+  display: block;
+  font: 500 min(1.5rem, 2.2vw)/1.5 "OCR B", "OCR-B", var(--vck-mono);
+  letter-spacing: 0.19em;
+  margin: 0 -1.6rem;
+  overflow: hidden;
+  padding: 0.9rem 1.6rem 1rem;
+  white-space: pre;
+}
+
+.vck-data-page__grid {
+  align-items: start;
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  padding: 0.6rem 0 0.4rem;
+  position: relative;
+  z-index: 1;
+}
+
+/* The picture: the C of the VC-K logo on fine guilloche waves, a hologram on its corner and a rubber stamp across it */
+.vck-photo {
+  aspect-ratio: 4 / 5;
+  background:
+    url("../assets/images/portrait.webp") center / contain no-repeat,
+    var(--vck-waves) 0 0 / 120px 60px,
+    linear-gradient(160deg, #f6f0ff, #e9e1f7);
+  background-blend-mode: normal, soft-light, normal;
+  border: 1px solid rgba(29, 16, 48, 0.35);
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 1.5rem rgba(29, 16, 48, 0.12);
+  margin-top: 0.4rem;
+  position: relative;
+}
+
+/* The hologram: a rainbow disc with a guilloche rosette, which turns while scrolling, and the lock on top of it, which
+   does not. Two layers, so that the turning is a transform the compositor runs. */
+.vck-photo__holo {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  bottom: -1rem;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8), 0 0.2rem 0.7rem rgba(29, 16, 48, 0.35);
+  isolation: isolate;
+  opacity: 0.92;
+  overflow: hidden;
+  position: absolute;
+  right: -2rem;
+  width: 5.5rem;
+  z-index: 2;
+}
+
+.vck-photo__holo::before,
+.vck-photo__holo::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.vck-photo__holo::before {
+  background:
+    var(--vck-rosette) center / 190% no-repeat,
+    linear-gradient(115deg, #d9b8ff, #a9b8ff 20%, #f7a8ea 38%, #ffd29a 55%, #d4ff9c 72%, #d9b8ff);
+  background-blend-mode: overlay, normal;
+  border-radius: 50%;
+}
+
+.vck-photo__holo::after {
+  background: url("../assets/images/schloss-shape.svg") 50% 50% / auto 55% no-repeat;
+  mix-blend-mode: soft-light;
+}
+
+.vck-photo::after {
+  border: 0.22rem double var(--vck-red);
+  border-radius: 0.4rem;
+  color: var(--vck-red);
+  content: "VERIFIED";
+  font: 800 1.3rem/1 var(--vck-mono);
+  left: -0.8rem;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+  padding: 0.45rem 0.6rem;
+  position: absolute;
+  top: 0.8rem;
+  transform: rotate(-12deg);
+  z-index: 2;
+}
+
+/* The fields: labels in small caps, values in the monospace font, as an ID card prints them */
+.vck-fields dl {
+  align-items: baseline;
+  display: grid;
+  gap: 0.35rem 1.4rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0;
+}
+
+.vck-fields dt,
+.vck-fields dd {
+  margin: 0;
+}
+
+.md-typeset .vck-fields dt {
+  font-size: 0.7rem;
+  font-variant-caps: all-small-caps;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
+
+.md-typeset .vck-fields dd {
+  font: 600 0.82rem/1.4 var(--vck-mono);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.vck-data-page__text {
+  padding: 0.6rem 0 1.4rem;
+  position: relative;
+  z-index: 1;
+}
+
+.vck-data-page__text p {
+  font-size: 0.95rem;
+  max-width: 44rem;
+}
+
+.md-typeset .vck-data-page__text .md-button {
+  margin: 0.4rem 0.5rem 0 0;
+}
+
+/* Section titles, engraved, above a line of microprint */
+.vck-section {
+  padding: 2rem 0 0;
+}
+
+.md-typeset .vck-section h2 {
+  font-family: var(--vck-serif);
+  font-size: 2rem;
+  font-variant-caps: small-caps;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  margin: 2rem 0 1.6rem;
+}
+
+.md-typeset .vck-section h2::after {
+  content: "VCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALSVCKVERIFIABLECREDENTIALS" / "";
+  display: block;
+  font: 600 0.2rem/1.6 var(--md-text-font-family);
+  letter-spacing: 0.08em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.md-typeset .vck-section h2 + p {
+  font-size: 0.9rem;
+}
+
+/* Lists of cards: no bullets, no indent */
+.md-typeset :is(.vck-stamps, .vck-uv__steps, .vck-visas) > :is(ul, ol) {
+  display: grid;
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+/* As specific as the theme's [dir=ltr] .md-typeset ul li, which indents list items on the left only. */
+.md-typeset :is(.vck-stamps, .vck-uv__steps, .vck-visas) > :is(ul, ol) > li {
+  margin: 0;
+}
+
+.md-typeset :is(.vck-stamps, .vck-uv__steps, .vck-visas) li > :is(p, ul, ol) {
+  margin-left: 0;
+}
+
+.md-typeset :is(.vck-stamps, .vck-uv__steps, .vck-visas) h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.5rem;
+}
+
+.md-typeset :is(.vck-stamps, .vck-uv__steps, .vck-visas) p {
+  font-size: 0.75rem;
+  margin: 0;
+}
+
+.md-typeset :is(.vck-stamps, .vck-visas) a {
+  font-weight: 600;
+}
+
+/* Cards are postage stamps. The holes sit on the edge of the card, because their layer is half a hole spacing larger
+   than the card and clipped. */
+.md-typeset .vck-stamps > ul {
+  counter-reset: value;
+  gap: 1.3rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.md-typeset .vck-stamps li {
+  --vck-holes: 14px;
+  --vck-tint: var(--vck-violet-dark);
+  counter-increment: value 10;
+  filter: drop-shadow(0 0.25rem 0.5rem rgba(29, 16, 48, 0.3));
+  isolation: isolate;
+  padding: 1.5rem;
+  position: relative;
+  transition: transform 0.2s;
+}
+
+.md-typeset .vck-stamps li:hover,
+.md-typeset .vck-stamps li:focus-within {
+  transform: scale(1.03);
+}
+
+.md-typeset .vck-stamps li::before {
+  background: #fffdf6;
+  clip-path: inset(calc(var(--vck-holes) / 2));
+  content: "";
+  inset: calc(var(--vck-holes) / -2);
+  -webkit-mask:
+    radial-gradient(circle, transparent 4px, #000 4.5px) 0 0 / var(--vck-holes) var(--vck-holes) round,
+    linear-gradient(#000 0 0) center / calc(100% - 2 * var(--vck-holes)) calc(100% - 2 * var(--vck-holes)) no-repeat;
+  mask:
+    radial-gradient(circle, transparent 4px, #000 4.5px) 0 0 / var(--vck-holes) var(--vck-holes) round,
+    linear-gradient(#000 0 0) center / calc(100% - 2 * var(--vck-holes)) calc(100% - 2 * var(--vck-holes)) no-repeat;
+  position: absolute;
+  z-index: -2;
+}
+
+.md-typeset .vck-stamps li::after {
+  background: var(--vck-waves) 0 0 / 120px 60px, color-mix(in srgb, var(--vck-tint) 18%, #fffdf6);
+  background-blend-mode: soft-light;
+  border: 1.5px solid var(--vck-tint);
+  color: var(--vck-tint);
+  content: counter(value);
+  font: 700 1.5rem/1 var(--vck-serif);
+  inset: 0.75rem;
+  padding: 0.75rem 0.7rem;
+  position: absolute;
+  text-align: right;
+  z-index: -1;
+}
+
+/* Violet, EU blue, red, green, ochre: dark enough for 4.5:1 on the tinted stamp */
+.md-typeset .vck-stamps li:nth-child(6n + 2) { --vck-tint: var(--vck-eu-blue); }
+.md-typeset .vck-stamps li:nth-child(6n + 3) { --vck-tint: var(--vck-red); }
+.md-typeset .vck-stamps li:nth-child(6n + 4) { --vck-tint: #2d6e48; }
+.md-typeset .vck-stamps li:nth-child(6n + 5) { --vck-tint: #7f5408; }
+.md-typeset .vck-stamps li:nth-child(6n + 6) { --vck-tint: #5e3aa0; }
+
+/* Leaves room for the value of the stamp */
+.md-typeset .vck-stamps h3 {
+  max-width: calc(100% - 3.2rem);
+}
+
+/* The link line of a card */
+.md-typeset :is(.vck-stamps, .vck-uv__steps, .vck-visas) li > p + p {
+  margin-top: 0.6rem;
+}
+
+.md-typeset .vck-stamps a {
+  color: var(--vck-tint);
+  margin-right: 0.8rem;
+}
+
+/* Under UV light: the paper goes dark, fibres and marks light up */
+.vck-uv {
+  --md-typeset-color: #efe6ff;
+  --md-typeset-a-color: var(--vck-neon);
+  background:
+    radial-gradient(ellipse at 50% 45%, #3a1277 0, #1e0846 55%, #0d0426 100%);
+  box-shadow: 0 0 2.5rem 0.5rem rgba(138, 43, 226, 0.5);
+  color: #efe6ff;
+  isolation: isolate;
+  margin: 4rem calc(50% - 50vw) 2rem;
+  overflow: clip;
+  padding: 0.5rem calc(50vw - 50%) 4rem;
+  position: relative;
+}
+
+/* The fibres light up under the lamp, as in the uv admonition (extra.css). */
+.vck-uv__sheen {
+  background: var(--vck-uv-fibres-lit);
+  inset: 0;
+  -webkit-mask: var(--vck-fibres) 0 0 / 600px 400px;
+  mask: var(--vck-fibres) 0 0 / 600px 400px;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+/*
+ * The hidden print, lit by the lamp (extra.css): the paper's guilloche waves across the whole section, a row of
+ * VC-K chevrons through the steps (.vck-uv__steps::before), and the EU stars, which light up yellow as on real EU
+ * documents.
+ */
+.vck-uv::before {
+  background: var(--vck-uv-lamp);
+  content: "";
+  filter: drop-shadow(0 0 0.4rem var(--vck-neon));
+  inset: 0;
+  -webkit-mask: var(--vck-waves) 0 0 / 240px 120px repeat;
+  mask: var(--vck-waves) 0 0 / 240px 120px repeat;
+  opacity: 0.28;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.vck-uv::after {
+  aspect-ratio: 150 / 102;
+  background: var(--vck-uv-lamp-yellow);
+  content: "";
+  -webkit-mask: url("../assets/images/eu-stars.svg") center / contain no-repeat;
+  mask: url("../assets/images/eu-stars.svg") center / contain no-repeat;
+  filter: drop-shadow(0 0 0.35rem rgba(255, 204, 0, 0.9));
+  opacity: 0.75;
+  position: absolute;
+  right: max(2rem, calc(50vw - 36rem));
+  top: 2rem;
+  width: 9rem;
+  z-index: -1;
+}
+
+.md-typeset .vck-uv h2 {
+  color: var(--vck-neon);
+  text-shadow: 0 0 1rem rgba(215, 155, 255, 0.85);
+}
+
+.md-typeset .vck-uv h2::after {
+  opacity: 0.6;
+}
+
+.vck-uv__steps {
+  position: relative;
+}
+
+/* The row of chevrons runs through the middle of the steps, not of the section, which would look off-centre below the
+   heading: across the full width of the section, which clips it. */
+.vck-uv__steps::before {
+  background: var(--vck-uv-lamp);
+  content: "";
+  filter: drop-shadow(0 0 0.4rem var(--vck-neon));
+  height: 1.234rem; /* chevrons 1.6rem wide, at their 11.525 : 8.89 ratio */
+  left: calc(50% - 50vw);
+  margin-top: -0.617rem;
+  -webkit-mask: var(--vck-mark) 0 50% / auto 100% repeat-x;
+  mask: var(--vck-mark) 0 50% / auto 100% repeat-x;
+  opacity: 0.28;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  width: 100vw;
+  z-index: -1;
+}
+
+.md-typeset .vck-uv__steps > ol {
+  counter-reset: step;
+  gap: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.md-typeset .vck-uv__steps li {
+  background: rgba(13, 4, 38, 0.72);
+  border: 1.5px solid rgba(215, 155, 255, 0.75);
+  border-radius: 0.4rem;
+  box-shadow: 0 0 0.9rem rgba(215, 155, 255, 0.3);
+  counter-increment: step;
+  padding: 1.2rem;
+}
+
+.md-typeset .vck-uv__steps h3 {
+  align-items: center;
+  color: #fff;
+  display: flex;
+  gap: 0.6rem;
+}
+
+.md-typeset .vck-uv__steps h3::before {
+  border: 2px solid #e6ff4d;
+  border-radius: 50%;
+  box-shadow: 0 0 0.8rem rgba(230, 255, 77, 0.55);
+  color: #e6ff4d;
+  content: counter(step);
+  display: grid;
+  flex: none;
+  font-size: 0.8rem;
+  height: 2rem;
+  place-items: center;
+  width: 2rem;
+}
+
+.md-typeset .vck-uv__steps a {
+  font-weight: 600;
+}
+
+/* Visa stamps: upright, single-colour, rounded rectangles with a double border, the logo inked in the stamp's colour */
+.md-typeset .vck-visas > ul {
+  gap: 2rem 1.6rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0.6rem 0.4rem;
+}
+
+.md-typeset .vck-visas li {
+  --vck-tint: var(--vck-violet-dark);
+  --vck-logo: url("../assets/images/valera-b.png");
+  --vck-logo-ratio: 462 / 100;
+  background: color-mix(in srgb, var(--vck-tint) 6%, transparent);
+  border: 0.22rem double var(--vck-tint);
+  border-radius: 0.9rem;
+  color: var(--vck-tint);
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.md-typeset .vck-visas li::before {
+  aspect-ratio: var(--vck-logo-ratio);
+  background: var(--vck-tint);
+  content: "";
+  display: block;
+  margin: 0 auto 0.8rem;
+  -webkit-mask: var(--vck-logo) center / contain no-repeat;
+  mask: var(--vck-logo) center / contain no-repeat;
+  max-height: 3rem;
+  opacity: 0.9;
+  width: 80%;
+}
+
+.md-typeset .vck-visas li:nth-child(2) {
+  --vck-tint: var(--vck-eu-blue);
+  --vck-logo: url("../assets/images/issuer-dark.png");
+  --vck-logo-ratio: 326 / 60;
+}
+
+.md-typeset .vck-visas li:nth-child(3) {
+  --vck-tint: var(--vck-red);
+  --vck-logo: url("../assets/images/rp-dark.png");
+  --vck-logo-ratio: 336 / 128;
+}
+
+.md-typeset .vck-visas li:nth-child(4) {
+  --vck-tint: #2d6e48;
+  --vck-logo: url("../assets/images/provider-dark.png");
+  --vck-logo-ratio: 456 / 60;
+}
+
+/* The logo names the stamp; the heading stays for screen readers and the outline. */
+.md-typeset .vck-visas h3 {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.md-typeset .vck-visas p {
+  color: var(--vck-ink);
+  text-align: center;
+}
+
+.md-typeset .vck-visas a {
+  color: var(--vck-tint);
+}
+
+/* Funding */
+.vck-funding {
+  padding: 3rem 0 1rem;
+  text-align: center;
+}
+
+.md-typeset .vck-funding p {
+  font-size: 0.72rem;
+  margin: 0.4rem auto;
+  max-width: 44rem;
+  opacity: 0.9;
+}
+
+/* Narrow screens: one column, the picture above the fields */
+@media screen and (max-width: 76.1875em) {
+  .md-typeset .vck-stamps--docs > ul,
+  .md-typeset .vck-visas > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .md-typeset .vck-uv__steps > ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media screen and (max-width: 900px) {
+  .md-main::before {
+    background-position-x: calc(11.5rem - 100vw); /* left edge at 100vw - 14rem */
+    width: 36rem;
+  }
+
+  .md-main::after {
+    width: 24rem;
+  }
+
+  .md-typeset h1 {
+    margin-bottom: 1.2rem;
+    padding: 1.6rem 0;
+  }
+
+  .vck-data-page {
+    padding: 1rem 1rem 0;
+  }
+
+  .vck-data-page::before {
+    display: block;
+    float: none;
+    font-size: 0.7rem;
+    margin: 0;
+    text-align: right;
+  }
+
+  .vck-data-page::after {
+    letter-spacing: 0.04em;
+    margin: 0 -1rem;
+    padding: 0.7rem 1rem 0.8rem;
+  }
+
+  .vck-data-page__grid {
+    gap: 2.2rem;
+    grid-template-columns: 9rem minmax(0, 1fr);
+  }
+
+  .vck-photo__holo {
+    right: -1.4rem;
+    width: 4.2rem;
+  }
+
+  .md-typeset .vck-stamps > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vck-uv::after {
+    width: 6rem;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  .vck-data-page__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vck-photo {
+    justify-self: center;
+    width: min(11rem, 60vw);
+  }
+
+  .vck-fields dl {
+    grid-template-columns: 1fr;
+  }
+
+  .md-typeset .vck-stamps > ul,
+  .md-typeset .vck-stamps--docs > ul,
+  .md-typeset .vck-uv__steps > ol,
+  .md-typeset .vck-visas > ul {
+    grid-template-columns: 1fr;
+  }
+
+  .md-typeset .vck-section h2 {
+    font-size: 1.6rem;
+  }
+
+  .vck-uv::after {
+    bottom: 1rem;
+    right: 1rem;
+    top: auto;
+    width: 5rem;
+  }
+}
+
+/* Scrolling turns the rainbow of the hologram, not the lock on it. Browsers that cannot tie an animation to scrolling (Firefox) show a still page, and so
+   does a reader who prefers reduced motion. No animation runs on its own, and none touches the custom properties that
+   .md-main passes down. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .vck-photo__holo::before {
+      animation: vck-turn linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset .vck-stamps li {
+    transition: none;
+  }
+}
+
+@keyframes vck-turn {
+  to { transform: rotate(200deg); }
+}

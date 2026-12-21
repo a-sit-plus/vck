@@ -1,0 +1,188 @@
+# The VC-K manual. Build with `./gradlew docsBuild` from the repository root: it runs the examples and generates the
+# API docs and the changelog copy first. `zensical serve` in this folder previews the pages alone.
+# Zensical is in beta; its documentation is at https://zensical.org/docs/.
+
+[project]
+site_name = "VC-K"
+site_description = "KMP Verifiable Credentials, built for the EU Digital Identity Wallet."
+site_url = "https://a-sit-plus.github.io/vck/"
+repo_url = "https://github.com/a-sit-plus/vck"
+repo_name = "a-sit-plus/vck"
+edit_uri = "edit/develop/docs/docs/"
+docs_dir = "docs"
+site_dir = "site"
+strict = true
+copyright = 'Copyright &copy; 2023-2026 A-SIT Plus GmbH &bull; <a href="https://plus.a-sit.at/imprint.html">Imprint</a>'
+extra_css = ["stylesheets/fonts.css", "stylesheets/extra.css"]
+extra_javascript = ["javascripts/external-links.js", "javascripts/uv-lamp.js"]
+
+# Pages reachable by link only: the landing page (and, per release, the announcement linked from the banner).
+not_in_nav = """
+/index.md
+"""
+
+nav = [
+    { "Overview" = [
+        { "In a Nutshell" = "overview/index.md" },
+        { "Architecture" = "overview/architecture.md" },
+        { "Supported Standards" = "overview/standards.md" },
+        { "EUDI Wallet Compatibility" = "overview/eudi.md" },
+        { "Limitations" = "overview/limitations.md" },
+    ] },
+    { "Live Playground" = "playground.md" },
+    { "Guides" = [
+        { "Wallet" = "guides/wallet.md" },
+        { "Verifier" = "guides/verifier.md" },
+        { "Issuer" = "guides/issuer.md" },
+        { "Credential Validation" = "guides/validation.md" },
+        { "Credential Schemes" = "guides/credential-schemes.md" },
+        { "Zero-Knowledge Proofs" = "guides/zkp.md" },
+        { "HTTP Stacks" = "guides/ktor.md" },
+        { "iOS and Swift" = "guides/ios.md" },
+    ] },
+    { "Migration" = "migration.md" },
+    { "Glossary" = "glossary.md" },
+    { "Contributing" = "contributing.md" },
+    # Copied from the repository root by the Gradle task copyChangelog.
+    { "Changelog" = "CHANGELOG.md" },
+    { "API Docs" = "dokka/index.html" },
+]
+
+[project.theme]
+custom_dir = "overrides"
+logo = "assets/images/vck-dark.png"
+favicon = "assets/images/vck-c.svg"
+# No Google Fonts: stylesheets/fonts.css serves Inter and JetBrains Mono from assets/fonts/.
+font = false
+language = "en"
+features = [
+    "navigation.tabs",
+    "navigation.tabs.sticky",
+    "navigation.sections",
+    "navigation.expand",
+    "search.suggest",
+    "search.highlight",
+    "content.code.annotate",
+    "content.code.copy",
+    "content.tabs.link",
+    "announce.dismiss",
+]
+
+# A single table, not an array: one bright scheme and no light/dark switch. The colours are set in extra.css.
+[project.theme.palette]
+scheme = "default"
+primary = "custom"
+accent = "custom"
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[project.extra.version]
+provider = "mike"
+default = "latest"
+
+[[project.extra.social]]
+icon = "fontawesome/solid/earth-americas"
+link = "https://plus.a-sit.at/"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/a-sit-plus"
+
+# Every external URL used more than once. Reference them as {{ config.extra.links.<key> }}.
+[project.extra.links]
+# A-SIT Plus
+asp_home = "https://plus.a-sit.at"
+asp_open_source = "https://a-sit-plus.github.io/"
+asp_open_source_page = "https://plus.a-sit.at/open-source.html"
+vck_repo = "https://github.com/a-sit-plus/vck"
+vck_contributing = "https://github.com/a-sit-plus/vck/blob/develop/CONTRIBUTING.md"
+vck_ios_demo = "https://github.com/a-sit-plus/vck-ios"
+vck_architecture = "https://github.com/a-sit-plus/vck/blob/develop/ARCHITECTURE.md"
+vck_cla = "https://a-sit-plus.github.io/ASP_CLA.pdf"
+kmmresult = "https://github.com/a-sit-plus/kmmresult"
+signum_repo = "https://github.com/a-sit-plus/signum"
+signum_home = "https://a-sit-plus.github.io/signum/"
+warden_supreme_repo = "https://github.com/a-sit-plus/warden-supreme"
+warden_supreme_home = "https://a-sit-plus.github.io/warden-supreme/"
+
+# The live playground and its components
+playground = "https://wallet.a-sit.plus/"
+playground_guide_issue = "https://wallet.a-sit.plus/guide-issue.html"
+playground_guide_present = "https://wallet.a-sit.plus/guide-present.html"
+playground_guide_sign = "https://wallet.a-sit.plus/guide-sign.html"
+valera_repo = "https://github.com/a-sit-plus/valera"
+valera_play = "https://play.google.com/store/apps/details?id=at.asitplus.wallet.app.android"
+valera_play_testing = "https://play.google.com/apps/testing/at.asitplus.wallet.app.android"
+valera_testflight = "https://testflight.apple.com/join/RfQ7wn5g"
+issuer_live = "https://wallet-issuer.a-sit.plus/"
+issuer_repo = "https://github.com/a-sit-plus/wallet-issuing-backend"
+rp_live = "https://wallet-rp.a-sit.plus/"
+rp_repo = "https://github.com/a-sit-plus/wallet-relying-party"
+wallet_provider_repo = "https://github.com/a-sit-plus/wallet-provider"
+credentials_collection = "https://github.com/a-sit-plus/credentials-collection"
+credential_eu_pid = "https://github.com/a-sit-plus/eu-pid-credential"
+credential_mdl = "https://github.com/a-sit-plus/mobile-driving-licence-credential"
+credential_tax_id = "https://github.com/a-sit-plus/tax-id-credential"
+
+# Specifications
+sd_jwt_vc = "https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/"
+w3c_vc_data_model = "https://w3c.github.io/vc-data-model/"
+csc_api = "https://cloudsignatureconsortium.org/wp-content/uploads/2025/01/csc-api-2.1.0.1.pdf"
+potential = "https://www.digital-identity-wallet.eu/"
+openid4vci = "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html"
+openid4vp = "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html"
+haip = "https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html"
+eudi_arf = "https://eudi.dev/3.0.0/"
+dc_api = "https://www.w3.org/TR/digital-credentials/"
+dc_api_support = "https://caniuse.com/wf-digital-credentials"
+eudi_launchpad_2026 = "https://ec.europa.eu/digital-building-blocks/sites/spaces/EUDIGITALIDENTITYWALLET/pages/989397497/Launchpad+Testing+2026"
+eidas_dashboard = "https://development.eidas.ec.europa.eu/efda/wallet"
+
+# ID Austria and the signing demo
+id_austria = "https://www.oesterreich.gv.at/id-austria.html"
+id_austria_test_identities = "https://www.id-austria.gv.at/de/developer/testen/vordefinierte-testidentit%C3%A4ten"
+id_austria_demo_sp = "https://eid.egiz.gv.at/openID_demo/"
+egiz_driving_app = "https://apps.egiz.gv.at/drivingapp/"
+atrust_test_identities = "https://www.a-trust.at/TestIdentitaetenManagement/Login/Default.aspx"
+
+# One card per page under assets/images/social/, plus the Open Graph and Twitter meta tags. The layout, in the
+# palette of extra.css, is layouts/vck.yml. The Inter font is fetched from Google Fonts on the first build.
+[project.plugins.social]
+cards_layout = "vck"
+
+[project.plugins.search]
+
+[project.plugins.macros]
+include_dir = "macros"
+
+# One table with dotted keys: TOML cannot reopen a table or define a key twice.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc = { permalink = true }
+pymdownx.details = {}
+pymdownx.highlight = { anchor_linenums = true, line_spans = "__span", pygments_lang_class = true }
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.tabbed = { alternate_style = true }
+# base_path is relative to this folder, where zensical runs. Keep it in step with the table in DEVELOPMENT.md;
+# tools/check_docs_snippets.py reads it from here.
+pymdownx.snippets = { check_paths = true, dedent_subsections = true, base_path = [
+    # The examples, each folder a test source set of its module, see "Documentation Examples" in DEVELOPMENT.md.
+    "examples/vck/commonTest/kotlin/examples/",
+    "examples/vck-openid/commonTest/kotlin/examples/",
+    "examples/vck-openid/jvmTest/kotlin/examples/",
+    "examples/vck-openid-ktor/jvmTest/kotlin/examples/",
+    "examples/vck-longfellow/commonTest/kotlin/examples/",
+    "examples/swift/",
+    # A single file, not the repository root: docs/docs/contributing.md includes its marked part.
+    "../CONTRIBUTING.md",
+    # The VC-K 9.0 side of the migration guide, compiled against the released 9.0.0 (./gradlew migrationLegacyExamples).
+    "examples/migration-legacy/src/test/kotlin/examples/docs/legacy/",
+] }

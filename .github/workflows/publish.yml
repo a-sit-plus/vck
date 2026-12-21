@@ -2,8 +2,6 @@ name: Publish
 on: workflow_dispatch
 permissions:
   contents: read
-  pages: write
-  id-token: write
 jobs:
   build:
     runs-on: macos-latest
@@ -25,30 +23,31 @@ jobs:
           ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.PUBLISH_SIGNING_PASSWORD }}
           ORG_GRADLE_PROJECT_sonatypeUsername: ${{ secrets.PUBLISH_SONATYPE_USER }}
           ORG_GRADLE_PROJECT_sonatypePassword: ${{ secrets.PUBLISH_SONATYPE_PASSWORD }}
+  # The manual of the release, as version MAJOR.MINOR and latest; a patch release overwrites its minor version.
+  # Publish Pages does the same without a release, with the same actions.
   deploy-docs:
     needs: build
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: recursive
-      - uses: actions/setup-java@v3
+          fetch-depth: 0
+      - name: MAJOR.MINOR of the released version
+        id: version
+        run: |
+          version=$(sed -n 's/^artifactVersion *= *//p' gradle.properties)
+          echo "version=$(echo "$version" | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
+      - name: Build the manual
+        uses: ./.github/actions/build-docs
+      - name: Publish the manual
+        uses: ./.github/actions/publish-pages
         with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Build Dokka HTML
-        run: ./gradlew dokkaGenerate
-      - name: Setup Pages
-        uses: actions/configure-pages@v3
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # Upload docs folder
-          path: './build/docs'
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          docs-version: ${{ steps.version.outputs.version }}
+          latest: 'true'

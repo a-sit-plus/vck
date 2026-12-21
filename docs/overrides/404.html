@@ -1,0 +1,46 @@
+{#- The "page not found" page of a version. The site root has one of its own: gh-pages-root/404.html. -#}
+{% extends "main.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  <style>
+    .vck-404 { margin: 3rem auto 4rem; max-width: 34rem; text-align: center; }
+    .vck-404 svg { display: block; margin: 0 auto 1.5rem; width: 100%; }
+    .md-typeset .vck-404 h1 { margin-bottom: 0.6rem; }
+    .vck-404 dl {
+      border: 1px solid rgba(29, 16, 48, 0.2);
+      border-radius: 0.3rem;
+      display: grid;
+      font: 0.7rem/1.5 var(--vck-mono);
+      gap: 0.2rem 1.5rem;
+      grid-template-columns: 1fr auto;
+      margin: 1.5rem auto;
+      max-width: 22rem;
+      padding: 0.8rem 1rem;
+      text-align: left;
+    }
+    .md-typeset .vck-404 dt, .md-typeset .vck-404 dd { font-weight: 400; margin: 0; }
+    .vck-404 dd { font-variant-caps: all-small-caps; letter-spacing: 0.06em; }
+    .vck-404 .vck-404__failed { color: var(--vck-red); font-weight: 700; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="vck-404">
+    {#- Inline, not an image: a cached image would not shatter again. -#}
+    {% include "partials/wordmark-shattered.svg" %}
+    <h1>404: Credential Not Found</h1>
+    <p>
+      We went through the whole wallet. This page was never issued, has expired, or took selective disclosure a step
+      too far.
+    </p>
+    <dl aria-label="Validation report">
+      <dt>Request received</dt><dd>passed</dd>
+      <dt>Page matches the request</dt><dd class="vck-404__failed">failed</dd>
+      <dt>Our composure</dt><dd class="vck-404__failed">revoked</dd>
+    </dl>
+    <p>
+      <a class="md-button md-button--primary" href="{{ '.' | url }}">Present the manual instead</a>
+    </p>
+  </div>
+{% endblock %}

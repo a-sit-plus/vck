@@ -40,3 +40,9 @@ Agent-only operating notes:
   inputs (e.g. store credentials, build the `request`), act once on the behavior under test, and assert on its result
   last, e.g. in one `.apply { ... }` block on it. Keep assertions out of the arrange and act parts, except casts such
   as `shouldBeInstanceOf` that the next step needs.
+- **No code in Markdown.** Every code block in `README.md` and `docs/docs/` is a `--8<--` include of a named region in
+  a compiled example; see "Documentation" in `DEVELOPMENT.md`. Run `python3 -I docs/tools/check_docs_snippets.py` after
+  touching the manual or an example region.
+- **Annotations** in examples are `/* (n)! */` comments at the start of a line, never at its end; such a line is
+  indented four spaces less than the code requires (or the rest of the region four spaces more), and the page lists as
+  many items as there are markers. Don't reformat example files.

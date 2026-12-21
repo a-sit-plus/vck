@@ -5,6 +5,8 @@
 
 </div>
 
+<!-- The manual includes the part between these markers, see docs/docs/contributing.md. --8<-- [start:contributing] -->
+
 We are happy to receive external contributions!
 "Just" opening issues for encountered problems is greatly appreciated too!
 
@@ -57,6 +59,8 @@ Once all contributors have signed the CLA, we will re-run the automated CLA chec
 If all checks pass (i.e. all contributors have signed the CLA) we will start reviewing your contributions.
 
 If you have any questions on this matter don't hesitate to contact opensource@a-sit.at!
+
+<!-- --8<-- [end:contributing] -->
 
 <br>
 

@@ -2,6 +2,7 @@ import at.asitplus.gradle.VcLibVersions
 import at.asitplus.gradle.commonImplementationDependencies
 import at.asitplus.gradle.envExtra
 import at.asitplus.gradle.exportXCFramework
+import at.asitplus.gradle.ktor
 import at.asitplus.gradle.setupDokka
 import at.asitplus.gradle.vckAndroid
 
@@ -36,14 +37,21 @@ kotlin {
         }
 
         commonTest {
-            dependencies {
-            }
+            // The manual's examples, see "Documentation Examples" in DEVELOPMENT.md
+            kotlin.srcDir(layout.projectDirectory.dir("../docs/examples/vck-openid/commonTest/kotlin"))
         }
 
         jvmTest {
+            kotlin.srcDir(layout.projectDirectory.dir("../docs/examples/vck-openid/jvmTest/kotlin"))
             dependencies {
                 implementation("at.asitplus.signum:indispensable-josef:${VcLibVersions.signum}")
                 implementation("org.json:json:${VcLibVersions.Jvm.json}")
+                // HTTP stacks of the manual's examples (docs/examples/vck-openid/jvmTest), not used by the library
+                implementation("com.squareup.okhttp3:okhttp:${VcLibVersions.Docs.okhttp}")
+                implementation("org.springframework:spring-web:${VcLibVersions.Docs.springWeb}")
+                implementation("org.http4k:http4k-core:${VcLibVersions.Docs.http4k}")
+                implementation(ktor("server-core"))
+                implementation(ktor("server-test-host"))
             }
         }
     }

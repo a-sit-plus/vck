@@ -1,33 +1,39 @@
+# Builds the manual with the API docs and publishes it as one version of the versioned site, without a release: to
+# republish a version, for example after fixing the manual. Publish does the same after each release. Both use the
+# actions build-docs and publish-pages.
 name: Publish Pages
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      docs_version:
+        description: 'Documentation version, MAJOR.MINOR (for example, 10.0)'
+        required: true
+        type: string
+      latest:
+        description: 'Mark this version as latest'
+        required: true
+        default: true
+        type: boolean
 permissions:
   contents: read
-  pages: write
-  id-token: write
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
 jobs:
   deploy-docs:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: recursive
-      - uses: actions/setup-java@v3
+          fetch-depth: 0
+      - name: Build the manual
+        uses: ./.github/actions/build-docs
+      - name: Publish the manual
+        uses: ./.github/actions/publish-pages
         with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Build Dokka HTML
-        run: ./gradlew dokkaGenerate
-      - name: Setup Pages
-        uses: actions/configure-pages@v3
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # Upload docs folder
-          path: './build/docs'
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          docs-version: ${{ inputs.docs_version }}
+          latest: ${{ inputs.latest }}

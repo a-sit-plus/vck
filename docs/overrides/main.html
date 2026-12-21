@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{#- No whitespace around the include: the theme hides the banner only if this block is empty. -#}
+{% block announce %}{% include "partials/announce.html" %}{% endblock %}
+
+{% block extrahead %}
+  {{ super() }}
+  <script>
+    {#- Puts the UV lamp where the mouse pointer was on the previous page before the first paint (uv-lamp.js). -#}
+    try {
+      var vckPointer = JSON.parse(sessionStorage.getItem("vck-pointer"));
+      if (vckPointer) {
+        document.documentElement.style.setProperty("--vck-pointer-x", vckPointer[0] + "px");
+        document.documentElement.style.setProperty("--vck-pointer-y", vckPointer[1] + "px");
+      }
+    } catch (e) {}
+  </script>
+{% endblock %}

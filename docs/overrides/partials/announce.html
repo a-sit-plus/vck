@@ -1,0 +1,7 @@
+{%- set announcement = config.extra.announcement -%}
+{%- if announcement and page and page.url != announcement.url -%}
+<div class="md-announce__inner">
+    <span>{{ announcement.text }}</span>
+    <a href="{{ announcement.url | url }}">{{ announcement.link }}</a>
+</div>
+{%- endif -%}

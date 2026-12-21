@@ -46,5 +46,11 @@ let package = Package(
             name: "VckIosSwiftTests",
             dependencies: ["VckIosSwift"]
         ),
+        // The manual's Swift examples, see "Documentation Examples" in DEVELOPMENT.md
+        .testTarget(
+            name: "VckIosSwiftExamples",
+            dependencies: ["VckIosSwift"],
+            path: "docs/examples/swift"
+        ),
     ]
 )

@@ -33,6 +33,15 @@ class VcLibVersions(private val project: Project) {
         val `authlete-cbor` get() = versionOf("jvmCbor")
     }
 
+    /** HTTP stacks that only the examples of the manual use, in the JVM tests of `vck-openid`. */
+    val Docs = DocsVersions()
+
+    inner class DocsVersions {
+        val okhttp get() = versionOf("okhttp")
+        val springWeb get() = versionOf("springWeb")
+        val http4k get() = versionOf("http4k")
+    }
+
     val Android = AndroidVersions()
 
     inner class AndroidVersions {

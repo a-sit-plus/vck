@@ -16,6 +16,10 @@ asp = "20260918"
 multipaz = "0.102.0"
 kotlinxResources = "0.16.3"
 skie = "0.10.14"
+# Only for the HTTP stack examples of the manual, see vck-openid/src/jvmTest/kotlin/examples
+okhttp = "5.5.1"
+springWeb = "7.1.1"
+http4k = "6.61.0.0"
 
 [libraries]
 asp = { module = "at.asitplus.gradle:k2", version.ref = "asp" }

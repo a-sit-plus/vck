@@ -86,5 +86,23 @@ if ("true" != disableAppleTargets) {
     }
 }
 
+/*
+ * The Swift package's tests, also the manual's Swift examples (docs/examples/swift), run with the iOS simulator tests:
+ * `iosSimulatorArm64Test`, and so `allTests`, runs them on an arm64 iPhone simulator. macOS with Xcode only.
+ */
+if ("true" != disableAppleTargets) {
+    val swiftPackageTest = tasks.register<Exec>("swiftPackageTest") {
+        group = "verification"
+        description = "Runs the tests of the Swift package (Package.swift), with the debug XCFramework."
+        dependsOn("assembleVckIosDebugXCFramework")
+        onlyIf("macOS with Xcode only") { System.getProperty("os.name").startsWith("Mac") }
+        workingDir(rootDir)
+        // This task has built the XCFramework already: a nested Gradle build would wait for this one's locks.
+        environment("VCK_XCFRAMEWORK_BUILT", "true")
+        commandLine(rootDir.resolve(".github/scripts/test-swift-package.sh").absolutePath)
+    }
+    tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach { dependsOn(swiftPackageTest) }
+}
+
 // Ships through Swift Package Manager only, see Package.swift
 tasks.withType<AbstractPublishToMaven>().configureEach { enabled = false }

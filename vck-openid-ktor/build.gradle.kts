@@ -58,6 +58,11 @@ kotlin {
             }
         }
 
+        jvmTest {
+            // The manual's examples, see "Documentation Examples" in DEVELOPMENT.md
+            kotlin.srcDir(layout.projectDirectory.dir("../docs/examples/vck-openid-ktor/jvmTest/kotlin"))
+        }
+
         if ("true" != disableAppleTargets) {
             iosTest {
                 dependencies {

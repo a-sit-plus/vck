@@ -57,3 +57,9 @@ metrics/
 
 # Swift Package Manager
 /.build/
+
+### Manual (docs/) ###
+docs/site/
+docs/.cache/
+docs/docs/dokka/
+docs/docs/CHANGELOG.md

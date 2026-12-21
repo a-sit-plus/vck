@@ -33,6 +33,10 @@ kotlin {
                 commonImplementationAndApiDependencies()
             }
         }
+        commonTest {
+            // The manual's examples, see "Documentation Examples" in DEVELOPMENT.md
+            kotlin.srcDir(layout.projectDirectory.dir("../docs/examples/vck-longfellow/commonTest/kotlin"))
+        }
     }
 }
 

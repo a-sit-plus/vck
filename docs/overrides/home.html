@@ -1,0 +1,19 @@
+{#- The landing page (docs/index.md): loads landing.css for this page only, and wraps the content for it. -#}
+{% extends "main.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'stylesheets/landing.css' | url }}">
+  <script>
+    {#- Only for the shadow below the header, see landing.css. The page works without it. -#}
+    (function () {
+      var mark = function () { document.documentElement.classList.toggle("vck-scrolled", window.scrollY > 0); };
+      mark();
+      window.addEventListener("scroll", mark, {passive: true});
+    })();
+  </script>
+{% endblock %}
+
+{% block content %}
+  <div class="vck-landing">{{ page.content }}</div>
+{% endblock %}
