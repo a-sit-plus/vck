@@ -395,7 +395,7 @@
 
 .md-typeset .vck-stamps li:hover,
 .md-typeset .vck-stamps li:focus-within {
-  transform: rotate(-1.5deg) scale(1.03);
+  transform: scale(1.03);
 }
 
 .md-typeset .vck-stamps li::before {
@@ -580,7 +580,7 @@
   font-weight: 600;
 }
 
-/* Visa stamps: rotated, single-colour, rounded rectangles with a double border, the logo inked in the stamp's colour */
+/* Visa stamps: upright, single-colour, rounded rectangles with a double border, the logo inked in the stamp's colour */
 .md-typeset .vck-visas > ul {
   gap: 2rem 1.6rem;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -596,7 +596,6 @@
   border-radius: 0.9rem;
   color: var(--vck-tint);
   padding: 1rem 1.1rem 1.1rem;
-  rotate: -4deg;
 }
 
 .md-typeset .vck-visas li::before {
@@ -616,21 +615,18 @@
   --vck-tint: var(--vck-eu-blue);
   --vck-logo: url("../assets/images/issuer-dark.png");
   --vck-logo-ratio: 326 / 60;
-  rotate: 3deg;
 }
 
 .md-typeset .vck-visas li:nth-child(3) {
   --vck-tint: var(--vck-red);
   --vck-logo: url("../assets/images/rp-dark.png");
   --vck-logo-ratio: 336 / 128;
-  rotate: -2deg;
 }
 
 .md-typeset .vck-visas li:nth-child(4) {
   --vck-tint: #2d6e48;
   --vck-logo: url("../assets/images/provider-dark.png");
   --vck-logo-ratio: 456 / 60;
-  rotate: 5deg;
 }
 
 /* The logo names the stamp; the heading stays for screen readers and the outline. */
