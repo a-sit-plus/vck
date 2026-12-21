@@ -228,6 +228,26 @@ img[src$="#gh-dark-mode-only"] {
     width: 31rem;
 }
 
+/*
+ * Where the navigation is a drawer, it lies inside .md-main but must cover the theme's overlay, which lies outside. An
+ * isolated .md-main would trap the drawer beneath the overlay, so the rosettes sit behind the content by z-index instead.
+ */
+@media screen and (max-width: 76.234375em) {
+    .md-main {
+        isolation: auto;
+    }
+
+    .md-main::before,
+    .md-main::after {
+        z-index: 0;
+    }
+
+    .md-content {
+        position: relative;
+        z-index: 1;
+    }
+}
+
 /* Links that open in a new tab, such as the API docs, carry the "open in new tab" glyph. */
 .md-tabs__link[href*="dokka/"]::after,
 .md-nav__link[href*="dokka/"]::after,
