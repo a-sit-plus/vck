@@ -319,6 +319,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       requires no holder binding, i.e. for a DCQL query with `require_cryptographic_holder_binding` set to `false`, or
       with the new parameter `requireHolderBinding` of `PresentationContext.forMdoc`. A key-bound mdoc always needs its
       device authentication (9.3.3)
+    - Add `DocRequestInfo.nonKeyBoundSupported` (9.2.4.9). A non-key-bound mdoc answers only document requests that set
+      it, for the holder and the verifier alike. Add `IsoMdocCredential.isKeyBound`, which `IsoMdocCredential.of` reads
+      from the MSO
 
 
 Release 10.0.0:

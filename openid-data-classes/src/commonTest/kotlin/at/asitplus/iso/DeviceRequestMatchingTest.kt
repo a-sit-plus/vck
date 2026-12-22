@@ -32,10 +32,12 @@ private fun credential(
     vararg names: String,
     docType: String = DOC_TYPE,
     authorityKeyIdentifiers: List<ByteArray> = listOf(),
+    isKeyBound: Boolean = true,
 ) = IsoMdocCredential(
     docType = docType,
     issuerSignedItems = names.withIndex().associate { (index, name) -> element(name) to item(name, index.toUInt()) },
     authorityKeyIdentifiers = authorityKeyIdentifiers,
+    isKeyBound = isKeyBound,
 )
 
 /** An mdoc with all data elements of these tests, of [docType]. */
@@ -696,6 +698,32 @@ val DeviceRequestMatchingTest by matrixSuite {
             val result = request.checkAcceptedDocuments(documents)
 
             result.isFailure shouldBe true
+        }
+    }
+
+    "a non-key-bound credential answers only document requests that support it" - {
+        listOf(null to false, false to false, true to true)
+            .asData(nameFn = { "nonKeyBoundSupported=${it.first}" }) test { (nonKeyBoundSupported, expected) ->
+                val request = itemsRequest(
+                    GIVEN_NAME, requestInfo = DocRequestInfo(nonKeyBoundSupported = nonKeyBoundSupported)
+                )
+                val credential = credential(GIVEN_NAME, isKeyBound = false)
+
+                val results = listOf(
+                    request.match(credential).isSuccess,
+                    request.checkDisclosure(credential, setOf(element(GIVEN_NAME))).isSuccess,
+                    request.isAnsweredBy(credential),
+                )
+
+                results shouldBe listOf(expected, expected, expected)
+            }
+
+        test("a key-bound credential answers them as well") {
+            val request = itemsRequest(GIVEN_NAME, requestInfo = DocRequestInfo(nonKeyBoundSupported = true))
+
+            val answered = request.isAnsweredBy(credential(GIVEN_NAME))
+
+            answered shouldBe true
         }
     }
 

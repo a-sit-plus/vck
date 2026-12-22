@@ -1,13 +1,30 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
+import at.asitplus.iso.DeviceRequest
+import at.asitplus.iso.DocRequest
+import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.ItemsRequest
+import at.asitplus.iso.ItemsRequestList
+import at.asitplus.iso.SingleItemsRequest
+import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
+import at.asitplus.openid.dcql.DCQLCredentialQueryList
+import at.asitplus.openid.dcql.DCQLIsoMdocCredentialMetadataAndValidityConstraints
+import at.asitplus.openid.dcql.DCQLIsoMdocCredentialQuery
+import at.asitplus.openid.dcql.DCQLQuery
+import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem.Companion.hashDisclosure
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
 import at.asitplus.wallet.lib.jws.SignJwt
+import at.asitplus.wallet.lib.procedures.dcql.DCQLQueryAdapter
+import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
 import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialChecks
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
@@ -19,6 +36,7 @@ import at.asitplus.wallet.lib.validation.ValidationPolicy
 import at.asitplus.wallet.lib.validation.input
 import at.asitplus.wallet.lib.validation.issuance
 import at.asitplus.wallet.lib.validation.scheme
+import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -100,6 +118,45 @@ val HolderAgentUnboundTest by matrixSuite {
             isHolderBound() shouldBe false
             holderKey().shouldBeNull()
         }
+    }
+
+    listOf(true, false).asData(
+        nameFn = { "a request ${if (it) "requiring" else "not requiring"} holder binding, for a non-key-bound mdoc" }
+    ) test { requireHolderBinding ->
+        val credential = SubjectCredentialStore.StoreEntry.Iso(
+            issuerSigned = issuance().issueNonKeyBoundMdoc(),
+            renewalInfo = null,
+            issuer = null,
+            schemeIdentifier = scheme.isoDocType,
+        )
+        val queryId = DCQLCredentialQueryIdentifier("mdoc")
+        val dcqlQuery = DCQLQuery(
+            DCQLCredentialQueryList(
+                nonEmptyListOf(
+                    DCQLIsoMdocCredentialQuery(
+                        id = queryId,
+                        meta = DCQLIsoMdocCredentialMetadataAndValidityConstraints(doctypeValue = scheme.isoDocType),
+                        requireCryptographicHolderBinding = requireHolderBinding,
+                    )
+                )
+            )
+        )
+        val itemsRequest = ItemsRequest(
+            docType = scheme.isoDocType,
+            namespaces = mapOf(
+                scheme.isoNamespace to ItemsRequestList(listOf(SingleItemsRequest(CLAIM_GIVEN_NAME, false)))
+            ),
+            requestInfo = DocRequestInfo(nonKeyBoundSupported = !requireHolderBinding),
+        )
+        val deviceRequest = DeviceRequest(Version(1, 0), arrayOf(DocRequest(ByteStringWrapper(itemsRequest))))
+
+        val dcqlMatch = DCQLQueryAdapter(dcqlQuery).select(listOf(credential))
+            .credentialMatchingResults.getValue(queryId).single()
+        val isoMatch = DeviceRequestAdapter(deviceRequest).select(listOf(credential))
+            .docRequestMatchingResults.getValue(DocRequestId(0)).single()
+
+        dcqlMatch.isSuccess shouldBe !requireHolderBinding
+        isoMatch.isSuccess shouldBe !requireHolderBinding
     }
 
     listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)

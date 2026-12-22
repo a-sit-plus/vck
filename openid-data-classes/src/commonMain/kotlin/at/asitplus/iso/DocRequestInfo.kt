@@ -45,6 +45,12 @@ data class DocRequestInfo(
     @SerialName("euWrprc")
     @ByteString
     val euWrprc: ByteArray? = null,
+    /**
+     * Whether a non-key-bound mdoc may answer the document request. "If this value is not set to True, the DocRequest
+     * can only be satisfied with a key-bound credential" (ISO/IEC FDIS 18013-5:2026, 9.2.4.9).
+     */
+    @SerialName("nonKeyBoundSupported")
+    val nonKeyBoundSupported: Boolean? = null,
 ) {
     init {
         require(alternativeDataElements == null || alternativeDataElements.isNotEmpty()) {
@@ -69,6 +75,7 @@ data class DocRequestInfo(
         if (docResponseEncryption != other.docResponseEncryption) return false
         // arrays compare by identity with `==` on every platform, so compare their content
         if (!euWrprc.contentEquals(other.euWrprc)) return false
+        if (nonKeyBoundSupported != other.nonKeyBoundSupported) return false
 
         return true
     }
@@ -81,6 +88,7 @@ data class DocRequestInfo(
         result = 31 * result + (zkRequest?.hashCode() ?: 0)
         result = 31 * result + (docResponseEncryption?.hashCode() ?: 0)
         result = 31 * result + euWrprc.contentHashCode()
+        result = 31 * result + (nonKeyBoundSupported?.hashCode() ?: 0)
         return result
     }
 }

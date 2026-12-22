@@ -56,12 +56,14 @@ fun DeviceRequest.findDocRequestMatches(
  *    returned once in the response structure" (ISO/IEC DIS 18013-5:2026, 10.2.4)
  *
  * Fails if the credential is not of the requested docType, if it is not issued by an authority of the requested
- * `issuerIdentifiers`, see [isAnsweredBy], and if a requested data element is missing without an available
- * alternative. `intentToRetain` controls verifier retention and does not make an element optional.
+ * `issuerIdentifiers`, or not key-bound without `nonKeyBoundSupported`, see [isAnsweredBy], and if a requested data
+ * element is missing without an available alternative. `intentToRetain` controls verifier retention and does not make
+ * an element optional.
  */
 fun ItemsRequest.match(credential: IsoMdocCredential): KmmResult<DocRequestMatch> = catching {
     requireDocType(credential)
     requireIssuedByRequestedAuthority(credential)
+    requireSupportedKeyBinding(credential)
     val available = credential.issuerSignedItems
     DocRequestMatch(
         disclosedItems = disclosureFrom(available.keys).associateWith { available.getValue(it) }
@@ -85,11 +87,11 @@ fun DeviceRequest.checkUseCaseRequirements(submitted: Set<DocRequestId>): KmmRes
 
 /**
  * Fails unless disclosing [disclosed] of [credential] answers this request exactly, as the holder's submission has to:
- * the credential is of the requested docType, issued by an authority of the requested `issuerIdentifiers`, see
- * [isAnsweredBy], and has the data elements [disclosed], which are the union of one choice per requested data element,
- * the element itself or all data elements of one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.4,
- * 10.2.8 step 1d), so that they satisfy the request and disclose nothing else, e.g. not a requested data element
- * together with a part of its alternative element set.
+ * the credential is of the requested docType, issued by an authority of the requested `issuerIdentifiers`, key-bound
+ * unless `nonKeyBoundSupported`, see [isAnsweredBy], and has the data elements [disclosed], which are the union of one
+ * choice per requested data element, the element itself or all data elements of one of its alternative element sets
+ * (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1d), so that they satisfy the request and disclose nothing else, e.g.
+ * not a requested data element together with a part of its alternative element set.
  *
  * So a holder may disclose a later alternative than [match] selects.
  */
@@ -99,6 +101,7 @@ fun ItemsRequest.checkDisclosure(
 ): KmmResult<Unit> = catching {
     requireDocType(credential)
     requireIssuedByRequestedAuthority(credential)
+    requireSupportedKeyBinding(credential)
     val missing = disclosed - credential.issuerSignedItems.keys
     require(missing.isEmpty()) { "Credential does not contain the disclosed data elements $missing" }
     require(isAnsweredExactlyBy(disclosed)) {
@@ -109,9 +112,10 @@ fun ItemsRequest.checkDisclosure(
 
 /**
  * Whether [credential], e.g. a document of a response, answers this request, as a verifier checks it: it is of the
- * requested docType, matches its `issuerIdentifiers`, and has, issuer-signed, each requested data element or all data
- * elements of one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.8 step 1d). Unlike [checkDisclosure],
- * further data elements do not matter.
+ * requested docType, matches its `issuerIdentifiers`, is key-bound unless `nonKeyBoundSupported` (ISO/IEC FDIS
+ * 18013-5:2026, 9.2.4.9), and has, issuer-signed, each requested data element or all data elements of one of its
+ * alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.8 step 1d). Unlike [checkDisclosure], further data elements
+ * do not matter.
  *
  * The `issuerIdentifiers` are satisfied if one of them is an authority key identifier of [credential], see
  * [IsoMdocCredential.authorityKeyIdentifiers], as "An mdoc only satisfies the DocRequest if one of the
@@ -122,6 +126,7 @@ fun ItemsRequest.checkDisclosure(
 fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
     credential.docType == docType &&
             isIssuedByRequestedAuthority(credential) &&
+            supportsKeyBindingOf(credential) &&
             isSatisfiedBy(credential.issuerSignedItems.keys)
 
 /**
@@ -250,6 +255,16 @@ private fun ItemsRequest.isIssuedByRequestedAuthority(credential: IsoMdocCredent
 private fun ItemsRequest.requireIssuedByRequestedAuthority(credential: IsoMdocCredential) {
     require(isIssuedByRequestedAuthority(credential)) {
         "Credential is not issued by an authority of the requested issuer identifiers"
+    }
+}
+
+/** See [isAnsweredBy]. */
+private fun ItemsRequest.supportsKeyBindingOf(credential: IsoMdocCredential): Boolean =
+    credential.isKeyBound || requestInfo?.nonKeyBoundSupported == true
+
+private fun ItemsRequest.requireSupportedKeyBinding(credential: IsoMdocCredential) {
+    require(supportsKeyBindingOf(credential)) {
+        "Credential is not bound to a device key, which the document request for $docType does not support"
     }
 }
 
