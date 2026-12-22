@@ -1,27 +1,22 @@
 package at.asitplus.wallet.lib
 
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.IssuerSignedList
 import at.asitplus.iso.IssuerSignedListSerializer
+import at.asitplus.iso.decodeElementValue
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.AttributeIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.PLAIN_JWT
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
-import at.asitplus.wallet.lib.data.JsonCredentialSerializer
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.launch
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.encodeToJsonElement
 import kotlin.random.Random
 
 private data class TestCredentialScheme(
@@ -33,27 +28,6 @@ private data class TestCredentialScheme(
 ) : CredentialScheme
 
 val LibraryInitializerTest by matrixSuite {
-    "serializer registration is safe when extension libraries initialize concurrently" {
-        data class ConcurrentValue(val id: String)
-
-        val prefix = uuid4().toString()
-        coroutineScope {
-            (0 until 1000).map { index ->
-                launch(Dispatchers.Default) {
-                    val id = "$prefix-$index"
-                    JsonCredentialSerializer.register { value ->
-                        (value as? ConcurrentValue)?.takeIf { it.id == id }?.let { JsonPrimitive(it.id) }
-                    }
-                }
-            }.joinAll()
-        }
-
-        (0 until 1000).forEach { index ->
-            val id = "$prefix-$index"
-            JsonCredentialSerializer.encode(ConcurrentValue(id)) shouldBe JsonPrimitive(id)
-        }
-    }
-
     "registerExtensionLibrary registers schemes without serializer modules" {
         val scheme = TestCredentialScheme(
             vcType = "TestCredential-${uuid4()}",
@@ -64,50 +38,28 @@ val LibraryInitializerTest by matrixSuite {
         AttributeIndex.resolveAttributeType(scheme.vcType!!) shouldBe scheme
     }
 
-    "registerExtensionLibrary registers ISO encoders and serializers" {
+    "registerCredentialSerializers has no effect: element values stay as encoded" {
         @Serializable
         data class MockIssuerSignedValue(val value: String)
 
         val elementId = "element-${uuid4()}"
-        val isoNamespace = "namespace.${uuid4()}"
-
+        @Suppress("DEPRECATION")
         LibraryInitializer.registerCredentialSerializers(
-            jsonValueEncoder = { value: Any ->
-                when (value) {
-                    is MockIssuerSignedValue -> joseCompliantSerializer.encodeToJsonElement<MockIssuerSignedValue>(value)
-                    else -> null
-                }
-            },
-            itemValueSerializerMap = mapOf(
-                isoNamespace to mapOf<String, KSerializer<MockIssuerSignedValue>>(
-                    elementId to MockIssuerSignedValue.serializer()
-                )
-            ),
+            jsonValueEncoder = { value: Any -> JsonPrimitive(value.toString()) },
+            itemValueSerializerMap = mapOf("namespace.${uuid4()}" to mapOf(elementId to String.serializer())),
         )
-
-        JsonCredentialSerializer.encode(MockIssuerSignedValue("encoded")) shouldBe
-                joseCompliantSerializer.encodeToJsonElement(MockIssuerSignedValue("encoded"))
-
+        val elementValue = ElementValue.of(MockIssuerSignedValue("round-trip"), MockIssuerSignedValue.serializer())
         val list = IssuerSignedList(
-            listOf(
-                ByteStringWrapper(
-                    IssuerSignedItem(
-                        digestId = 1u,
-                        random = Random.nextBytes(16),
-                        elementIdentifier = elementId,
-                        elementValue = MockIssuerSignedValue("round-trip"),
-                    )
-                )
-            )
+            listOf(ByteStringWrapper(IssuerSignedItem(1u, Random.nextBytes(16), elementId, elementValue)))
         )
-        val encodedList = coseCompliantSerializer.encodeToByteArray(
-            IssuerSignedListSerializer(isoNamespace),
-            list
-        )
+
         val decodedList = coseCompliantSerializer.decodeFromByteArray(
-            IssuerSignedListSerializer(isoNamespace),
-            encodedList
+            IssuerSignedListSerializer,
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedListSerializer, list),
         )
+
         decodedList shouldBe list
+        decodedList.entries.single().value.decodeElementValue(MockIssuerSignedValue.serializer()) shouldBe
+                MockIssuerSignedValue("round-trip")
     }
 }

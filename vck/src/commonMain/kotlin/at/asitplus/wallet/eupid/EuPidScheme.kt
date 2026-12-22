@@ -1,10 +1,11 @@
 package at.asitplus.wallet.eupid
 
+import at.asitplus.iso.FullDateSerializer
+import at.asitplus.iso.IsoNamespaceToElementIdentifierToItemValueSerializerMap
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.eupidsdjwt.PlaceOfBirthSdJwt
 import at.asitplus.wallet.lib.InternalHelpers.mandatoryElementsIso
 import at.asitplus.wallet.lib.InternalHelpers.optionalElementsIso
-import at.asitplus.wallet.lib.IsoNamespaceToElementIdentifierToItemValueSerializerMap
 import at.asitplus.wallet.lib.JsonValueEncoder
 import at.asitplus.wallet.lib.data.LocalDateOrInstantSerializer
 import at.asitplus.wallet.sdjwt.CredentialFormatEnum
@@ -13,7 +14,6 @@ import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDefinition
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDocument
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataVckExtensions
 import at.asitplus.wallet.sdjwt.SdJwtVcType
-import kotlinx.datetime.LocalDate
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
@@ -74,7 +74,7 @@ val EuPidMetadataDocument: Pair<SdJwtVcType, SdJwtTypeMetadataDocument> =
     )
 val EuPidItemValueSerializerMap: IsoNamespaceToElementIdentifierToItemValueSerializerMap = mapOf(
     EU_PID_DOCTYPE to mapOf(
-        EuPidDataElements.BIRTH_DATE to LocalDate.serializer(),
+        EuPidDataElements.BIRTH_DATE to FullDateSerializer,
         EuPidDataElements.SEX to UInt.serializer(),
         EuPidDataElements.NATIONALITY to SetSerializer(String.serializer()),
         EuPidDataElements.ISSUANCE_DATE to LocalDateOrInstantSerializer,
@@ -84,6 +84,12 @@ val EuPidItemValueSerializerMap: IsoNamespaceToElementIdentifierToItemValueSeria
     )
 )
 
+@Deprecated(
+    "VC-K no longer uses registered JSON encoders: pass SD-JWT claims of these types with " +
+            "ClaimToBeIssued.of(name, value, serializer). Removed in 12.0",
+    level = DeprecationLevel.WARNING,
+)
+@Suppress("DEPRECATION")
 val EuPidJsonValueEncoder: JsonValueEncoder = {
     when (it) {
         is IsoIec5218Gender -> joseCompliantSerializer.encodeToJsonElement(it)

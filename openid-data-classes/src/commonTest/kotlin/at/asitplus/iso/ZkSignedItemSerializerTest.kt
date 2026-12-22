@@ -13,44 +13,57 @@ val ZkSignedItemSerializerTest by matrixSuite {
 
     fixture {
         object {
-            val namespace = uuid4().toString()
             val elementId = uuid4().toString()
         }
     } - {
 
-        test("round trip with a registered value") {
-            CborCredentialSerializer.register(mapOf(it.elementId to RegisteredValue.serializer()), it.namespace)
+        test("round trip with a map value") {
             val item = ZkSignedItem(
                 elementIdentifier = it.elementId,
-                elementValue = RegisteredValue(name = uuid4().toString(), count = Random.nextInt()),
+                elementValue = ElementValue.of(
+                    RegisteredValue(name = uuid4().toString(), count = Random.nextInt()),
+                    RegisteredValue.serializer()
+                ),
             )
-            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItemSerializer(it.namespace), item)
+            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItem.serializer(), item)
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer(it.namespace), serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
             parsed shouldBe item
         }
 
-        test("deserialization with a registered value before its element identifier") {
-            CborCredentialSerializer.register(mapOf(it.elementId to RegisteredValue.serializer()), it.namespace)
+        test("deserialization with a value before its element identifier") {
             val value = RegisteredValue(name = uuid4().toString(), count = Random.nextInt())
             val serialized = coseCompliantSerializer.encodeToByteArray(
                 ValueFirstZkSignedItem.serializer(),
                 ValueFirstZkSignedItem(value, it.elementId),
             )
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer(it.namespace), serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
-            parsed shouldBe ZkSignedItem(it.elementId, value)
+            parsed shouldBe ZkSignedItem(it.elementId, ElementValue.of(value, RegisteredValue.serializer()))
+            parsed.decodeElementValue(RegisteredValue.serializer()) shouldBe value
         }
 
-        test("deserialization with an unregistered text value") {
-            val item = ZkSignedItem(elementIdentifier = it.elementId, elementValue = uuid4().toString())
-            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItemSerializer(it.namespace), item)
+        test("deserialization with a text value") {
+            val item = ZkSignedItem(elementIdentifier = it.elementId, elementValue = ElementValue.text(uuid4().toString()))
+            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItem.serializer(), item)
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer(it.namespace), serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
             parsed shouldBe item
+        }
+
+        test("a value with a tag and in a non-preferred encoding is encoded again byte for byte") {
+            // {"elementIdentifier": <id>, "elementValue": 32("a") with its length in one more byte}
+            val serialized = cborMap(
+                cbor(ZkSignedItem.PROP_ELEMENT_ID) to cbor(it.elementId),
+                cbor(ZkSignedItem.PROP_ELEMENT_VALUE) to byteArrayOf(0xd8.toByte(), 0x20, 0x78, 0x01, 0x61),
+            )
+
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
+
+            coseCompliantSerializer.encodeToByteArray(ZkSignedItem.serializer(), parsed) shouldBe serialized
         }
     }
 }

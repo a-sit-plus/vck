@@ -26,7 +26,7 @@ private fun item(name: String, digestId: UInt) = IssuerSignedItem(
     digestId = digestId,
     random = ByteArray(16),
     elementIdentifier = name,
-    elementValue = "value of $name",
+    elementValue = ElementValue.text("value of $name"),
 )
 
 private val authorityIndices = subsetOf(authorities.indices.toList(), 0..2)

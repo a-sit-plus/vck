@@ -1,56 +1,31 @@
 package at.asitplus.iso
 
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.listSerialDescriptor
-import kotlinx.serialization.descriptors.mapSerialDescriptor
-import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.encoding.decodeStructure
-import kotlinx.serialization.encoding.encodeStructure
 
 /**
- * Serializes [ItemsRequestList.entries] as an "inline map",
- * having [SingleItemsRequest.dataElementIdentifier] as the map key and [SingleItemsRequest.intentToRetain] as the map value,
- * for the map represented by [ItemsRequestList].
+ * Serializes [ItemsRequestList.entries] as an "inline map", `DataElements = { + DataElementIdentifier =>
+ * IntentToRetain }` (ISO/IEC DIS 18013-5:2026, 10.2.3): [SingleItemsRequest.dataElementIdentifier] is the map key and
+ * [SingleItemsRequest.intentToRetain] the map value, in the order of the entries.
  */
 object ItemsRequestListSerializer : KSerializer<ItemsRequestList> {
 
-    override val descriptor: SerialDescriptor = mapSerialDescriptor(
-        keyDescriptor = PrimitiveSerialDescriptor("key", PrimitiveKind.INT),
-        valueDescriptor = listSerialDescriptor<Byte>(),
-    )
+    private val delegate = MapSerializer(String.serializer(), Boolean.serializer())
 
+    override val descriptor: SerialDescriptor = SerialDescriptor("at.asitplus.iso.ItemsRequestList", delegate.descriptor)
+
+    /** @throws SerializationException if a data element identifier occurs twice */
     override fun serialize(encoder: Encoder, value: ItemsRequestList) {
-        encoder.encodeStructure(descriptor) {
-            var index = 0
-            value.entries.forEach {
-                this.encodeStringElement(descriptor, index++, it.dataElementIdentifier)
-                this.encodeBooleanElement(descriptor, index++, it.intentToRetain)
-            }
-        }
+        val map = value.entries.associate { it.dataElementIdentifier to it.intentToRetain }
+        if (map.size != value.entries.size) throw SerializationException("DataElements must not contain a key twice")
+        encoder.encodeSerializableValue(delegate, map)
     }
 
-    override fun deserialize(decoder: Decoder): ItemsRequestList {
-        val entries = mutableListOf<SingleItemsRequest>()
-        decoder.decodeStructure(descriptor) {
-            lateinit var key: String
-            var value: Boolean
-            while (true) {
-                val index = decodeElementIndex(descriptor)
-                if (index == CompositeDecoder.DECODE_DONE) {
-                    break
-                } else if (index % 2 == 0) {
-                    key = decodeStringElement(descriptor, index)
-                } else if (index % 2 == 1) {
-                    value = decodeBooleanElement(descriptor, index)
-                    entries += SingleItemsRequest(key, value)
-                }
-            }
-        }
-        return ItemsRequestList(entries)
-    }
+    override fun deserialize(decoder: Decoder): ItemsRequestList =
+        ItemsRequestList(decoder.decodeSerializableValue(delegate).map { SingleItemsRequest(it.key, it.value) })
 }

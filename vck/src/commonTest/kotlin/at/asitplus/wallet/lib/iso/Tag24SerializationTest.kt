@@ -10,10 +10,10 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerAuthSerializer
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.iso.IssuerSignedItemSerializer
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.MobileSecurityObject
@@ -75,8 +75,8 @@ val Tag24SerializationTest by matrixSuite {
                     mapOf(
                         "iso.namespace" to DeviceSignedItemList(
                             listOf(
-                                DeviceSignedItem("name", "foo"),
-                                DeviceSignedItem("date", "bar")
+                                DeviceSignedItem("name", ElementValue.text("foo")),
+                                DeviceSignedItem("date", ElementValue.text("bar"))
                             )
                         )
                     )
@@ -269,11 +269,11 @@ private suspend fun issuerAuth() = withoutTag24 {
 }.received()
 
 private fun issuerSignedItem() = generateSequence {
-    IssuerSignedItem(0u, Random.nextBytes(16), "identifier", "value")
+    IssuerSignedItem(0u, Random.nextBytes(16), "identifier", ElementValue.text("value"))
 }.first { item ->
     // Exclude accidental tag bytes in the unwrapped data before testing the added tag.
     val serialized = coseCompliantSerializer.encodeToByteArray(
-        IssuerSignedItemSerializer("org.iso.something", item.elementIdentifier), item
+        IssuerSignedItem.serializer(), item
     )
     !serialized.encodeToString(Base16(true)).contains("D818")
 }

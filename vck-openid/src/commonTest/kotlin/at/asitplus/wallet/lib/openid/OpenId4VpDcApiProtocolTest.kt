@@ -500,7 +500,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                     .shouldBeInstanceOf<AuthnResponseResult.Success>()
                     .singleAcceptedPresentation().issuerSignedItems
                     .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
-                    .shouldNotBeNull().elementValue shouldBe "Susanne"
+                    .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
             }
 
             test("DC API unsigned: a request without matching credentials is answered with access_denied") { f ->
@@ -591,7 +591,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                     .shouldBeInstanceOf<AuthnResponseResult>()
                     .singleAcceptedPresentation().issuerSignedItems
                     .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
-                    .shouldNotBeNull().elementValue shouldBe "Susanne"
+                    .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
             }
 
             test("DC API unsigned: mdoc device signature is bound to the calling origin") { f ->
@@ -681,7 +681,7 @@ val OpenId4VpDcApiProtocolTest by matrixSuite {
                     .shouldBeInstanceOf<AuthnResponseResult>()
                     .singleAcceptedPresentation().issuerSignedItems
                     .firstOrNull { it.elementIdentifier == CLAIM_GIVEN_NAME }
-                    .shouldNotBeNull().elementValue shouldBe "Susanne"
+                    .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
             }
 
             test("DC API unsigned: an error response without state is processed via externalId (A.4)") { f ->

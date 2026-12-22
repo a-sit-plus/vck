@@ -20,7 +20,6 @@ import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
-import at.asitplus.iso.CborCredentialSerializer
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.dcql.DCQLAuthorityKeyIdentifier
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
@@ -40,12 +39,11 @@ import at.asitplus.openid.dcql.DCQLSdJwtCredentialQuery
 import at.asitplus.openid.dcql.DCQLVcJwsCredential
 import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.signum.indispensable.josef.JwsHeader
-import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.cbor.authorityKeyIdentifiers
+import at.asitplus.wallet.lib.data.CborToJsonConverter
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter
-import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElementOrNull
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
 import at.asitplus.wallet.lib.jws.JwsHeaderRfc7515
@@ -56,12 +54,9 @@ import at.asitplus.wallet.lib.jws.parseCertificateChain
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.lib.validation.authorityKeyIdentifiers
-import kotlinx.datetime.LocalDate
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlin.jvm.JvmInline
-import kotlin.time.Instant
 
 @JvmInline
 value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
@@ -210,7 +205,7 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
                 claimStructure = DCQLCredentialClaimStructure.IsoMdocStructure(
                     namespaces?.mapValues { namespace ->
                         namespace.value.entries.associate {
-                            it.value.elementIdentifier to it.value.toDcqlClaimValue(namespace.key)
+                            it.value.elementIdentifier to it.value.toDcqlClaimValue()
                         }
                     } ?: mapOf()
                 ),
@@ -233,7 +228,7 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
         claimStructure = DCQLCredentialClaimStructure.IsoMdocStructure(
             issuerSigned.namespaces?.mapValues { entry ->
                 entry.value.entries.associate {
-                    it.value.elementIdentifier to it.value.toDcqlClaimValue(entry.key)
+                    it.value.elementIdentifier to it.value.toDcqlClaimValue()
                 }
             } ?: mapOf()
         ),
@@ -275,46 +270,15 @@ value class DCQLQueryAdapter(val dcqlQuery: DCQLQuery) {
 }
 
 /**
- * The value of this ISO mdoc data element in [namespace] for DCQL matching, converted to JSON. OpenID4VP 1.0, 6.3: "If
- * a Wallet implements value matching and the Credential being matched is an ISO mdoc-based credential, the CBOR value
- * used for matching MUST first be converted to JSON, following the advice given in Section 6.1 of [RFC8949]."
+ * The value of this ISO mdoc data element for DCQL matching, converted to JSON. OpenID4VP 1.0, 6.3: "If a Wallet
+ * implements value matching and the Credential being matched is an ISO mdoc-based credential, the CBOR value used for
+ * matching MUST first be converted to JSON, following the advice given in Section 6.1 of [RFC8949]." The CBOR item of
+ * the data element, as issued, is converted by [CborToJsonConverter], e.g. a full-date or date-time to its text exactly
+ * as issued, a byte string to base64url, and an enum such as `IsoSexEnum` to its integer. A value without a JSON value,
+ * e.g. a map with a key that is no text string, becomes [JsonNull], so that the data element is still present, but it
+ * can not match `values` (OpenID4VP 1.0, 6.3: "When conversion according to these rules is not clearly defined,
+ * behavior is out of scope of this specification").
  *
- * Strings, booleans, numbers, dates, date-times and byte strings are converted by [toJsonElementOrNull], e.g. a
- * full-date to its string and a byte string to base64url. A value of another type, e.g. of a scheme-specific type, is
- * encoded to JSON with the [KSerializer] it was decoded with, see [CborCredentialSerializer], so that its JSON
- * mirrors its CBOR item, e.g. `IsoSexEnum` becomes its integer code. If there is none, or it can not encode to JSON,
- * the value is converted by the registered [at.asitplus.wallet.lib.JsonValueEncoder]. A value without any JSON value
- * becomes [JsonNull], so that the data element is still present, but it can not match `values`.
- *
- * Limitations: this converts the decoded value, not the original CBOR item, so it only approximates RFC 8949, 6.1,
- * and can let a value match that the data element does not hold:
- * - A data element that could not be decoded is kept as its raw CBOR bytes, which are converted to base64url like a
- *   byte string. It can therefore match a string it is not: the CBOR array `[1]` becomes `"gQE"`, exactly like a byte
- *   string holding the same bytes.
- * - A value whose serializer can not encode to JSON is converted by the registered
- *   [at.asitplus.wallet.lib.JsonValueEncoder], which was written for display and Presentation Exchange, not for RFC
- *   8949. Its JSON can differ from the CBOR item and substitute another value, e.g. a string for a CBOR integer, so
- *   that a string matches although the element holds an integer, and an enum matches its CBOR integer only if its
- *   encoder produces that number rather than a name.
- * - A date-time (tag 0) is converted to the string of its [kotlin.time.Instant], so a value written with fractional
- *   seconds or an offset does not match its exact string as issued. A full-date (tag 1004) is not affected.
- * - A bignum (tags 2 and 3), which RFC 8949 converts to a base64url string, is not converted, so it does not match.
- * - A floating-point number stays a number, so `18.0` does not match the integer `18`.
- *
- * Converting the original CBOR item of the data element, which the [IssuerSignedItem] is encoded from, would remove
- * these limitations.
+ * Limitation: values are compared as [JsonElement]s, so a floating-point number `18.0` does not match the integer `18`.
  */
-internal fun IssuerSignedItem.toDcqlClaimValue(namespace: String): JsonElement = with(elementValue) {
-    val convertedDirectly = this is String || this is Boolean || this is Number || this is UByte || this is UShort ||
-            this is UInt || this is ULong || this is ByteArray || this is LocalDate || this is Instant
-    (if (convertedDirectly) null else encodeWithCborSerializer(namespace, elementIdentifier))
-        ?: toJsonElementOrNull()
-        ?: JsonNull
-}
-
-/** Encodes this value to JSON with the [KSerializer] registered for its data element, if that can encode to JSON. */
-@Suppress("UNCHECKED_CAST")
-private fun Any.encodeWithCborSerializer(namespace: String, elementIdentifier: String): JsonElement? =
-    (CborCredentialSerializer.lookupSerializer(namespace, elementIdentifier) as? KSerializer<Any>)?.let { serializer ->
-        catchingUnwrapped { joseCompliantSerializer.encodeToJsonElement(serializer, this) }.getOrNull()
-    }
+internal fun IssuerSignedItem.toDcqlClaimValue(): JsonElement = CborToJsonConverter.toJsonElement(elementValue)

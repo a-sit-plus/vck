@@ -25,6 +25,8 @@ import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.RevocationList
 import at.asitplus.wallet.lib.jws.JwsHeaderModifierFun
 import at.asitplus.wallet.lib.jws.JwsHeaderSdJwtVc
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
+import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.JsonElement
 import kotlin.jvm.JvmOverloads
 import kotlin.jvm.JvmStatic
@@ -75,6 +77,10 @@ sealed class CredentialToBeIssued {
  * To issue an array of elements, use a collection of [ClaimToBeIssuedArrayElement] in [value].
  *
  * For each claim, one can select if the claim shall be selectively disclosable or otherwise included plain.
+ *
+ * The [value] of a claim is converted to JSON by `CredentialToJsonConverter.toJsonElement`, which supports strings,
+ * numbers, booleans, byte arrays (base64url), dates, collections and arrays of these, and [JsonElement]s. Pass a value
+ * of another type with [of], which encodes it with its serializer.
  */
 data class ClaimToBeIssued @JvmOverloads constructor(
     val name: String,
@@ -82,6 +88,23 @@ data class ClaimToBeIssued @JvmOverloads constructor(
     val selectivelyDisclosable: Boolean = true,
 ) {
     companion object {
+        /**
+         * A claim whose [value] is encoded to JSON with [serializer], e.g. a value of a scheme-specific type:
+         * `ClaimToBeIssued.of(PLACE_OF_BIRTH, placeOfBirth, PlaceOfBirthSdJwt.serializer())`.
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun <T> of(
+            name: String,
+            value: T,
+            serializer: SerializationStrategy<T>,
+            selectivelyDisclosable: Boolean = true,
+        ): ClaimToBeIssued = ClaimToBeIssued(
+            name = name,
+            value = joseCompliantSerializer.encodeToJsonElement(serializer, value),
+            selectivelyDisclosable = selectivelyDisclosable,
+        )
+
         /**
          * Creates nested claims from [path]. Only string segments are supported; [selectivelyDisclosable] applies to
          * every generated level.
@@ -121,8 +144,24 @@ data class ClaimToBeIssued @JvmOverloads constructor(
 /**
  * Represents an element of an array inside an SD-JWT that shall be issued to the holder.
  * Use this in any collection inside [ClaimToBeIssued.value] to correctly serialize the array.
+ *
+ * The [value] is converted to JSON like [ClaimToBeIssued.value]. Pass a value of another type with [of].
  */
 data class ClaimToBeIssuedArrayElement @JvmOverloads constructor(
     val value: Any,
     val selectivelyDisclosable: Boolean = true,
-)
+) {
+    companion object {
+        /** An array element whose [value] is encoded to JSON with [serializer], e.g. a value of a scheme-specific type. */
+        @JvmStatic
+        @JvmOverloads
+        fun <T> of(
+            value: T,
+            serializer: SerializationStrategy<T>,
+            selectivelyDisclosable: Boolean = true,
+        ): ClaimToBeIssuedArrayElement = ClaimToBeIssuedArrayElement(
+            value = joseCompliantSerializer.encodeToJsonElement(serializer, value),
+            selectivelyDisclosable = selectivelyDisclosable,
+        )
+    }
+}

@@ -3,6 +3,7 @@ package at.asitplus.wallet.lib.ktor.openid
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.IssuerSigned
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
@@ -138,7 +139,7 @@ object TestUtils {
 
                 ISO_MDOC -> CredentialToBeIssued.Iso(
                     issuerSignedItems = attributes.map {
-                        IssuerSignedItem(digestId++, Random.nextBytes(32), it.key, it.value)
+                        IssuerSignedItem(digestId++, Random.nextBytes(32), it.key, ElementValue.text(it.value))
                     },
                     expiration = Clock.System.now().plus(1.minutes),
                     scheme = it.credentialScheme as IsoMdocCredentialScheme,
@@ -189,7 +190,7 @@ object TestUtils {
             .shouldBeInstanceOf<CredentialValidationInput.IsoMdoc>()
         return coseCompliantSerializer.decodeFromByteArray<IssuerSigned>(input.issuerSignedCbor).also {
             it.namespaces?.values?.flatMap { it.entries }?.map { it.value }
-                ?.any { it.elementIdentifier == claimName && it.elementValue == expectedClaimValue }
+                ?.any { it.elementIdentifier == claimName && it.elementValue == ElementValue.text(expectedClaimValue) }
                 ?.shouldNotBeNull()?.shouldBeTrue()
         }
     }

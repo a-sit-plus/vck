@@ -1,6 +1,6 @@
 package at.asitplus.wallet.lib.cbor
 
-import at.asitplus.iso.CborCredentialSerializer
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceKeyInfo
@@ -9,7 +9,6 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.Document
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.iso.IssuerSignedItemSerializer
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
@@ -51,20 +50,19 @@ val DocumentSerializationTest by matrixSuite {
     } - {
 
         test("document serialization with ByteArray") {
-            CborCredentialSerializer.register(mapOf(it.elementId to ByteArraySerializer()), it.namespace)
             val digestId = 13u
             val item = IssuerSignedItem(
                 digestId = digestId,
                 random = Random.Default.nextBytes(16),
                 elementIdentifier = it.elementId,
-                elementValue = Random.Default.nextBytes(32),
+                elementValue = ElementValue.bytes(Random.Default.nextBytes(32)),
             )
             val mso = MobileSecurityObject(
                 parsedVersion = Version(1, 0),
                 digest = Digest.SHA256,
                 valueDigests = mapOf(
                     it.namespace to ValueDigestList(
-                        listOf(ValueDigest.Companion.fromIssuerSignedItem(item, it.namespace))
+                        listOf(ValueDigest.fromIssuerSignedItem(item))
                     )
                 ),
                 deviceKeyInfo = DeviceKeyInfo(
@@ -98,7 +96,7 @@ val DocumentSerializationTest by matrixSuite {
             val serialized = coseCompliantSerializer.encodeToHexString(doc).apply {
                 shouldNotContain("d903ec")
                 val itemSerialized = coseCompliantSerializer.encodeToByteArray(
-                    IssuerSignedItemSerializer(it.namespace, item.elementIdentifier), item
+                    IssuerSignedItem.serializer(), item
                 )
                 val itemBytes = coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), itemSerialized)
                 shouldContain( // inside the document

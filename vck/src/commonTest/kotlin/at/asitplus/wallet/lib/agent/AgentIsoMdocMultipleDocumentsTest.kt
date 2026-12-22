@@ -125,9 +125,9 @@ val AgentIsoMdocMultipleDocumentsTest by matrixSuite {
                     .acceptedOrThrow()
             }.flatMap { it.issuerSignedItems() }.apply {
                     firstOrNull { item -> item.elementIdentifier == CLAIM_GIVEN_NAME }
-                        .shouldNotBeNull().elementValue shouldBe "Susanne"
+                        .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
                     firstOrNull { item -> item.elementIdentifier == CLAIM_FAMILY_NAME }
-                        .shouldNotBeNull().elementValue shouldBe "Meier"
+                        .shouldNotBeNull().elementValue.text() shouldBe "Meier"
                 }
         }
 
@@ -156,8 +156,8 @@ val AgentIsoMdocMultipleDocumentsTest by matrixSuite {
                 ),
                 policy = statusCheckingPolicy,
             ).shouldHaveSize(2).flatMap { it.acceptedOrThrow().issuerSignedItems() }.apply {
-                    first { it.elementIdentifier == CLAIM_GIVEN_NAME }.elementValue shouldBe "Susanne"
-                    first { it.elementIdentifier == CLAIM_FAMILY_NAME }.elementValue shouldBe "Meier"
+                    first { it.elementIdentifier == CLAIM_GIVEN_NAME }.elementValue.text() shouldBe "Susanne"
+                    first { it.elementIdentifier == CLAIM_FAMILY_NAME }.elementValue.text() shouldBe "Meier"
                 }
         }
     }

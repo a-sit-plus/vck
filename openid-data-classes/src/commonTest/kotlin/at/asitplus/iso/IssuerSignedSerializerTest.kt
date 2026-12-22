@@ -13,7 +13,6 @@ import kotlinx.serialization.decodeFromByteArray
 val IssuerSignedSerializerTest by matrixSuite {
 
     "deserialize from EUDI Ref Impl (2024-10)" {
-        CborCredentialSerializer.register(mapOf("birth_date" to LocalDate.serializer()), "eu.europa.ec.eudi.pid.1")
         val input = """
             A26A697373756572417574688443A10126A118215902E9308202E53082026AA003020102021419040C2598027AD6AC99063EE39AB8C3
             6FA6DAE4300A06082A8648CE3D040302305C311E301C06035504030C1550494420497373756572204341202D204555203031312D302B
@@ -65,10 +64,10 @@ val IssuerSignedSerializerTest by matrixSuite {
 
         val issuerSignedList = parsed.namespaces.shouldNotBeNull().values.first()
         issuerSignedList.entries.map { it.value }.apply {
-            first { it.elementIdentifier == "given_name" }.elementValue shouldBe "javier"
-            first { it.elementIdentifier == "family_name" }.elementValue shouldBe "Garcia"
-            first { it.elementIdentifier == "issuing_authority" }.elementValue shouldBe "Test PID issuer"
-            first { it.elementIdentifier == "birth_date" }.elementValue shouldBe LocalDate.parse("1965-01-01")
+            first { it.elementIdentifier == "given_name" }.elementValue.text() shouldBe "javier"
+            first { it.elementIdentifier == "family_name" }.elementValue.text() shouldBe "Garcia"
+            first { it.elementIdentifier == "issuing_authority" }.elementValue.text() shouldBe "Test PID issuer"
+            first { it.elementIdentifier == "birth_date" }.decodeElementValue(FullDateSerializer) shouldBe LocalDate.parse("1965-01-01")
         }
     }
 
@@ -127,10 +126,10 @@ val IssuerSignedSerializerTest by matrixSuite {
 
         val issuerSignedList = parsed.namespaces.shouldNotBeNull().values.first()
         issuerSignedList.entries.map { it.value }.apply {
-            first { it.elementIdentifier == "given_name" }.elementValue shouldBe "Tyler"
-            first { it.elementIdentifier == "family_name" }.elementValue shouldBe "Neal"
-            first { it.elementIdentifier == "issuing_authority" }.elementValue shouldBe "GR Administrative authority"
-            first { it.elementIdentifier == "birth_date" }.elementValue shouldBe LocalDate.parse("1955-04-12")
+            first { it.elementIdentifier == "given_name" }.elementValue.text() shouldBe "Tyler"
+            first { it.elementIdentifier == "family_name" }.elementValue.text() shouldBe "Neal"
+            first { it.elementIdentifier == "issuing_authority" }.elementValue.text() shouldBe "GR Administrative authority"
+            first { it.elementIdentifier == "birth_date" }.decodeElementValue(FullDateSerializer) shouldBe LocalDate.parse("1955-04-12")
         }
     }
 }

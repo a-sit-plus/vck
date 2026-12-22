@@ -4,6 +4,7 @@ import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
@@ -35,8 +36,6 @@ import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupid.EU_PID_METADATA_URL
 import at.asitplus.wallet.eupid.EuPidDataElements
-import at.asitplus.wallet.eupid.EuPidItemValueSerializerMap
-import at.asitplus.wallet.eupid.EuPidJsonValueEncoder
 import at.asitplus.wallet.eupid.EuPidMetadataDocument
 import at.asitplus.wallet.lib.LibraryInitializer
 import at.asitplus.wallet.lib.agent.CreatePresentationResult
@@ -81,7 +80,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.builtins.serializer
 
 private const val LONGFELLOW_SYSTEM = "longfellow-libzk-v1"
 private const val SINGLE_ATTRIBUTE_SPEC_ID = "my-custom-id-5"
@@ -106,14 +104,6 @@ val LongfellowBackendTest by matrixSuite {
                     EuPidMetadataDocument.first to EU_PID_METADATA_URL,
                 )
             )
-        )
-
-        LibraryInitializer.registerCredentialSerializers(
-            jsonValueEncoder = EuPidJsonValueEncoder,
-            itemValueSerializerMap = EuPidItemValueSerializerMap + mapOf(
-                EU_PID_DOCTYPE to ((EuPidItemValueSerializerMap[EU_PID_DOCTYPE] ?: emptyMap()) +
-                        (EuPidDataElements.GIVEN_NAME to String.serializer()))
-            ),
         )
 
         runBlocking {
@@ -195,7 +185,7 @@ val LongfellowBackendTest by matrixSuite {
                                 digestId = 0U,
                                 random = ByteArray(16) { it.toByte() },
                                 elementIdentifier = EuPidDataElements.GIVEN_NAME,
-                                elementValue = givenName,
+                                elementValue = ElementValue.text(givenName),
                             )
                         ),
                         expiration = Clock.System.now().plus(120.minutes).truncateToSeconds(),
@@ -552,7 +542,7 @@ private fun assertZkDeviceResponse(
         ?.single()
         ?.apply {
             elementIdentifier shouldBe EuPidDataElements.GIVEN_NAME
-            elementValue.toString() shouldBe givenName
+            elementValue.text() shouldBe givenName
         }
         .shouldNotBeNull()
 

@@ -80,7 +80,8 @@ Important areas:
   COSE and JWS signing/verification service abstractions. The ISO mDoc CBOR wire model itself lives in
   `openid-data-classes` (`at.asitplus.iso`), not in `vck`.
 - `vck/src/commonMain/kotlin/at/asitplus/wallet/{eupid,eupidsdjwt,mdl}`
-  Built-in credential data elements, metadata documents, and ISO serializers for EU PID and mDL.
+  Built-in credential data elements, metadata documents, and the serializers of the ISO data element values of EU PID
+  and mDL (`EuPidItemValueSerializerMap`, `MobileDrivingLicenceItemValueSerializerMap`), kept as data, not registered.
 
 Refactor here when changing credential semantics, disclosure selection, verification rules, credential stores, or
 format-specific behavior. Avoid adding OpenID transport or HTTP concerns to this module.
@@ -278,9 +279,10 @@ registries, then through a fallback scheme. `CredentialMetadataRegistry` is its 
 - Unknown identifiers fall back to representation-specific schemes so parsing does not depend on a globally known
   credential catalogue.
 
-Register registries and custom ISO serializers through `LibraryInitializer`. Keep HTTP retrieval out of `vck`, and
-keep metadata models and inheritance/integrity logic in `sd-jwt-type-metadata`. Registration updates use atomic
-copy-on-write collections; preserve that property when adding global scheme or serializer registries because tests and
+Register schemes and metadata registries through `LibraryInitializer`. Value serializers are not registered: ISO data
+element values stay `CborRaw`, decoded where the caller knows the scheme (see Credential Formats). Keep HTTP retrieval
+out of `vck`, and keep metadata models and inheritance/integrity logic in `sd-jwt-type-metadata`. Registration updates
+use atomic copy-on-write collections; preserve that property when adding global registries because tests and
 applications may initialize credential libraries concurrently.
 
 ### Multiplatform Stack
@@ -309,7 +311,10 @@ VC-K supports three main credential families:
 - ISO mDoc / mDL
   CBOR/COSE-backed structures use types such as `IssuerSignedItem`, `Document`, `DeviceRequest`, and
   `MobileSecurityObject`. ISO version and digest fields use typed values while serializers preserve the specified
-  CBOR representation.
+  CBOR representation. Data element values (`IssuerSignedItem.elementValue`, `DeviceSignedItem.value`) are `CborRaw`,
+  exactly as encoded: callers that know the scheme decode them with `decodeElementValue(serializer)`, issuers build
+  them with `ElementValue`, and DCQL and `CredentialToJsonConverter` convert them to JSON with `CborToJsonConverter`
+  (RFC 8949, 6.1). Do not reintroduce a global registry of value serializers.
 
 Claim paths are OpenID4VP claims path pointers (`DCQLClaimsPathPointer`, OpenID4VP 1.0 §7), and processing one yields
 `DCQLSelectedClaim`s at concrete paths. `OpenId4VciClaimsPathPointer`, `SdJwtTypeMetadataClaimInformationPath`, and
@@ -641,8 +646,7 @@ Tests use TestBalloon with Kotest assertions. Put credential and serialization t
 they exercise all configured platforms. Use `jvmTest` for fast local feedback and JVM-only dependencies.
 
 Every module's `commonTest/kotlin/TestConfig.kt` runs tests concurrently. Tests therefore must not depend on global
-mutable state being theirs alone: register schemes, metadata registries, and serializers through the atomic
-registration paths, and do not reset global registries from a test.
+mutable state being theirs alone: register schemes and metadata registries through the atomic registration paths, and do not reset global registries from a test.
 
 If tests require serial execution of test cases, use `matrixConfig` to specify execution mode `Sequential`.
 This will execute tests in the order the are defined in code.

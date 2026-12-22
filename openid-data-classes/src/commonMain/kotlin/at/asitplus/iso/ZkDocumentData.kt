@@ -1,7 +1,6 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.X5ChainSerializer
-import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.ValueTags
@@ -20,11 +19,9 @@ data class ZkDocumentData (
     @ValueTags(0u)
     val timestamp: Instant,
     @SerialName(PROP_ZK_ISSUER_SIGNED)
-    @Serializable(with = NamespacedZkSignedListSerializer::class)
-    val issuerSigned: Map<String, @Contextual ZkSignedList>? = null,
+    val issuerSigned: Map<String, ZkSignedList>? = null,
     @SerialName(PROP_ZK_DEVICE_SIGNED)
-    @Serializable(with = NamespacedZkSignedListSerializer::class)
-    val deviceSigned: Map<String, @Contextual ZkSignedList>? = null,
+    val deviceSigned: Map<String, ZkSignedList>? = null,
     @SerialName(PROP_CERT_CHAIN)
     @Serializable(with = X5ChainSerializer::class)
     val certificateChain: List<ByteArray>? = null,

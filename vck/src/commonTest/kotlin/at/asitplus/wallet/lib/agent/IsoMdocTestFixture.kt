@@ -1,7 +1,9 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
+import at.asitplus.iso.FullDateSerializer
 import at.asitplus.iso.SessionTranscript
+import at.asitplus.iso.decodeElementValue
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryList
@@ -184,11 +186,11 @@ internal fun PresentationValidationResult.assertPresentedClaims(expectDateOfBirt
         .getValue(ConstantIndex.AtomicAttribute2023.isoNamespace).entries.map { it.value }
 
     items.firstOrNull { item -> item.elementIdentifier == CLAIM_GIVEN_NAME }
-        .shouldNotBeNull().elementValue shouldBe "Susanne"
+        .shouldNotBeNull().elementValue.text() shouldBe "Susanne"
 
     if (expectDateOfBirth) {
         items.firstOrNull { item -> item.elementIdentifier == CLAIM_DATE_OF_BIRTH }
-            .shouldNotBeNull().elementValue shouldBe LocalDate(1990, 1, 1)
+            .shouldNotBeNull().decodeElementValue(FullDateSerializer) shouldBe LocalDate(1990, 1, 1)
     }
 }
 

@@ -285,6 +285,91 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - An mdoc with an ML-DSA device key has no device MAC, which needs an EC device key for ECDH: verifiers reject a
       device MAC for it
     - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
+- Signum 4, raw ISO element values:
+    - Add `CborToJsonConverter`, which converts a CBOR item to JSON as RFC 8949, Section 6.1 advises, with `JsonNull`
+      as the substitute value, e.g. for a map with a key that is no text string
+    - Add `ElementValue`, which builds ISO mdoc data element values as `CborRaw` in the encodings of ISO/IEC DIS
+      18013-5:2026, 13.4.2: `of(value, serializer)`, `text`, `integer`, `bytes`, `bool`, `fullDate` and `dateTime`
+    - Add `FullDateSerializer` and `DateTimeSerializer` for `LocalDate` and `Instant`. In CBOR they write and require
+      exactly tag 1004 (full-date) and tag 0 (date-time), and reject an untagged text string; in JSON they use a plain
+      string
+    - BREAKING: `Item.elementValue`, `IssuerSignedItem.elementValue` and `ZkSignedItem.elementValue` are `CborRaw`:
+      the data element value as encoded, byte for byte and with its tags. They used to be `Any`, typed by the
+      serializers registered with `CborCredentialSerializer`, or by their CBOR type. Items compare their values by
+      their encoding
+        - Decode a value with `item.decodeElementValue(serializer)` (or `decodeElementValueOrNull`), e.g. with
+          `FullDateSerializer` or a serializer of `EuPidItemValueSerializerMap`, or read a simple value with
+          `elementValue.text()`, `long()`, `bool()` or `bytes()`. Decoding verifies the tags a serializer declares
+          (`@ValueTags`), and ignores others
+        - Build a value with `ElementValue`, e.g. `IssuerSignedItem(digestId, random, "birth_date",
+          ElementValue.fullDate(date))`
+        - `toString()` shows the value in CBOR diagnostic notation, e.g. `1004("1990-01-01")`
+    - `IssuerSignedItemSerializer` and `ZkSignedItemSerializer` no longer need a registered serializer to encode a
+      value, and decode an item without a namespace
+    - BREAKING: Remove `ZkSignedItemSerializer.serializeElementValue`; use `elementValue.encoded`
+    - Behavior change: DCQL value matching converts the CBOR item of an ISO mdoc data element with
+      `CborToJsonConverter`, no longer its decoded value with the registered serializer or `JsonValueEncoder`
+      (OpenID4VP 1.0, 6.3):
+        - A date-time matches only its text exactly as issued, e.g. with its offset and fractional seconds
+        - A bignum matches the base64url string of its byte string
+        - A map or array is converted to JSON; it no longer becomes the base64url string of its bytes
+        - An enum such as `IsoSexEnum` is its CBOR integer
+        - A floating-point number is still compared as a JSON number, so `18.0` does not match the integer `18`
+    - Behavior change: `CredentialToJsonConverter.toJsonElement` converts the data elements of an ISO mdoc the same
+      way, e.g. for display and validation reports. So the mDL `sex` is its integer code, where it was the string of
+      the enum, a date-time is its text as issued, and a map without a registered serializer is an object, where it
+      was the base64url string of its bytes. `DrivingPrivilege`s convert to the same JSON as before
+    - BREAKING: `DeviceSignedItem.value` is a `CborRaw` too, the data element value as encoded. Build it with
+      `ElementValue`, read it with e.g. `value.bytes()` or `value.decodeAs(serializer)`.
+      `DeviceSignedItemListSerializer` keeps received values byte for byte, needs no registered serializer, and
+      rejects a data element identifier that is no text string
+    - Fix: `DeviceSignedItem.hashCode` is consistent with `equals` for byte strings
+    - BREAKING: `CredentialToJsonConverter.toJsonElement()` throws an `IllegalArgumentException` for a value of a type
+      it can not convert, also inside a collection, where it returned the value's `toString()`, and so does
+      `SelectiveDisclosureItem.fromAnyValue`. `toJsonElementOrNull()` no longer asks registered `JsonValueEncoder`s.
+      So issuing an SD-JWT VC with a claim of a custom type fails, until it is passed as a `JsonElement`, or with the
+      new `ClaimToBeIssued.of(name, value, serializer)` or `ClaimToBeIssuedArrayElement.of(value, serializer)`, which
+      encode the value with `joseCompliantSerializer`
+    - Deprecate `CborCredentialSerializer`, `LibraryInitializer.registerCredentialSerializers`, `JsonValueEncoder`,
+      `EuPidJsonValueEncoder` and `MobileDrivingLicenceJsonValueEncoder`, to be removed in 12.0. VC-K no longer uses
+      registered serializers or encoders, so `registerCredentialSerializers` has no effect. Drop the call: decode ISO
+      element values with `decodeElementValue`, build them with `ElementValue`, and pass SD-JWT claims of custom types
+      with `ClaimToBeIssued.of`
+    - `EuPidItemValueSerializerMap` and `MobileDrivingLicenceItemValueSerializerMap` stay as the catalog of value types of
+      their namespaces, and use `FullDateSerializer` for their dates, so a date built or decoded with them carries
+      tag 1004. Cast a looked-up serializer to its type, e.g.
+      `map[MDL_NAMESPACE]!![DRIVING_PRIVILEGES] as KSerializer<Array<DrivingPrivilege>>`
+    - Move the typealiases `ElementIdentifierToItemValueSerializerMap` and
+      `IsoNamespaceToElementIdentifierToItemValueSerializerMap` to `at.asitplus.iso` (`openid-data-classes`), with
+      deprecated typealiases left in `at.asitplus.wallet.lib`
+    - BREAKING: `IssuerSignedItemSerializer`, `IssuerSignedListSerializer`, `ZkSignedItemSerializer`,
+      `ZkSignedListSerializer` and `DeviceSignedItemListSerializer` are objects without a namespace, as no value
+      serializer needs one. Calls with a namespace, e.g. `IssuerSignedListSerializer(namespace)`, still compile through
+      a deprecated `invoke`; subclasses don't, and Java uses e.g. `IssuerSignedListSerializer.INSTANCE`.
+      `IssuerSignedItemSerializer` no longer checks an expected element identifier. The wire format does not change
+    - `IssuerSignedList`, `ZkSignedList` and `DeviceSignedItemList` declare their serializers, so
+      `IssuerSigned.namespaces`, `ZkDocumentData.issuerSigned` and `ZkDocumentData.deviceSigned` are plain maps. Add
+      `DeviceNameSpacesSerializer`
+    - BREAKING: Remove `NamespacedIssuerSignedListSerializer`, `NamespacedZkSignedListSerializer` and
+      `NamespacedDeviceNameSpacesSerializer`, which only passed the namespace down
+    - Add `ValueDigest.fromIssuerSignedItem(value, digest)` and `IssuerSignedList.fromIssuerSignedItems(items)`, and
+      deprecate the overloads that take a namespace, which is no longer needed
+    - `IssuerSignedItem` and `ZkSignedItem` are `@Serializable`, with serializers generated from their annotations.
+      Deprecate `IssuerSignedItemSerializer` and `ZkSignedItemSerializer`, to be removed in 12.0; use
+      `IssuerSignedItem.serializer()` and `ZkSignedItem.serializer()`. The wire format does not change
+    - Fix: An `IssuerSignedItem` with a `digestID` beyond the range of `UInt` is rejected, where it was truncated, e.g.
+      2^32 to 0. An item without a required entry fails with a `MissingFieldException` (a `SerializationException`)
+      instead of an `IllegalArgumentException`
+    - `IssuerSignedListSerializer` and `DeviceSignedItemListSerializer` delegate to kotlinx.serialization's list and map
+      serializers, without a hand-written descriptor. The wire format does not change, also in JSON, e.g. of stored
+      credentials
+    - Fix: An `IssuerSignedList` rejects an entry that is not tagged with exactly 24, as `IssuerSignedItemBytes =
+      #6.24(bstr .cbor IssuerSignedItem)` requires, where it accepted an untagged byte string or another tag
+    - `ValueDigestListSerializer` and `ItemsRequestListSerializer` delegate to kotlinx.serialization's map serializer,
+      without a hand-written descriptor. Their wire format does not change, also in JSON
+    - Fix: Digest IDs in `MobileSecurityObject.valueDigests` from 2^31 up to `UInt.MAX_VALUE` are written as unsigned
+      integers, where they were written as negative integers. A negative digest ID, there or in an `IssuerSignedItem`,
+      is rejected, where it was read as a large unsigned one, e.g. `-1` as `4294967295`
 
 
 Release 10.0.0:

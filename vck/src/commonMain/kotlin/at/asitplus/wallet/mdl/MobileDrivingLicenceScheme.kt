@@ -1,9 +1,10 @@
 package at.asitplus.wallet.mdl
 
+import at.asitplus.iso.FullDateSerializer
+import at.asitplus.iso.IsoNamespaceToElementIdentifierToItemValueSerializerMap
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.lib.InternalHelpers.mandatoryElementsIso
 import at.asitplus.wallet.lib.InternalHelpers.optionalElementsIso
-import at.asitplus.wallet.lib.IsoNamespaceToElementIdentifierToItemValueSerializerMap
 import at.asitplus.wallet.lib.JsonValueEncoder
 import at.asitplus.wallet.sdjwt.CredentialFormatEnum
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataClaimInformationList
@@ -11,7 +12,6 @@ import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDefinition
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDocument
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataVckExtensions
 import at.asitplus.wallet.sdjwt.SdJwtVcType
-import kotlinx.datetime.LocalDate
 import kotlinx.serialization.builtins.ArraySerializer
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.builtins.serializer
@@ -96,15 +96,15 @@ val MobileDrivingLicenceMetadataDocument: Pair<SdJwtVcType, SdJwtTypeMetadataDoc
 
 val MobileDrivingLicenceItemValueSerializerMap: IsoNamespaceToElementIdentifierToItemValueSerializerMap = mapOf(
     MDL_NAMESPACE to mapOf(
-        MobileDrivingLicenceDataElements.BIRTH_DATE to LocalDate.serializer(),
-        MobileDrivingLicenceDataElements.ISSUE_DATE to LocalDate.serializer(),
-        MobileDrivingLicenceDataElements.EXPIRY_DATE to LocalDate.serializer(),
+        MobileDrivingLicenceDataElements.BIRTH_DATE to FullDateSerializer,
+        MobileDrivingLicenceDataElements.ISSUE_DATE to FullDateSerializer,
+        MobileDrivingLicenceDataElements.EXPIRY_DATE to FullDateSerializer,
         MobileDrivingLicenceDataElements.PORTRAIT to ByteArraySerializer(),
         MobileDrivingLicenceDataElements.DRIVING_PRIVILEGES to ArraySerializer(DrivingPrivilege.serializer()),
         MobileDrivingLicenceDataElements.SEX to IsoSexEnumSerializer,
         MobileDrivingLicenceDataElements.HEIGHT to UInt.serializer(),
         MobileDrivingLicenceDataElements.WEIGHT to UInt.serializer(),
-        MobileDrivingLicenceDataElements.PORTRAIT_CAPTURE_DATE to LocalDate.serializer(),
+        MobileDrivingLicenceDataElements.PORTRAIT_CAPTURE_DATE to FullDateSerializer,
         MobileDrivingLicenceDataElements.AGE_IN_YEARS to UInt.serializer(),
         MobileDrivingLicenceDataElements.AGE_BIRTH_YEAR to UInt.serializer(),
         MobileDrivingLicenceDataElements.SIGNATURE_USUAL_MARK to ByteArraySerializer(),
@@ -126,6 +126,12 @@ val MobileDrivingLicenceItemValueSerializerMap: IsoNamespaceToElementIdentifierT
     )
 )
 
+@Deprecated(
+    "VC-K no longer uses registered JSON encoders: pass SD-JWT claims of this type with " +
+            "ClaimToBeIssued.of(name, value, serializer). Removed in 12.0",
+    level = DeprecationLevel.WARNING,
+)
+@Suppress("DEPRECATION")
 val MobileDrivingLicenceJsonValueEncoder: JsonValueEncoder = {
     when (it) {
         is DrivingPrivilege -> joseCompliantSerializer.encodeToJsonElement(it)
