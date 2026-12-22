@@ -3,10 +3,12 @@ package at.asitplus.wallet.lib.cbor
 import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
+import at.asitplus.iso.ElementValue
 import at.asitplus.iso.FullDateSerializer
 import at.asitplus.iso.IssuerSignedList
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.MobileSecurityObject
+import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.iso.decodeElementValue
 import at.asitplus.iso.toIsoString
@@ -15,6 +17,8 @@ import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.testballoon.matrix.matrixSuite
+import at.asitplus.wallet.mdl.DrivingPrivilege
+import at.asitplus.wallet.mdl.MDL_NAMESPACE
 import io.github.z4kn4fein.semver.Version
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -23,10 +27,34 @@ import io.matthewnelson.encoding.base16.Base16
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.builtins.ArraySerializer
 import kotlinx.serialization.decodeFromByteArray
 import kotlin.time.Instant
 
 val Iso18013SpecTest by matrixSuite {
+
+    "Annex D driving privileges decode and regenerate with the original MSO digest" {
+        val response = coseCompliantSerializer.decodeFromByteArray<DeviceResponse>(
+            iso18013AnnexDDeviceResponse.decodeToByteArray(Base16(true)),
+        )
+        val issuerSigned = response.documents!!.single().issuerSigned
+        val entry = issuerSigned.namespaces!!.getValue(MDL_NAMESPACE).entries.single { it.value.digestId == 9u }
+        val mso = issuerSigned.issuerAuth.payload!!
+        val serializer = ArraySerializer(DrivingPrivilege.serializer())
+        val privileges = arrayOf(
+            DrivingPrivilege("A", LocalDate(2018, 8, 9), LocalDate(2024, 10, 20)),
+            DrivingPrivilege("B", LocalDate(2017, 2, 23), LocalDate(2024, 10, 20)),
+        )
+
+        val decoded = entry.value.decodeElementValue(serializer)
+        val generated = entry.value.copy(elementValue = ElementValue.of(privileges, serializer))
+        val issued = IssuerSignedList.fromIssuerSignedItems(listOf(generated))
+        val digest = ValueDigest.fromIssuerSignedItem(generated)
+
+        decoded.toList() shouldBe privileges.toList()
+        issued.entries.single().serialized shouldBe entry.serialized
+        digest.value shouldBe mso.valueDigests.getValue(MDL_NAMESPACE).findItem(9u)
+    }
 
     // From ISO/IEC 18013-5:2021(E), D4.1.1, page 115
     "mdoc request" {
