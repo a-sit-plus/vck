@@ -300,6 +300,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: `VerifiablePresentationFactory` fails instead of signing data elements the `keyAuthorizations` of the
       mdoc do not contain. So approving a QES with an mdoc (`QesApprovalBinding`) needs a credential that authorizes
       it: mdocs issued before have to be issued again
+    - BREAKING: `CredentialValidator` rejects an mdoc `Document` returning device-signed data elements the
+      `keyAuthorizations` of its MSO do not contain (11.8.2 step 1)
 
 
 Release 10.0.0:

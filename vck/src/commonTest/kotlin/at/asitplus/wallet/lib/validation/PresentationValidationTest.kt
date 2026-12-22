@@ -4,7 +4,10 @@ import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceAuth
 import at.asitplus.iso.DeviceNameSpaces
 import at.asitplus.iso.DeviceSigned
+import at.asitplus.iso.DeviceSignedItem
+import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.Document
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.SupportedAlgorithmsContainerIso
 import at.asitplus.openid.SupportedAlgorithmsContainerJwt
@@ -140,14 +143,19 @@ private suspend fun Issuance.vcJwt() =
 
 private fun sessionTranscript() = SessionTranscript.Qr(Random.nextBytes(16), Random.nextBytes(16))
 
-/** A document of the issued mdoc, its device signature over [signedTranscript], signed by [signer]. */
+/**
+ * A document of an mdoc issued with [keyAuthorizations], returning [deviceSigned], its device signature over
+ * [signedTranscript], signed by [signer].
+ */
 private suspend fun Issuance.document(
     signedTranscript: SessionTranscript,
     signer: KeyMaterial = holderKey,
     docType: String = scheme.isoDocType,
+    deviceSigned: DeviceNameSpaces = DeviceNameSpaces(emptyMap()),
+    keyAuthorizations: KeyAuthorization? = null,
 ): Document {
-    val issuerSigned = (issue(CredentialRepresentation.ISO_MDOC) as Issuer.IssuedCredential.Iso).issuerSigned
-    val namespaces = ByteStringWrapper(DeviceNameSpaces(emptyMap()))
+    val issuerSigned = issueMdoc(keyAuthorizations).issuerSigned
+    val namespaces = ByteStringWrapper(deviceSigned)
     val unsigned = Document(docType, issuerSigned, DeviceSigned(namespaces, DeviceAuth()))
     val deviceSignature = SignCoseDetached<CoseHeaderMdoc, ByteArray>(signer, CoseHeaderMdoc)(
         null, unsigned.deviceAuthenticationBytes(signedTranscript), ByteArraySerializer()
@@ -471,6 +479,38 @@ val PresentationValidationTest by matrixSuite {
                 PresentationValidationInput.MdocDocument(issuance.document(transcript, EphemeralKeyWithoutCert())),
                 presentationContext(sessionTranscript = transcript),
             ).checks.signature.shouldBeInstanceOf<Failed>()
+        }
+
+        "device-signed data elements are accepted only if the MSO authorizes the device key for each" - {
+            val deviceSigned = DeviceNameSpaces(
+                mapOf("org.example" to DeviceSignedItemList(listOf(DeviceSignedItem("a", "1"), DeviceSignedItem("b", "2"))))
+            )
+            mapOf(
+                "by name space" to (KeyAuthorization(namespaces = arrayOf("org.example")) to ACCEPTED),
+                "by data element" to
+                        (KeyAuthorization(dataElements = mapOf("org.example" to arrayOf("a", "b"))) to ACCEPTED),
+                "one data element only" to
+                        (KeyAuthorization(dataElements = mapOf("org.example" to arrayOf("a"))) to REJECTED),
+                "another name space" to (KeyAuthorization(namespaces = arrayOf("org.example.other")) to REJECTED),
+                "without authorizations" to (null to REJECTED),
+            ).forEach { (name, case) ->
+                name {
+                    val (keyAuthorizations, decision) = case
+                    val issuance = issuance()
+                    val transcript = sessionTranscript()
+                    val document = issuance.document(
+                        transcript, deviceSigned = deviceSigned, keyAuthorizations = keyAuthorizations
+                    )
+
+                    val result = issuance.validatePresentation(
+                        PresentationValidationInput.MdocDocument(document),
+                        presentationContext(sessionTranscript = transcript),
+                    )
+
+                    result.report.decision shouldBe decision
+                    (result.checks.signature == Passed) shouldBe (decision == ACCEPTED)
+                }
+            }
         }
 
         "deviceauth_alg_values accept ES256 by a P-256 key if they list ES256 or ESP256 (OpenID4VP 1.0, B.2.2)" {
