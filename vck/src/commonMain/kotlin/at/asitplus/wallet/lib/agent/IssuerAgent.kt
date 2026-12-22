@@ -307,6 +307,9 @@ class IssuerAgent constructor(
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
         credential.requireHolderKeyBindingOfScheme()
+        require(credential.subjectPublicKey != null || credential.claims.none { it.name == "cnf" }) {
+            "The claims must not contain cnf, as the credential is not bound to a holder key"
+        }
         val expirationDate = credential.expiration
         val subjectId = credential.subjectPublicKey?.didEncoded // TODO not necessarily!
         val (sdJwt, disclosures) = credential.claims.toSdJsonObject(randomSource, credential.sdAlgorithm)

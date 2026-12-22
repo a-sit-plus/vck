@@ -344,9 +344,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `SdJwtTypeMetadataVckExtensions`
     - BREAKING: `subjectPublicKey` of `CredentialToBeIssued`, `Issuer.IssuedCredential`, and all of their subclasses is
       nullable. Without it, `IssuerAgent` issues a non-key-bound mdoc (ISO/IEC FDIS 18013-5:2026, 11.4.2), an SD-JWT VC
-      without `cnf` and `sub`, or a VC-JWT, whose `credentialSubject` must then have no `did:key` as `id`, but only for a
-      scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and never for an mDL (12.3). With it, it fails for a
-      scheme with `NONE`
+      without `cnf` and `sub`, whose `claims` must then contain no `cnf`, or a VC-JWT, whose `credentialSubject` must
+      then have no `did:key` as `id`, but only for a scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and
+      never for an mDL (12.3). With it, it fails for a scheme with `NONE`
     - Fix: A VC-JWT whose `credentialSubject` has no `id` is encoded without `sub`, instead of with `"sub": null`, and
       one without `sub` can be decoded (`VerifiableCredentialJws`)
     - The metadata of `OpenId4VciServer` lists neither `cryptographic_binding_methods_supported` nor

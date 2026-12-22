@@ -115,6 +115,25 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
         result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
     }
 
+    "an SD-JWT VC without a holder key must not have a cnf claim" {
+        val credential = sdJwtVc(TestScheme(HolderKeyBinding.NONE), null)
+            .copy(claims = listOf(ClaimToBeIssued("cnf", "key")))
+
+        val result = issuance().issuer.issueCredential(credential)
+
+        result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+    }
+
+    "an SD-JWT VC without a holder key may have a nested claim named cnf" {
+        val credential = sdJwtVc(TestScheme(HolderKeyBinding.NONE), null)
+            .copy(claims = listOf(ClaimToBeIssued("nested", listOf(ClaimToBeIssued("cnf", "value")))))
+
+        val result = issuance().issuer.issueCredential(credential)
+
+        result.getOrThrow().shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()
+            .signedSdJwtVc.jws.getPayload<JsonObject>().keys.contains("cnf") shouldBe false
+    }
+
     "an mDL is not issued without a device key, whatever its scheme states" {
         val credential = mdoc(TestScheme(HolderKeyBinding.OPTIONAL, isoDocType = MDL_DOCTYPE), null)
 
