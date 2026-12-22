@@ -285,6 +285,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - An mdoc with an ML-DSA device key has no device MAC, which needs an EC device key for ECDH: verifiers reject a
       device MAC for it
     - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
+- ISO/IEC FDIS 18013-5:2026:
+    - Fix: `IssuerAgent` issues mdocs with a `validUntil` without a fraction of seconds (11.3.4)
 
 
 Release 10.0.0:

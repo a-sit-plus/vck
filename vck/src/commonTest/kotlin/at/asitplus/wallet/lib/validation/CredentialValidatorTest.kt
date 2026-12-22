@@ -527,6 +527,18 @@ val CredentialValidatorTest by matrixSuite {
             result.checks.disclosedItems.size shouldBe issuerSigned.items().values.sumOf { it.size }
         }
 
+        "the validity of an issued MSO has no fractions of seconds" {
+            val issuance = issuance()
+
+            val issuerSigned = issuance.mdoc()
+
+            issuerSigned.issuerAuth.payload.shouldNotBeNull().validityInfo.apply {
+                signed.nanosecondsOfSecond shouldBe 0
+                validFrom.nanosecondsOfSecond shouldBe 0
+                validUntil.nanosecondsOfSecond shouldBe 0
+            }
+        }
+
         /** An mdoc whose items are encoded by [encode] from their bytes, and whose MSO holds their digests. */
         suspend fun Issuance.mdocWithItemsEncoded(encode: (ByteArray) -> ByteArray): IssuerSigned {
             val issued = mdoc()
