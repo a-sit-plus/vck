@@ -145,7 +145,7 @@ class IssuerAgent constructor(
         val expirationDate = credential.expiration.truncateToSeconds()
         val coseKey = catching { credential.subjectPublicKey.coseKey }
             .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
-        val deviceKeyInfo = DeviceKeyInfo(coseKey)
+        val deviceKeyInfo = DeviceKeyInfo(coseKey, credential.keyAuthorizations)
         val mso = MobileSecurityObject(
             parsedVersion = Version(1, 0),
             digest = credential.digest,

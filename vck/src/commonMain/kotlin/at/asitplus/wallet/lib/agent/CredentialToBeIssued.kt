@@ -13,6 +13,7 @@ package at.asitplus.wallet.lib.agent
  */
 
 import at.asitplus.iso.IssuerSignedItem
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentString
@@ -62,8 +63,28 @@ sealed class CredentialToBeIssued {
         override val subjectPublicKey: PublicKey,
         override val userInfo: OidcUserInfoExtended,
         val revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
-        val digest: Digest = Digest.SHA256
-    ) : CredentialToBeIssued()
+        val digest: Digest = Digest.SHA256,
+        /**
+         * The data elements the holder may return signed or MACed by the device key, `null` for none. E.g. approving a
+         * QES needs [at.asitplus.csc.bindings.QesApprovalBinding.DATA_ELEMENT_IDENTIFIER] of
+         * [at.asitplus.csc.bindings.QesApprovalBinding.NAMESPACE]. Neither it nor its members may be empty, and a name
+         * space must be authorized either as a whole or by data element (ISO/IEC FDIS 18013-5:2026, 11.3.4).
+         */
+        val keyAuthorizations: KeyAuthorization? = null,
+    ) : CredentialToBeIssued() {
+        init {
+            keyAuthorizations?.run {
+                require(namespaces != null || dataElements != null) { "keyAuthorizations must not be empty" }
+                require(namespaces?.isEmpty() != true) { "The name spaces of keyAuthorizations must not be empty" }
+                require(dataElements?.isEmpty() != true && dataElements.orEmpty().values.none { it.isEmpty() }) {
+                    "The data elements of keyAuthorizations must not be empty"
+                }
+                require(namespaces.orEmpty().none { it in dataElements.orEmpty() }) {
+                    "keyAuthorizations must authorize a name space either as a whole or by data element"
+                }
+            }
+        }
+    }
 }
 
 /**

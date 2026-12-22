@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
@@ -102,6 +103,12 @@ internal class Issuance(
         DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, representation).getOrThrow()
             .let { if (expiration == null) it else it.withExpiration(expiration) }
     ).getOrThrow()
+
+    /** Issues an mdoc whose device key may sign or MAC the data elements of [keyAuthorizations]. */
+    suspend fun issueMdoc(keyAuthorizations: KeyAuthorization?): IssuedCredential.Iso = issuer.issueCredential(
+        (DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, CredentialRepresentation.ISO_MDOC)
+            .getOrThrow() as CredentialToBeIssued.Iso).copy(keyAuthorizations = keyAuthorizations)
+    ).getOrThrow() as IssuedCredential.Iso
 
     fun context(identifier: String? = null) = CredentialValidationContext(
         expectedHolderKeys = setOf(holderKey.publicKey),

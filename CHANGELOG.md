@@ -296,6 +296,7 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Fix: `KeyAuthorization` compares the content of `dataElements`, so that a decoded one equals the encoded one
     - Add `KeyAuthorization.isAuthorized` and `DeviceKeyInfo.findUnauthorizedElements`, for the data elements the
       issuer authorizes the device key to sign or MAC, the `keyAuthorizations` of the MSO (11.3.4)
+    - Issuers authorize the device key of an mdoc with the new `CredentialToBeIssued.Iso.keyAuthorizations`
 
 
 Release 10.0.0:

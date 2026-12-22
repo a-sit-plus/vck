@@ -4,6 +4,7 @@ import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.IssuerSignedList
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
@@ -537,6 +538,16 @@ val CredentialValidatorTest by matrixSuite {
                 validFrom.nanosecondsOfSecond shouldBe 0
                 validUntil.nanosecondsOfSecond shouldBe 0
             }
+        }
+
+        "an issued MSO contains the key authorizations" {
+            val issuance = issuance()
+            val keyAuthorizations = KeyAuthorization(dataElements = mapOf("org.example" to arrayOf("a")))
+
+            val issuerSigned = issuance.issueMdoc(keyAuthorizations).issuerSigned
+
+            issuerSigned.issuerAuth.payload.shouldNotBeNull()
+                .deviceKeyInfo.keyAuthorizations shouldBe keyAuthorizations
         }
 
         /** An mdoc whose items are encoded by [encode] from their bytes, and whose MSO holds their digests. */
