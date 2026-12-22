@@ -109,7 +109,9 @@ internal class Issuance(
     ): IssuedCredential = IssuerAgent(
         keyMaterial = issuer.keyMaterial,
         issuerCredentialStore = store,
-        issuanceOffset = -issuedAgo,
+        clock = object : Clock {
+            override fun now() = Clock.System.now() - issuedAgo
+        },
         identifier = "https://issuer.example.com/".toUri(),
         statusListAgent = statusListAgent,
     ).issueCredential(

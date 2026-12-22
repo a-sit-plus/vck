@@ -57,7 +57,6 @@ import kotlin.jvm.JvmOverloads
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
@@ -67,9 +66,8 @@ class IssuerAgent constructor(
     /** Key material used to sign credentials in [signIssuedVc], [signIssuedSdJwt], [signMobileSecurityObject]. */
     override val keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
     private val issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
+    /** The time at which credentials are issued, and valid from. */
     private val clock: Clock = Clock.System,
-    /** Time to adjust the [Clock.now] for issuance date of credentials. */
-    private val issuanceOffset: Duration = (-3).minutes,
     override val cryptoAlgorithms: Set<SignatureAlgorithm> = setOf(keyMaterial.signatureAlgorithm),
     /** The identifier used in `issuer` properties of credentials (JWT VC and SD JWT). */
     private val identifier: UniformResourceIdentifier,
@@ -93,7 +91,6 @@ class IssuerAgent constructor(
         keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
         issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
         clock: Clock = Clock.System,
-        issuanceOffsetMilliseconds: Long = (-3).minutes.inWholeMilliseconds,
         cryptoAlgorithms: Set<SignatureAlgorithm> = setOf(keyMaterial.signatureAlgorithm),
         signIssuedSdJwt: SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> =
             SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
@@ -110,9 +107,75 @@ class IssuerAgent constructor(
         keyMaterial = keyMaterial,
         issuerCredentialStore = issuerCredentialStore,
         clock = clock,
-        issuanceOffset = issuanceOffsetMilliseconds.milliseconds,
         cryptoAlgorithms = cryptoAlgorithms,
         identifier = UniformResourceIdentifier(identifier),
+        signIssuedSdJwt = signIssuedSdJwt,
+        signIssuedVc = signIssuedVc,
+        signMobileSecurityObject = signMobileSecurityObject,
+        randomSource = randomSource,
+        statusListAgent = statusListAgent,
+    )
+
+    /** Issues credentials backdated by [issuanceOffset], whether it is negative or not. */
+    @Deprecated("Credentials are not backdated anymore, pass a clock to issue them with another date")
+    constructor(
+        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
+        issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
+        clock: Clock = Clock.System,
+        issuanceOffset: Duration,
+        cryptoAlgorithms: Set<SignatureAlgorithm> = setOf(keyMaterial.signatureAlgorithm),
+        identifier: UniformResourceIdentifier,
+        signIssuedSdJwt: SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> =
+            SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
+        signIssuedVc: SignJwtFun<JwsHeaderRfc7515, VerifiableCredentialJws> =
+            SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
+        signMobileSecurityObject: SignCoseFun<CoseHeaderMdoc, MobileSecurityObject> =
+            SignCose(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()),
+        randomSource: RandomSource = RandomSource.Secure,
+        statusListAgent: StatusListAgent? = StatusListAgent(
+            issuerCredentialStore = issuerCredentialStore as? InMemoryIssuerCredentialStore
+                ?: InMemoryIssuerCredentialStore(),
+        ),
+    ) : this(
+        keyMaterial = keyMaterial,
+        issuerCredentialStore = issuerCredentialStore,
+        clock = clock.backdatedBy(issuanceOffset),
+        cryptoAlgorithms = cryptoAlgorithms,
+        identifier = identifier,
+        signIssuedSdJwt = signIssuedSdJwt,
+        signIssuedVc = signIssuedVc,
+        signMobileSecurityObject = signMobileSecurityObject,
+        randomSource = randomSource,
+        statusListAgent = statusListAgent,
+    )
+
+    /** Issues credentials backdated by [issuanceOffsetMilliseconds], whether it is negative or not. */
+    @Deprecated("Credentials are not backdated anymore, pass a clock to issue them with another date")
+    @JvmOverloads
+    internal constructor(
+        identifier: String,
+        keyMaterial: KeyMaterial = EphemeralKeyWithoutCert.createBlocking(),
+        issuerCredentialStore: IssuerCredentialStore = InMemoryIssuerCredentialStore(),
+        clock: Clock = Clock.System,
+        issuanceOffsetMilliseconds: Long,
+        cryptoAlgorithms: Set<SignatureAlgorithm> = setOf(keyMaterial.signatureAlgorithm),
+        signIssuedSdJwt: SignJwtExtFun<JwsHeaderSdJwtVc, JsonObject> =
+            SignJwtExt(keyMaterial, JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc),
+        signIssuedVc: SignJwtFun<JwsHeaderRfc7515, VerifiableCredentialJws> =
+            SignJwt(keyMaterial, JwsHeaderCertOrJwk()),
+        signMobileSecurityObject: SignCoseFun<CoseHeaderMdoc, MobileSecurityObject> =
+            SignCose(keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()),
+        randomSource: RandomSource = RandomSource.Secure,
+        statusListAgent: StatusListAgent? = StatusListAgent(
+            issuerCredentialStore = issuerCredentialStore as? InMemoryIssuerCredentialStore
+                ?: InMemoryIssuerCredentialStore(),
+        ),
+    ) : this(
+        keyMaterial = keyMaterial,
+        issuerCredentialStore = issuerCredentialStore,
+        clock = clock.backdatedBy(issuanceOffsetMilliseconds.milliseconds),
+        cryptoAlgorithms = cryptoAlgorithms,
+        identifier = identifier,
         signIssuedSdJwt = signIssuedSdJwt,
         signIssuedVc = signIssuedVc,
         signMobileSecurityObject = signMobileSecurityObject,
@@ -129,7 +192,7 @@ class IssuerAgent constructor(
     ): KmmResult<Issuer.IssuedCredential> = catching {
         Napier.i("issueCredential: ${credential.logSummary()}")
         Napier.v { "issueCredential: $credential" }
-        val issuanceDate = clock.now().minus(issuanceOffset.absoluteValue).truncateToSeconds()
+        val issuanceDate = clock.now().truncateToSeconds()
         when (credential) {
             is CredentialToBeIssued.Iso -> issueMdoc(credential, issuanceDate)
             is CredentialToBeIssued.VcJwt -> issueVc(credential, issuanceDate)
@@ -283,3 +346,7 @@ private fun CredentialToBeIssued.logSummary() = when (this) {
     is CredentialToBeIssued.VcJwt -> "type=${scheme.vcType}"
     is CredentialToBeIssued.VcSd -> "vct=${scheme.sdJwtType}"
 } + ", expiration=$expiration"
+
+private fun Clock.backdatedBy(offset: Duration): Clock = object : Clock {
+    override fun now(): Instant = this@backdatedBy.now() - offset.absoluteValue
+}

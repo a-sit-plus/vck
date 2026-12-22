@@ -194,7 +194,6 @@ public class TestJavaApi {
                 keyMaterial,
                 store,
                 Clock.System.INSTANCE,
-                -180_000L,
                 Set.of(keyMaterial.getSignatureAlgorithm()),
                 new SignJwtExt<JwsHeaderSdJwtVc, JsonObject>(
                         keyMaterial, new JwsHeaderCertOrJwk(), JwsHeaderSdJwtVc.Companion),
@@ -205,6 +204,13 @@ public class TestJavaApi {
                 RandomSource.Secure.INSTANCE,
                 new StatusListAgent()
         );
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void createIssuerAgentWithDeprecatedOffsetFromJavaApi() {
+        KeyMaterial keyMaterial = EphemeralKeyWithoutCert.createBlocking();
+        InMemoryIssuerCredentialStore store = new InMemoryIssuerCredentialStore();
+        new IssuerAgent("https://example.com", keyMaterial, store, Clock.System.INSTANCE, -180_000L);
     }
 
     public static void createsOpenIdMetadataFromJavaApi() throws MalformedURLException {

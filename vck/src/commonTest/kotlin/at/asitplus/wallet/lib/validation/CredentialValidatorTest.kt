@@ -10,6 +10,7 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
+import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
@@ -103,6 +104,12 @@ private suspend fun Issuance.validate(
 
 private val CredentialValidationResult.checks get() = report.checks.shouldBeInstanceOf<CredentialChecks>()
 
+private fun Issuer.IssuedCredential.issuedAt(): Instant? = when (this) {
+    is Issuer.IssuedCredential.VcJwt -> vc.issuanceDate
+    is Issuer.IssuedCredential.VcSdJwt -> sdJwtVc.issuedAt
+    is Issuer.IssuedCredential.Iso -> issuerSigned.issuerAuth.payload?.validityInfo?.signed
+}
+
 /** Replaces the payload of a JWS, keeping its header and signature. */
 private fun String.withPayloadOf(other: String) =
     split(".").let { parts -> "${parts[0]}.${other.split(".")[1]}.${parts[2]}" }
@@ -112,6 +119,26 @@ val CredentialValidatorTest by matrixSuite {
     "every format" - {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
             .asData(nameFn = { "$it" }) - { representation ->
+
+                "a credential is issued at the time of the clock, unless backdated with the deprecated offset" {
+                    val issuance = issuance()
+                    val now = Clock.System.now().truncateToSeconds()
+                    val clock = object : Clock {
+                        override fun now() = now
+                    }
+                    val keyMaterial = issuance.issuer.keyMaterial
+                    val identifier = "https://issuer.example.com/".toUri()
+                    val credential = DummyCredentialDataProvider
+                        .getCredential(issuance.holderKey.publicKey, scheme, representation).getOrThrow()
+
+                    @Suppress("DEPRECATION")
+                    val issued = listOf(
+                        IssuerAgent(keyMaterial, clock = clock, identifier = identifier),
+                        IssuerAgent(keyMaterial, clock = clock, issuanceOffset = -(3.minutes), identifier = identifier),
+                    ).map { it.issueCredential(credential).getOrThrow().issuedAt() }
+
+                    issued shouldBe listOf(now, now - 3.minutes)
+                }
 
                 "an issued credential is accepted under a strict policy" {
                     val issuance = issuance()

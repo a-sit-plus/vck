@@ -13,6 +13,7 @@ val TestJavaApiTest by matrixSuite {
     }
     "creates IssuerAgent from Java API" {
         TestJavaApi.createIssuerAgentFromJavaApi()
+        TestJavaApi.createIssuerAgentWithDeprecatedOffsetFromJavaApi()
     }
     "creates OpenID metadata from Java API" {
         TestJavaApi.createsOpenIdMetadataFromJavaApi()

@@ -328,6 +328,10 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: `IssuerAgent` issues mdocs with a `validUntil` not later than the expiry of its signing certificate
       (11.3.4), even if `CredentialToBeIssued.Iso.expiration` is later. The certificate of
       `EphemeralKeyWithSelfSignedCert` is only valid for 30 seconds by default, see its `lifetimeInSeconds`
+- BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
+  skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
+  `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with
+  another date
 
 
 Release 10.0.0:
