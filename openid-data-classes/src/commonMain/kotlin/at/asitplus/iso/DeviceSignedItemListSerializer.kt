@@ -4,14 +4,11 @@ import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.io.TransformingSerializerTemplate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.mapSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.encoding.encodeStructure
 import kotlin.time.Instant
 
 /**
@@ -31,27 +28,21 @@ object DeviceSignedItemListSerializer : KSerializer<DeviceSignedItemList> {
     @Suppress("UNUSED_PARAMETER")
     operator fun invoke(namespace: String): DeviceSignedItemListSerializer = this
 
-    override val descriptor: SerialDescriptor = mapSerialDescriptor(
-        PrimitiveSerialDescriptor("key", PrimitiveKind.STRING),
-        CborRaw.InlineSerializer.descriptor,
-    )
+    private val delegate = MapSerializer(String.serializer(), CborRaw.InlineSerializer)
 
+    override val descriptor: SerialDescriptor =
+        SerialDescriptor("at.asitplus.iso.DeviceSignedItemList", delegate.descriptor)
+
+    /** @throws SerializationException if a data element identifier occurs twice */
     override fun serialize(encoder: Encoder, value: DeviceSignedItemList) {
-        encoder.encodeStructure(descriptor) {
-            var index = 0
-            value.entries.forEach {
-                encodeStringElement(descriptor, index++, it.key)
-                encodeSerializableElement(descriptor, index++, CborRaw.InlineSerializer, it.value)
-            }
-        }
+        val map = value.entries.associate { it.key to it.value }
+        if (map.size != value.entries.size) throw SerializationException("DeviceSignedItems must not contain a key twice")
+        encoder.encodeSerializableValue(delegate, map)
     }
 
     /** @throws SerializationException if this is no map, or a data element identifier is no text string */
-    override fun deserialize(decoder: Decoder): DeviceSignedItemList {
-        val item = decoder.decodeCborRaw()
-        if (item.type != CborRaw.Type.MAP) throw SerializationException("DeviceSignedItems must be a map, but is ${item.type}")
-        return DeviceSignedItemList(item.entries().map { DeviceSignedItem(it.first.text(), it.second) })
-    }
+    override fun deserialize(decoder: Decoder): DeviceSignedItemList =
+        DeviceSignedItemList(decoder.decodeSerializableValue(delegate).map { DeviceSignedItem(it.key, it.value) })
 }
 
 

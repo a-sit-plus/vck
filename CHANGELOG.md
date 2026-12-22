@@ -360,6 +360,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Fix: An `IssuerSignedItem` with a `digestID` beyond the range of `UInt` is rejected, where it was truncated, e.g.
       2^32 to 0. An item without a required entry fails with a `MissingFieldException` (a `SerializationException`)
       instead of an `IllegalArgumentException`
+    - `IssuerSignedListSerializer` and `DeviceSignedItemListSerializer` delegate to kotlinx.serialization's list and map
+      serializers, without a hand-written descriptor. The wire format does not change, also in JSON, e.g. of stored
+      credentials
+    - Fix: An `IssuerSignedList` rejects an entry that is not tagged with exactly 24, as `IssuerSignedItemBytes =
+      #6.24(bstr .cbor IssuerSignedItem)` requires, where it accepted an untagged byte string or another tag
 
 
 Release 10.0.0:
