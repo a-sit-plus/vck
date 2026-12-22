@@ -15,6 +15,7 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.IssuerSignedItem
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.signum.indispensable.PublicKey
@@ -93,8 +94,9 @@ object DummyCredentialDataProvider {
         holderKeyMaterial: KeyMaterial,
         issuer: Issuer,
         revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
+        keyAuthorizations: KeyAuthorization? = null,
     ): SubjectCredentialStore.StoreEntry = holder.storeForTest(
-        issueIsoMdoc(issuer, holderKeyMaterial, revocationKind).toStoreCredentialInput(),
+        issueIsoMdoc(issuer, holderKeyMaterial, revocationKind, keyAuthorizations).toStoreCredentialInput(),
         holderKeyMaterial,
     ).getOrThrow()
 
@@ -102,13 +104,14 @@ object DummyCredentialDataProvider {
         issuer: Issuer,
         holderKeyMaterial: KeyMaterial,
         revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
+        keyAuthorizations: KeyAuthorization? = null,
     ): Issuer.IssuedCredential = issuer.issueCredential(
-        getCredential(
+        (getCredential(
             holderKeyMaterial.publicKey,
             ConstantIndex.AtomicAttribute2023,
             ISO_MDOC,
             revocationKind
-        ).getOrThrow()
+        ).getOrThrow() as CredentialToBeIssued.Iso).copy(keyAuthorizations = keyAuthorizations)
     ).getOrThrow()
 
     suspend fun issueAndStorePlainJwt(

@@ -286,7 +286,8 @@ internal suspend fun evaluateVcJwtPresentation(
  * Validates an mdoc `Document`: its `IssuerSigned` as a credential of the document's `docType`, and its device
  * authentication over `DeviceAuthenticationBytes` with the device key the MSO binds, which is only authoritative once
  * the issuer signature verified: either its device signature (ISO/IEC 18013-5:2021, 9.1.3.6), or its device MAC
- * with the reader's ephemeral key [PresentationContext.eReaderKey] (9.1.3.5). The session transcript binds the
+ * with the reader's ephemeral key [PresentationContext.eReaderKey] (9.1.3.5). The MSO has to authorize the device key
+ * for every device-signed data element (ISO/IEC FDIS 18013-5:2026, 11.8.2 step 1). The session transcript binds the
  * request, so nonce and audience are not applicable.
  */
 internal suspend fun evaluateMdocPresentation(
@@ -306,8 +307,9 @@ internal suspend fun evaluateMdocPresentation(
     )
     val credential = complete(evaluation, HolderBindingPolicy.None)
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.IsoMdoc
-    val decodedDeviceKey = issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo?.deviceKey
-        ?.let { coseKey -> catchingUnwrapped { coseKey.toPublicKey() } }
+    val deviceKeyInfo = issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo
+    val decodedDeviceKey = deviceKeyInfo?.deviceKey?.let { coseKey -> catchingUnwrapped { coseKey.toPublicKey() } }
+    val unauthorizedElements = deviceKeyInfo?.findUnauthorizedElements(document.deviceSigned.namespaces.value).orEmpty()
     val deviceKey: PublicKey? = decodedDeviceKey?.getOrNull()
     val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
     val deviceMac = document.deviceSigned.deviceAuth.deviceMac
@@ -321,6 +323,10 @@ internal suspend fun evaluateMdocPresentation(
         decodedDeviceKey == null -> Blocked(IllegalStateException("The issuer signature of the MSO did not verify"))
         deviceKey == null -> Failed(
             IllegalArgumentException("The device key of the MSO can not be decoded", decodedDeviceKey.exceptionOrNull())
+        )
+
+        unauthorizedElements.isNotEmpty() -> Failed(
+            IllegalArgumentException("The MSO does not authorize the device key to sign $unauthorizedElements")
         )
 
         deviceSignature != null && deviceMac != null ->

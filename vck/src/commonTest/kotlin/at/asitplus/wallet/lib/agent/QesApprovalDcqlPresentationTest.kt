@@ -48,7 +48,9 @@ val QesApprovalDcqlPresentationTest by matrixSuite {
                 ),
             )
             val sdJwtCredential = issueAndStoreSdJwt(holder, holderKeyMaterial, issuer)
-            val isoCredential = issueAndStoreIsoMdoc(holder, holderKeyMaterial, issuer)
+            val isoCredential = issueAndStoreIsoMdoc(
+                holder, holderKeyMaterial, issuer, keyAuthorizations = QesApprovalTestData.keyAuthorizations
+            )
             object {
                 val holder = holder
                 val sdJwtCredential = sdJwtCredential

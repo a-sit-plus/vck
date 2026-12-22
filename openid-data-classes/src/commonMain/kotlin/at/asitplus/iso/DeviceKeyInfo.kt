@@ -15,4 +15,18 @@ data class DeviceKeyInfo(
     val keyAuthorizations: KeyAuthorization? = null,
     @SerialName("keyInfo")
     val keyInfo: Map<Int, String>? = null,
-)
+) {
+
+    /**
+     * The data elements of [deviceSigned] that [keyAuthorizations] do not authorize [deviceKey] to sign or MAC. There
+     * must be none: "KeyAuthorizations shall contain all the data elements the key may sign or MAC" (ISO/IEC FDIS
+     * 18013-5:2026, 11.3.4), and the reader has to verify that (ibid., 11.8.2 step 1). Without [keyAuthorizations], no
+     * data element is authorized.
+     */
+    fun findUnauthorizedElements(deviceSigned: DeviceNameSpaces): Set<ElementReference> =
+        deviceSigned.entries.flatMap { (namespace, items) ->
+            items.entries
+                .filterNot { keyAuthorizations?.isAuthorized(namespace, it.key) ?: false }
+                .map { ElementReference(namespace, it.key) }
+        }.toSet()
+}

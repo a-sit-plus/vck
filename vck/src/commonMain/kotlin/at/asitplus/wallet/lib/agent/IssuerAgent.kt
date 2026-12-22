@@ -141,10 +141,11 @@ class IssuerAgent constructor(
         credential: CredentialToBeIssued.Iso,
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
-        val expirationDate = credential.expiration
+        // "shall not use fractions of seconds" (ISO/IEC FDIS 18013-5:2026, 11.3.4)
+        val expirationDate = credential.expiration.truncateToSeconds()
         val coseKey = catching { credential.subjectPublicKey.coseKey }
             .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
-        val deviceKeyInfo = DeviceKeyInfo(coseKey)
+        val deviceKeyInfo = DeviceKeyInfo(coseKey, credential.keyAuthorizations)
         val mso = MobileSecurityObject(
             parsedVersion = Version(1, 0),
             digest = credential.digest,

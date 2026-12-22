@@ -1,7 +1,9 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.signum.indispensable.pki.leaf
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter
+import at.asitplus.wallet.lib.etsi.isValidAt
 import at.asitplus.wallet.lib.validation.CheckOutcome.Blocked
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.NotApplicable
@@ -175,11 +177,29 @@ class CredentialValidator @JvmOverloads constructor(
             RequireAuthorizedSigner -> identifier?.let {
                 trustAnchors.authenticateCredentialSigner(
                     it, TrustPurpose.ISSUANCE, evaluation.certificateChain, timeScope
-                )
+                ).requireSignedWhileValid(evaluation, timeScope)
             } ?: AuthenticatedPath(
                 TrustValidation(Blocked(IllegalArgumentException("The credential type is ambiguous")))
             )
         }
+    }
+
+    /**
+     * Fails this trust if [evaluation] is an mdoc whose MSO has not been signed while the authenticated signing
+     * certificate was valid: "the 'signed' date is within the validity period of the certificate in the MSO header"
+     * (ISO/IEC FDIS 18013-5:2026, 11.8.1 step 5a), tolerating the [TimeScope.timeLeeway].
+     */
+    private fun AuthenticatedPath<TrustValidation>.requireSignedWhileValid(
+        evaluation: Evaluated,
+        timeScope: TimeScope,
+    ): AuthenticatedPath<TrustValidation> {
+        val signed = (evaluation.credential as? ValidatedCredential.IsoMdoc)
+            ?.issuerSigned?.issuerAuth?.payload?.validityInfo?.signed
+        val signer = path?.leaf
+        if (signed == null || signer == null || signer.isValidAt(signed, timeScope.timeLeeway)) return this
+        return AuthenticatedPath(
+            result.copy(outcome = Failed(IllegalArgumentException("Signing certificate was not valid at $signed")))
+        )
     }
 
     private suspend fun checks(

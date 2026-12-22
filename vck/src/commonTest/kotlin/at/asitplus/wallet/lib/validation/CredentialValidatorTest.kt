@@ -4,6 +4,7 @@ import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.IssuerSignedList
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
@@ -525,6 +526,58 @@ val CredentialValidatorTest by matrixSuite {
 
             result.report.decision shouldBe ACCEPTED
             result.checks.disclosedItems.size shouldBe issuerSigned.items().values.sumOf { it.size }
+        }
+
+        "the validity of an issued MSO has no fractions of seconds" {
+            val issuance = issuance()
+
+            val issuerSigned = issuance.mdoc()
+
+            issuerSigned.issuerAuth.payload.shouldNotBeNull().validityInfo.apply {
+                signed.nanosecondsOfSecond shouldBe 0
+                validFrom.nanosecondsOfSecond shouldBe 0
+                validUntil.nanosecondsOfSecond shouldBe 0
+            }
+        }
+
+        "an issued MSO contains the key authorizations" {
+            val issuance = issuance()
+            val keyAuthorizations = KeyAuthorization(dataElements = mapOf("org.example" to arrayOf("a")))
+
+            val issuerSigned = issuance.issueMdoc(keyAuthorizations).issuerSigned
+
+            issuerSigned.issuerAuth.payload.shouldNotBeNull()
+                .deviceKeyInfo.keyAuthorizations shouldBe keyAuthorizations
+        }
+
+        "an MSO signed while the signing certificate was valid is trusted" {
+            val issuance = issuance()
+            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity - 1.days)
+
+            val result = issuance.validator().validate(issued.input(), strictPolicy)
+
+            result.checks.issuerTrust.outcome shouldBe Passed
+        }
+
+        "an MSO signed before the signing certificate was valid is not trusted" {
+            val issuance = issuance()
+            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+
+            val result = issuance.validator().validate(issued.input(), strictPolicy)
+
+            result.report.decision shouldBe REJECTED
+            result.checks.issuerTrust.outcome.shouldBeInstanceOf<Failed>()
+        }
+
+        "the signing date does not matter if issuer trust is not required" {
+            val issuance = issuance()
+            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+
+            val result = issuance.validator().validate(
+                issued.input(), strictPolicy.copy(trust = TrustPolicy.IntegrityOnly)
+            )
+
+            result.checks.issuerTrust.outcome shouldBe NotApplicable
         }
 
         /** An mdoc whose items are encoded by [encode] from their bytes, and whose MSO holds their digests. */

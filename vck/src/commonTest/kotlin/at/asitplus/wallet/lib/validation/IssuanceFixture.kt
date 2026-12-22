@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
@@ -24,15 +25,19 @@ import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.matchers.nulls.shouldNotBeNull
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.JsonObject
 
 internal val scheme = ConstantIndex.AtomicAttribute2023
 
+/** How long before now the certificate of the issuer of an [Issuance] became valid, and how long after it expires. */
+internal val issuerCertificateValidity = 10.days
+
 /**
  * An issuer and a status list issuer, each with a certificate of their own authority, and a holder with a key of
- * [holderKeyType].
+ * [holderKeyType]. The issuer may have signed credentials since [issuerCertificateValidity] before now.
  */
 internal class Issuance(
     val issuerCa: TestCertificateAuthority,
@@ -48,7 +53,10 @@ internal class Issuance(
         holderKey = holderKeyType.create()
         statusListAgent = StatusListAgent(keyMaterial = statusCa.issue(), issuerCredentialStore = store)
         issuer = IssuerAgent(
-            keyMaterial = issuerCa.issue(),
+            keyMaterial = issuerCa.issue(
+                validFrom = Clock.System.now() - issuerCertificateValidity,
+                validity = issuerCertificateValidity * 2,
+            ),
             issuerCredentialStore = store,
             identifier = "https://issuer.example.com/".toUri(),
             statusListAgent = statusListAgent,
@@ -102,6 +110,12 @@ internal class Issuance(
         DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, representation).getOrThrow()
             .let { if (expiration == null) it else it.withExpiration(expiration) }
     ).getOrThrow()
+
+    /** Issues an mdoc whose device key may sign or MAC the data elements of [keyAuthorizations]. */
+    suspend fun issueMdoc(keyAuthorizations: KeyAuthorization?): IssuedCredential.Iso = issuer.issueCredential(
+        (DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, CredentialRepresentation.ISO_MDOC)
+            .getOrThrow() as CredentialToBeIssued.Iso).copy(keyAuthorizations = keyAuthorizations)
+    ).getOrThrow() as IssuedCredential.Iso
 
     fun context(identifier: String? = null) = CredentialValidationContext(
         expectedHolderKeys = setOf(holderKey.publicKey),

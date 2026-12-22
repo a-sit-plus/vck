@@ -285,6 +285,32 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - An mdoc with an ML-DSA device key has no device MAC, which needs an EC device key for ECDH: verifiers reject a
       device MAC for it
     - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
+- ISO/IEC FDIS 18013-5:2026:
+    - Fix: `IssuerAgent` issues mdocs with a `validUntil` without a fraction of seconds (11.3.4)
+    - Fix: `VerifiablePresentationFactory` leaves out `documents`, `zkDocuments` and the issuer-signed `nameSpaces` if
+      they are empty, instead of encoding an empty array or map, which the CDDL does not allow. `IssuerSigned`'s
+      `fromIssuerSignedItems` and `fromIssuerSignedLists` leave out name spaces without items
+    - BREAKING: `portrait_capture_date` of an mDL is a `tdate`: `MobileDrivingLicence.portraitImageTimestamp` is an
+      `Instant` instead of a `LocalDate`. The data element of mDLs issued with a full-date is still decoded, as a
+      `LocalDate`
+    - Fix: `KeyAuthorization` compares the content of `dataElements`, so that a decoded one equals the encoded one
+    - Add `KeyAuthorization.isAuthorized` and `DeviceKeyInfo.findUnauthorizedElements`, for the data elements the
+      issuer authorizes the device key to sign or MAC, the `keyAuthorizations` of the MSO (11.3.4)
+    - Issuers authorize the device key of an mdoc with the new `CredentialToBeIssued.Iso.keyAuthorizations`
+    - BREAKING: `VerifiablePresentationFactory` fails instead of signing data elements the `keyAuthorizations` of the
+      mdoc do not contain. So approving a QES with an mdoc (`QesApprovalBinding`) needs a credential that authorizes
+      it: mdocs issued before have to be issued again
+    - BREAKING: `CredentialValidator` rejects an mdoc `Document` returning device-signed data elements the
+      `keyAuthorizations` of its MSO do not contain (11.8.2 step 1)
+    - BREAKING: `CredentialValidator` rejects an mdoc whose MSO has been signed (`validityInfo.signed`) outside the
+      validity period of its signing certificate (11.8.1 step 5a), as part of the issuer trust, so not with
+      `TrustPolicy.IntegrityOnly`. It tolerates the `timeLeeway` of the policy
+    - BREAKING: Add `SessionTranscript.Cce` with a `CCEHandover` for concurrent channel engagement (11.7.1), a new
+      subtype of the sealed `SessionTranscript`. Such a transcript was decoded as `SessionTranscript.Nfc` before, losing
+      the tags of its handover, so that the device authentication over it failed. A handover that mixes tagged and
+      untagged byte strings is rejected
+    - `DeviceRequest.checkAcceptedDocuments`, and with it `DcApiVerifier`, accepts several documents for a document
+      request whose `uniqueDocSetRequired` is `false` (9.2.4), as the holder already returns them
 
 
 Release 10.0.0:
