@@ -4,6 +4,7 @@ import at.asitplus.catching
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.holderKey
+import at.asitplus.wallet.lib.agent.isHolderBound
 import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
@@ -51,8 +52,7 @@ internal suspend fun evaluateIssuerSigned(
         certificateChain = signature.certificateChain,
         semantics = expectedIdentifier(context.expectedCredentialIdentifier, listOf(mso.docType)),
         disclosedItems = validateIssuerSignedItems(issuerSigned, mso),
-        // Every mdoc is holder-bound, its MSO has a deviceKey (ETSI TS 119 472-1, EAA-6.5-01)
-        holderBinding = holderBinding.check(context, mso.holderKey(), isHolderBound = true),
+        holderBinding = holderBinding.check(context, mso.holderKey(), mso.isHolderBound()),
         timeliness = mso.validityPeriod.timeliness(timeScope),
         status = mso.status?.let { TokenStatusInfo.from(it) },
         credential = ValidatedCredential.IsoMdoc(issuerSigned),

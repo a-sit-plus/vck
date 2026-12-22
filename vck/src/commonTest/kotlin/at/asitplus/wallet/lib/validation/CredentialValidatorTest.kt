@@ -547,7 +547,23 @@ val CredentialValidatorTest by matrixSuite {
             val issuerSigned = issuance.issueMdoc(keyAuthorizations).issuerSigned
 
             issuerSigned.issuerAuth.payload.shouldNotBeNull()
-                .deviceKeyInfo.keyAuthorizations shouldBe keyAuthorizations
+                .deviceKeyInfo.shouldNotBeNull().keyAuthorizations shouldBe keyAuthorizations
+        }
+
+        "a non-key-bound mdoc keeps its encoding, and is accepted only if no holder key is required" {
+            val issuance = issuance()
+            val issuerSigned = issuance.issueNonKeyBoundMdoc()
+            val input = CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(issuerSigned))
+
+            val results = listOf(
+                HolderBindingPolicy.None, HolderBindingPolicy.RequireNoKey, HolderBindingPolicy.RequireExpectedKey,
+            ).map { issuance.validator().validate(input, strictPolicy.copy(holderBinding = it), issuance.context()) }
+
+            results.map { it.report.decision } shouldBe listOf(ACCEPTED, ACCEPTED, REJECTED)
+            results.first().credential.shouldBeInstanceOf<ValidatedCredential.IsoMdoc>().issuerSigned.apply {
+                issuerAuth.payload.shouldNotBeNull().deviceKeyInfo.shouldBeNull()
+                this shouldBe issuerSigned
+            }
         }
 
         "an MSO signed while the signing certificate was valid is trusted" {

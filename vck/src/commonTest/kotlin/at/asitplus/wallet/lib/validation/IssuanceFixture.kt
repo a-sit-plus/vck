@@ -1,6 +1,9 @@
 package at.asitplus.wallet.lib.validation
 
+import at.asitplus.iso.CoseHeaderMdoc
+import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.KeyAuthorization
+import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.DummyCredentialDataProvider
@@ -12,6 +15,9 @@ import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.StatusListAgent
 import at.asitplus.wallet.lib.agent.TestCertificateAuthority
 import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
+import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
+import at.asitplus.wallet.lib.cbor.CoseHeaderNone
+import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.StatusListJwt
@@ -116,6 +122,16 @@ internal class Issuance(
         (DummyCredentialDataProvider.getCredential(holderKey.publicKey, scheme, CredentialRepresentation.ISO_MDOC)
             .getOrThrow() as CredentialToBeIssued.Iso).copy(keyAuthorizations = keyAuthorizations)
     ).getOrThrow() as IssuedCredential.Iso
+
+    /** An mdoc whose MSO has no `deviceKeyInfo`, i.e. that is not bound to a holder key. */
+    suspend fun issueNonKeyBoundMdoc(): IssuerSigned {
+        val issued = issueMdoc(keyAuthorizations = null).issuerSigned
+        val mso = issued.issuerAuth.payload.shouldNotBeNull().copy(deviceKeyInfo = null)
+        val issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
+            issuer.keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()
+        )(null, mso, MobileSecurityObject.serializer()).getOrThrow()
+        return IssuerSigned.fromIssuerSignedLists(issued.namespaces.shouldNotBeNull(), issuerAuth)
+    }
 
     fun context(identifier: String? = null) = CredentialValidationContext(
         expectedHolderKeys = setOf(holderKey.publicKey),

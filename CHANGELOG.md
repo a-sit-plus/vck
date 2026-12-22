@@ -311,6 +311,10 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       untagged byte strings is rejected
     - `DeviceRequest.checkAcceptedDocuments`, and with it `DcApiVerifier`, accepts several documents for a document
       request whose `uniqueDocSetRequired` is `false` (9.2.4), as the holder already returns them
+    - BREAKING: Decode non-key-bound mdocs (11.4.2): `MobileSecurityObject.deviceKeyInfo` and `Document.deviceSigned`
+      are nullable. Like an SD-JWT VC without `cnf`, such an mdoc is not holder-bound (`StoreEntry.isHolderBound()`):
+      `HolderBindingPolicy.RequireNoKey` accepts it, `RequireExpectedKey` rejects it, and DCQL queries requiring
+      cryptographic holder binding do not match it. A `Document` without device authentication is rejected
 
 
 Release 10.0.0:

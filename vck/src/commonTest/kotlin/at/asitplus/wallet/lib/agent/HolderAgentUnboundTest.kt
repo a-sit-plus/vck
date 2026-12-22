@@ -1,5 +1,6 @@
 package at.asitplus.wallet.lib.agent
 
+import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
@@ -24,6 +25,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
+import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -74,6 +76,30 @@ val HolderAgentUnboundTest by matrixSuite {
         prepared.holderKey.shouldBeNull()
         holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldNotBeNull().holderKey().shouldBeNull()
         holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
+    }
+
+    "a non-key-bound mdoc is stored, also by a holder with a resolver" {
+        val issuance = issuance()
+        val issuerSigned = issuance.issueNonKeyBoundMdoc()
+        val holder = HolderAgent(
+            holderKeyResolver = { error("No key is resolved for a credential without holder binding") },
+            credentialValidator = issuance.validator(),
+        )
+
+        val prepared = holder.prepareCredentialStorageBoundTo(
+            input = CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(issuerSigned)),
+            scheme = scheme,
+            policy = noKey,
+            expectedHolderKeys = emptySet(),
+        ).getOrThrow()
+        val stored = holder.storeAccepted(prepared).getOrThrow().storedEntry
+
+        prepared.validation.report.decision shouldBe ACCEPTED
+        prepared.holderKey.shouldBeNull()
+        stored.shouldNotBeNull().apply {
+            isHolderBound() shouldBe false
+            holderKey().shouldBeNull()
+        }
     }
 
     listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)

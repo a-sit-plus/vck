@@ -209,14 +209,15 @@ interface SubjectCredentialStore {
         }
 
         /**
-         * Whether this credential is bound to a holder key: an SD-JWT VC with a `cnf` (SD-JWT VC, 2.2.2.3), every
-         * mdoc, as its MSO has a `deviceKey` (ETSI TS 119 472-1, EAA-6.5-01), and a VC-JWT with a `did:key` in its
+         * Whether this credential is bound to a holder key: an SD-JWT VC with a `cnf` (SD-JWT VC, 2.2.2.3), an mdoc
+         * with a `deviceKeyInfo` in its MSO (ISO/IEC FDIS 18013-5:2026, 11.4.2), and a VC-JWT with a `did:key` in its
          * `sub`. Also if its [holderKey] can't be read.
          */
         fun isHolderBound(): Boolean = when (this) {
             is Vc -> vc.isHolderBound()
             is SdJwt -> sdJwt.isHolderBound()
-            is Iso -> true
+            // without an MSO, nothing tells that it is not bound to a key
+            is Iso -> issuerSigned.issuerAuth.payload?.isHolderBound() ?: true
         }
 
         /**

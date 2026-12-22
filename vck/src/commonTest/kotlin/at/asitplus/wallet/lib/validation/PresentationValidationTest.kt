@@ -7,6 +7,7 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.Document
+import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.KeyAuthorization
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.SupportedAlgorithmsContainerIso
@@ -20,6 +21,7 @@ import at.asitplus.signum.indispensable.agree.KeyAgreementPublicValue
 import at.asitplus.signum.indispensable.cosef.CoseAlgorithm
 import at.asitplus.signum.indispensable.cosef.CoseMacCreator
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.digest.Digest
 import at.asitplus.signum.indispensable.digest.digest
 import at.asitplus.signum.indispensable.josef.JwsAlgorithm
@@ -60,6 +62,8 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.serialization.builtins.ByteArraySerializer
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
@@ -479,6 +483,29 @@ val PresentationValidationTest by matrixSuite {
                 PresentationValidationInput.MdocDocument(issuance.document(transcript, EphemeralKeyWithoutCert())),
                 presentationContext(sessionTranscript = transcript),
             ).checks.signature.shouldBeInstanceOf<Failed>()
+        }
+
+        "a document without device authentication is rejected, of a key-bound mdoc or not" - {
+            mapOf<String, suspend Issuance.() -> IssuerSigned>(
+                "key-bound" to { issueMdoc(keyAuthorizations = null).issuerSigned },
+                "non-key-bound" to { issueNonKeyBoundMdoc() },
+            ).forEach { (name, issue) ->
+                name {
+                    val issuance = issuance()
+                    val document = coseCompliantSerializer.decodeFromByteArray<Document>(
+                        coseCompliantSerializer.encodeToByteArray(Document(scheme.isoDocType, issue(issuance)))
+                    )
+
+                    val result = issuance.validatePresentation(
+                        PresentationValidationInput.MdocDocument(document),
+                        presentationContext(sessionTranscript = sessionTranscript()),
+                    )
+
+                    document.deviceSigned.shouldBeNull()
+                    result.report.decision shouldBe REJECTED
+                    result.checks.signature.shouldBeInstanceOf<Failed>()
+                }
+            }
         }
 
         "device-signed data elements are accepted only if the MSO authorizes the device key for each" - {

@@ -61,9 +61,9 @@ val MdocDeviceMacVerifierTest by matrixSuite {
     val document = coseCompliantSerializer.decodeFromByteArray<DeviceResponse>(
         iso18013AnnexDDeviceResponse.decodeToByteArray(Base16(true))
     ).documents.shouldNotBeNull().single()
-    val deviceMac = document.deviceSigned.deviceAuth.deviceMac.shouldNotBeNull()
+    val deviceMac = document.deviceSigned.shouldNotBeNull().deviceAuth.deviceMac.shouldNotBeNull()
     val deviceKey = document.issuerSigned.issuerAuth.payload.shouldNotBeNull()
-        .deviceKeyInfo.deviceKey.toPublicKey()
+        .deviceKeyInfo.shouldNotBeNull().deviceKey.toPublicKey()
     val deviceAuthenticationBytes = iso18013AnnexDDeviceAuthenticationBytes.decodeToByteArray(Base16)
     val sessionTranscript = coseCompliantSerializer.decodeFromByteArray<DeviceAuthentication>(
         coseCompliantSerializer.decodeFromByteArray<ByteArray>(deviceAuthenticationBytes.drop(2).toByteArray())

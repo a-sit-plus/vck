@@ -98,11 +98,13 @@ internal fun VpFormatsSupported.acceptsAlgorithmsOf(presentation: CreatePresenta
 private fun SupportedAlgorithmsContainerIso.acceptsIssuerAuth(issuerAuth: CoseSign1<CoseHeaderMdoc, *>): Boolean =
     issuerAuthAlgorithms.acceptsCose(issuerAuth.header.algorithm, issuerAuth.header.publicKeyOrNull())
 
+/** A document without device authentication, i.e. of a non-key-bound mdoc, uses no algorithm to accept. */
 private fun SupportedAlgorithmsContainerIso.acceptsDeviceAuth(document: Document): Boolean {
+    val deviceAuth = document.deviceSigned?.deviceAuth ?: return true
     val deviceKey = document.issuerSigned.issuerAuth.payload?.deviceKeyInfo?.deviceKey
         ?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
-    val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
-    val deviceMac = document.deviceSigned.deviceAuth.deviceMac
+    val deviceSignature = deviceAuth.deviceSignature
+    val deviceMac = deviceAuth.deviceMac
     return when {
         deviceSignature != null -> deviceAuthAlgorithms.acceptsCose(deviceSignature.header.algorithm, deviceKey)
         deviceMac != null -> deviceAuthAlgorithms.acceptsCose(deviceMac.header.algorithm, null)

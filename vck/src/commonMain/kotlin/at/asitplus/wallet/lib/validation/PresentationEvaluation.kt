@@ -287,7 +287,8 @@ internal suspend fun evaluateVcJwtPresentation(
  * authentication over `DeviceAuthenticationBytes` with the device key the MSO binds, which is only authoritative once
  * the issuer signature verified: either its device signature (ISO/IEC 18013-5:2021, 9.1.3.6), or its device MAC
  * with the reader's ephemeral key [PresentationContext.eReaderKey] (9.1.3.5). The MSO has to authorize the device key
- * for every device-signed data element (ISO/IEC FDIS 18013-5:2026, 11.8.2 step 1). The session transcript binds the
+ * for every device-signed data element (ISO/IEC FDIS 18013-5:2026, 11.8.2 step 1). A document without device
+ * authentication is rejected, be it of a key-bound mdoc or not (ibid., 9.3.3). The session transcript binds the
  * request, so nonce and audience are not applicable.
  */
 internal suspend fun evaluateMdocPresentation(
@@ -309,10 +310,12 @@ internal suspend fun evaluateMdocPresentation(
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.IsoMdoc
     val deviceKeyInfo = issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo
     val decodedDeviceKey = deviceKeyInfo?.deviceKey?.let { coseKey -> catchingUnwrapped { coseKey.toPublicKey() } }
-    val unauthorizedElements = deviceKeyInfo?.findUnauthorizedElements(document.deviceSigned.namespaces.value).orEmpty()
     val deviceKey: PublicKey? = decodedDeviceKey?.getOrNull()
-    val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
-    val deviceMac = document.deviceSigned.deviceAuth.deviceMac
+    val deviceSigned = document.deviceSigned
+    val unauthorizedElements = deviceSigned
+        ?.let { deviceKeyInfo?.findUnauthorizedElements(it.namespaces.value) }.orEmpty()
+    val deviceSignature = deviceSigned?.deviceAuth?.deviceSignature
+    val deviceMac = deviceSigned?.deviceAuth?.deviceMac
     val transcript = context.sessionTranscript
     val eReaderKey = context.eReaderKey
     val acceptedAlgorithms = context.acceptedAlgorithms?.msoMdoc?.deviceAuthAlgorithms
@@ -320,7 +323,9 @@ internal suspend fun evaluateMdocPresentation(
         transcript == null ->
             Blocked(IllegalStateException("No session transcript to verify the device authentication"))
 
-        decodedDeviceKey == null -> Blocked(IllegalStateException("The issuer signature of the MSO did not verify"))
+        issuerSigned == null -> Blocked(IllegalStateException("The issuer signature of the MSO did not verify"))
+        decodedDeviceKey == null -> Failed(IllegalArgumentException("The mdoc is not bound to a device key"))
+        deviceSigned == null -> Failed(IllegalArgumentException("The document has no device authentication"))
         deviceKey == null -> Failed(
             IllegalArgumentException("The device key of the MSO can not be decoded", decodedDeviceKey.exceptionOrNull())
         )

@@ -329,7 +329,8 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>()
 
                 val deviceNamespaces =
-                    result.deviceResponse.documents.shouldNotBeNull().single().deviceSigned.namespaces.value
+                    result.deviceResponse.documents.shouldNotBeNull().single().deviceSigned.shouldNotBeNull()
+                        .namespaces.value
                 val approval = deviceNamespaces.entries[QesApprovalBinding.NAMESPACE]
                     ?.entries?.single { item -> item.key == QesApprovalBinding.DATA_ELEMENT_IDENTIFIER }
                     ?.value.shouldNotBeNull()

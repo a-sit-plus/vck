@@ -19,8 +19,12 @@ data class MobileSecurityObject(
     val digest: Digest,
     @SerialName("valueDigests")
     val valueDigests: Map<String, ValueDigestList>,
+    /**
+     * The key the mdoc is bound to, `null` for a non-key-bound mdoc, which supports no mdoc authentication, so that
+     * nothing protects it from being cloned (ISO/IEC FDIS 18013-5:2026, 11.3.4, 11.4.2). An mDL always has one.
+     */
     @SerialName("deviceKeyInfo")
-    val deviceKeyInfo: DeviceKeyInfo,
+    val deviceKeyInfo: DeviceKeyInfo? = null,
     @SerialName("docType")
     val docType: String,
     @SerialName("validityInfo")

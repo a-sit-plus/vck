@@ -13,8 +13,15 @@ internal fun VerifiableCredentialSdJwt.isHolderBound(): Boolean = confirmationCl
 /** The key in `cnf` (SD-JWT VC, 2.2.2.3), if given by value (`jwk`). */
 internal fun VerifiableCredentialSdJwt.holderKey(): PublicKey? = confirmationClaim.holderKey()
 
-/** The `deviceKey` of the MSO, which every mdoc has (ETSI TS 119 472-1, EAA-6.5-01). */
-internal fun MobileSecurityObject.holderKey(): PublicKey? = deviceKeyInfo.deviceKey.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
+/**
+ * Whether a `deviceKeyInfo` is present, i.e. whether this is a key-bound mdoc (ISO/IEC FDIS 18013-5:2026, 11.4.2). Every
+ * mdoc of an EUDI Wallet is one (ETSI TS 119 472-1, EAA-6.5-01).
+ */
+internal fun MobileSecurityObject.isHolderBound(): Boolean = deviceKeyInfo != null
+
+/** The `deviceKey` of the MSO, see [isHolderBound]. */
+internal fun MobileSecurityObject.holderKey(): PublicKey? =
+    deviceKeyInfo?.deviceKey?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
 
 /**
  * Whether `sub` is a `did:key`, VC-K's convention for binding a VC-JWT to a key: VCDM 1.1 defines `sub` as the `id` of

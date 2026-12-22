@@ -237,7 +237,7 @@ val Iso18013SpecTest by matrixSuite {
         valueDigestListUs.findItem(1U) shouldBe "4D80E1E2E4FB246D97895427CE7000BB59BB24C8CD003ECF94BF35BBD2917E34"
             .decodeToByteArray(Base16(true))
 
-        document.deviceSigned.deviceAuth.deviceMac.shouldNotBeNull()
+        document.deviceSigned.shouldNotBeNull().deviceAuth.deviceMac.shouldNotBeNull()
     }
 
     // From ISO/IEC 18013-5:2021(E), page 130
