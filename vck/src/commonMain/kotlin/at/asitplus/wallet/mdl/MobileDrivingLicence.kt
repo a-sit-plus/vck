@@ -9,6 +9,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.ByteString
+import kotlin.time.Instant
 
 
 /**
@@ -97,9 +98,9 @@ data class MobileDrivingLicence(
     @SerialName(MobileDrivingLicenceDataElements.RESIDENT_ADDRESS)
     val placeOfResidence: String? = null,
 
-    /** Date when portrait was taken. */
+    /** Date and time when the portrait was taken, a `tdate`, which must not have a fraction of seconds. */
     @SerialName(MobileDrivingLicenceDataElements.PORTRAIT_CAPTURE_DATE)
-    val portraitImageTimestamp: LocalDate? = null,
+    val portraitImageTimestamp: Instant? = null,
 
     /** The age of the mDL holder. */
     @SerialName(MobileDrivingLicenceDataElements.AGE_IN_YEARS)
@@ -239,7 +240,7 @@ data class MobileDrivingLicence(
         hairColor: String? = null,
         placeOfBirth: String? = null,
         placeOfResidence: String? = null,
-        portraitImageTimestamp: LocalDate? = null,
+        portraitImageTimestamp: Instant? = null,
         ageInYears: Long? = null,
         ageBirthYear: Long? = null,
         ageOver12: Boolean? = null,

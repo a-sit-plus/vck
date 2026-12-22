@@ -16,6 +16,7 @@ import kotlinx.serialization.builtins.ArraySerializer
 import kotlinx.serialization.builtins.ByteArraySerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlin.time.Instant
 
 
 /** `org.iso.18013.5.1.mDL` */
@@ -104,7 +105,7 @@ val MobileDrivingLicenceItemValueSerializerMap: IsoNamespaceToElementIdentifierT
         MobileDrivingLicenceDataElements.SEX to IsoSexEnumSerializer,
         MobileDrivingLicenceDataElements.HEIGHT to UInt.serializer(),
         MobileDrivingLicenceDataElements.WEIGHT to UInt.serializer(),
-        MobileDrivingLicenceDataElements.PORTRAIT_CAPTURE_DATE to LocalDate.serializer(),
+        MobileDrivingLicenceDataElements.PORTRAIT_CAPTURE_DATE to Instant.serializer(),
         MobileDrivingLicenceDataElements.AGE_IN_YEARS to UInt.serializer(),
         MobileDrivingLicenceDataElements.AGE_BIRTH_YEAR to UInt.serializer(),
         MobileDrivingLicenceDataElements.SIGNATURE_USUAL_MARK to ByteArraySerializer(),

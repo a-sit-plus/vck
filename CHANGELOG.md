@@ -290,6 +290,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Fix: `VerifiablePresentationFactory` leaves out `documents`, `zkDocuments` and the issuer-signed `nameSpaces` if
       they are empty, instead of encoding an empty array or map, which the CDDL does not allow. `IssuerSigned`'s
       `fromIssuerSignedItems` and `fromIssuerSignedLists` leave out name spaces without items
+    - BREAKING: `portrait_capture_date` of an mDL is a `tdate`: `MobileDrivingLicence.portraitImageTimestamp` is an
+      `Instant` instead of a `LocalDate`. The data element of mDLs issued with a full-date is still decoded, as a
+      `LocalDate`
 
 
 Release 10.0.0:
