@@ -82,6 +82,36 @@ sealed interface SessionTranscript {
     }
 
     /**
+     * After concurrent channel engagement (CCE), with the [handover] messages (ISO/IEC FDIS 18013-5:2026, 11.7.1).
+     */
+    @Serializable(with = SessionTranscriptSerializer.Cce::class)
+    class Cce(
+        override val deviceEngagementBytes: ByteArray,
+        override val eReaderKeyBytes: ByteArray,
+        val handover: CCEHandover,
+    ) : Proximity {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Cce) return false
+            return deviceEngagementBytes.contentEquals(other.deviceEngagementBytes) &&
+                    eReaderKeyBytes.contentEquals(other.eReaderKeyBytes) &&
+                    handover == other.handover
+        }
+
+        override fun hashCode(): Int {
+            var result = deviceEngagementBytes.contentHashCode()
+            result = 31 * result + eReaderKeyBytes.contentHashCode()
+            result = 31 * result + handover.hashCode()
+            return result
+        }
+
+        override fun toString(): String = "SessionTranscript.Cce(" +
+                "deviceEngagementBytes=${deviceEngagementBytes.encodeToString(Base16Strict)}, " +
+                "eReaderKeyBytes=${eReaderKeyBytes.encodeToString(Base16Strict)}, " +
+                "handover=$handover)"
+    }
+
+    /**
      * Over the Digital Credentials API, acc. to ISO/IEC 18013-7 Annex C or OpenID for Verifiable Presentations 1.0
      * (B.2.6.2), without device engagement.
      */

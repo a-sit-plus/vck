@@ -2,6 +2,7 @@ package at.asitplus.iso
 
 import at.asitplus.dcapi.DCAPIHandover
 import at.asitplus.dcapi.NFCHandover
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -24,8 +25,9 @@ import kotlin.reflect.KClass
 /**
  * Encodes a [SessionTranscript] as the CBOR array `[DeviceEngagementBytes / null, EReaderKeyBytes / null, Handover]`,
  * and decodes its handover as the kind its first two elements allow:
- * - With `DeviceEngagementBytes` and `EReaderKeyBytes` (ISO/IEC 18013-5:2021, 9.1.5.1): `null` for
- *   [SessionTranscript.Qr], or `[bstr, bstr / null]` for [SessionTranscript.Nfc], i.e. `NFCHandover`
+ * - With `DeviceEngagementBytes` and `EReaderKeyBytes` (ISO/IEC FDIS 18013-5:2026, 11.7.1): `null` for
+ *   [SessionTranscript.Qr], `[bstr, bstr / null]` for [SessionTranscript.Nfc], i.e. `NFCHandover`, or
+ *   `[#6.24(bstr), #6.24(bstr)]` for [SessionTranscript.Cce], i.e. `CCEHandover`
  * - With both `null`: `[tstr, bstr]`, by its type [SessionTranscript.DcApi] (ISO/IEC 18013-7 Annex C, OpenID4VP 1.0
  *   B.2.6.2) or [SessionTranscript.OpenId4Vp] (OpenID4VP 1.0 B.2.6.1)
  *
@@ -87,6 +89,9 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
                 is SessionTranscript.Nfc ->
                     encodeSerializableElement(descriptor, HANDOVER, NFCHandover.serializer(), value.handover)
 
+                is SessionTranscript.Cce ->
+                    encodeSerializableElement(descriptor, HANDOVER, CCEHandover.serializer(), value.handover)
+
                 is SessionTranscript.DcApi ->
                     encodeSerializableElement(descriptor, HANDOVER, DCAPIHandover.serializer(), value.handover)
 
@@ -98,7 +103,8 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
 
     // The handover is decoded strictly as the kind that DeviceEngagementBytes and EReaderKeyBytes allow, never by trying
     // one kind and falling back to another: kotlinx-serialization CBOR may consume input, e.g. tags or the header of an
-    // indefinite-length string, before it fails, so a fallback could accept malformed input.
+    // indefinite-length string, before it fails, so a fallback could accept malformed input. It also ignores tags it
+    // does not expect, so the kinds of a proximity handover are told apart on the raw item.
     override fun deserialize(decoder: Decoder): SessionTranscript = decoder.decodeStructure(descriptor) {
         nextElement(DEVICE_ENGAGEMENT_BYTES)
         val deviceEngagementBytes =
@@ -109,9 +115,8 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
         nextElement(HANDOVER)
         val transcript = when {
             deviceEngagementBytes != null && eReaderKeyBytes != null ->
-                decodeNullableSerializableElement(descriptor, HANDOVER, NFCHandover.serializer().nullable)
-                    ?.let { SessionTranscript.Nfc(deviceEngagementBytes, eReaderKeyBytes, it) }
-                    ?: SessionTranscript.Qr(deviceEngagementBytes, eReaderKeyBytes)
+                decodeSerializableElement(descriptor, HANDOVER, CborRaw.InlineSerializer)
+                    .toProximityTranscript(deviceEngagementBytes, eReaderKeyBytes)
 
             deviceEngagementBytes == null && eReaderKeyBytes == null ->
                 decodeNullableSerializableElement(descriptor, HANDOVER, TypedHandover.serializer().nullable)
@@ -125,6 +130,31 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
         if (decodeElementIndex(descriptor) != CompositeDecoder.DECODE_DONE)
             throw SerializationException("SessionTranscript has more than three elements")
         transcript
+    }
+
+    /**
+     * The transcript with this handover, whose kind follows from its CBOR type and tags. A handover that mixes the
+     * tagged byte strings of a `CCEHandover` with the untagged ones of an `NFCHandover` is neither, and fails: its tags
+     * would be lost, so that the transcript would not encode to the same bytes, which the device authentication covers.
+     */
+    private fun CborRaw.toProximityTranscript(
+        deviceEngagementBytes: ByteArray,
+        eReaderKeyBytes: ByteArray,
+    ): SessionTranscript {
+        if (tags.isNotEmpty()) throw SerializationException("The handover has the unexpected tags $tags")
+        if (isNull) return SessionTranscript.Qr(deviceEngagementBytes, eReaderKeyBytes)
+        val elements = items()
+        return when {
+            elements.all { it.tags.isEmpty() } -> SessionTranscript.Nfc(
+                deviceEngagementBytes, eReaderKeyBytes, decodeAs(NFCHandover.serializer())
+            )
+
+            elements.all { it.tags == listOf(CBOR_ENCODED_DATA) } -> SessionTranscript.Cce(
+                deviceEngagementBytes, eReaderKeyBytes, decodeAs(CCEHandover.serializer())
+            )
+
+            else -> throw SerializationException("The handover is neither an NFCHandover nor a CCEHandover")
+        }
     }
 
     private fun CompositeDecoder.nextElement(expected: Int) {
@@ -163,6 +193,7 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
 
     object Qr : Subtype<SessionTranscript.Qr>(SessionTranscript.Qr::class)
     object Nfc : Subtype<SessionTranscript.Nfc>(SessionTranscript.Nfc::class)
+    object Cce : Subtype<SessionTranscript.Cce>(SessionTranscript.Cce::class)
     object DcApi : Subtype<SessionTranscript.DcApi>(SessionTranscript.DcApi::class)
     object OpenId4Vp : Subtype<SessionTranscript.OpenId4Vp>(SessionTranscript.OpenId4Vp::class)
 }

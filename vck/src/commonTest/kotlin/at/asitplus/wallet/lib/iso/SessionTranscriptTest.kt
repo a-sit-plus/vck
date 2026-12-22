@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.iso
 
 import at.asitplus.dcapi.DCAPIHandover
 import at.asitplus.dcapi.NFCHandover
+import at.asitplus.iso.CCEHandover
 import at.asitplus.iso.DeviceAuthentication
 import at.asitplus.iso.OpenId4VpHandover
 import at.asitplus.iso.OpenId4VpHandoverInfo
@@ -387,6 +388,52 @@ val SessionTranscriptTest by matrixSuite {
 
         coseCompliantSerializer.encodeToByteArray(sessionTranscript) shouldBe expectedEncodedSessionTranscript
         expectedEncodedSessionTranscript.shouldRoundTripTo(sessionTranscript)
+    }
+
+    "CCE Handover" {
+        val sessionTranscript = SessionTranscript.Cce(
+            deviceEngagementBytes = Random.nextBytes(30),
+            eReaderKeyBytes = Random.nextBytes(77),
+            handover = CCEHandover(handoverSelect = Random.nextBytes(40), handoverRequest = Random.nextBytes(50)),
+        )
+        val expectedEncodedSessionTranscript = cborArray(
+            cborEncodedData(sessionTranscript.deviceEngagementBytes),
+            cborEncodedData(sessionTranscript.eReaderKeyBytes),
+            cborArray(
+                cborEncodedData(sessionTranscript.handover.handoverSelect),
+                cborEncodedData(sessionTranscript.handover.handoverRequest),
+            ),
+        )
+
+        coseCompliantSerializer.encodeToByteArray(sessionTranscript) shouldBe expectedEncodedSessionTranscript
+        expectedEncodedSessionTranscript.shouldRoundTripTo(sessionTranscript)
+    }
+
+    "proximity handovers of no known kind are rejected" - {
+        mapOf(
+            "tagged and untagged byte strings" to cborArray(
+                cborEncodedData(Random.nextBytes(40)), cborBytes(Random.nextBytes(50))
+            ),
+            "tagged byte string and null" to cborArray(
+                cborEncodedData(Random.nextBytes(40)), byteArrayOf(0xf6.toByte())
+            ),
+            "one byte string" to cborArray(cborBytes(Random.nextBytes(40))),
+            "one tagged byte string" to cborArray(cborEncodedData(Random.nextBytes(40))),
+            "three tagged byte strings" to cborArray(
+                cborEncodedData(Random.nextBytes(4)),
+                cborEncodedData(Random.nextBytes(4)),
+                cborEncodedData(Random.nextBytes(4)),
+            ),
+            "byte string" to cborBytes(Random.nextBytes(32)),
+        ).forEach { (name, handover) ->
+            name {
+                val encoded = cborArray(
+                    cborEncodedData(Random.nextBytes(30)), cborEncodedData(Random.nextBytes(77)), handover
+                )
+
+                shouldThrowAny { coseCompliantSerializer.decodeFromByteArray<SessionTranscript>(encoded) }
+            }
+        }
     }
 
     "NFC transcript in DeviceAuthenticationBytes of ISO 18013-5 D.5.3" {

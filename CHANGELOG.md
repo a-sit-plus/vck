@@ -305,6 +305,10 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: `CredentialValidator` rejects an mdoc whose MSO has been signed (`validityInfo.signed`) outside the
       validity period of its signing certificate (11.8.1 step 5a), as part of the issuer trust, so not with
       `TrustPolicy.IntegrityOnly`. It tolerates the `timeLeeway` of the policy
+    - BREAKING: Add `SessionTranscript.Cce` with a `CCEHandover` for concurrent channel engagement (11.7.1), a new
+      subtype of the sealed `SessionTranscript`. Such a transcript was decoded as `SessionTranscript.Nfc` before, losing
+      the tags of its handover, so that the device authentication over it failed. A handover that mixes tagged and
+      untagged byte strings is rejected
 
 
 Release 10.0.0:
