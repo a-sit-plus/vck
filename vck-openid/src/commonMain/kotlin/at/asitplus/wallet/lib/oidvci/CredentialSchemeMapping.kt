@@ -18,6 +18,7 @@ import at.asitplus.wallet.lib.data.VcDataModelConstants
 import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.isoQualifiedClaimDescriptions
 import at.asitplus.wallet.lib.data.vcJwtQualifiedClaimDescriptions
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 
 /**
  * Defines mapping of [CredentialScheme] to identifiers used in OID4VCI in [OpenId4VciServer]
@@ -62,23 +63,26 @@ interface CredentialSchemeMapper {
 
 /**
  * Bound to a COSE key only: the `deviceKey` of the MSO is a `COSE_Key` (ISO/IEC 18013-5:2021, 9.1.2.4), which
- * OpenID4VCI 1.0, 12.2.4 identifies as `cose_key`.
+ * OpenID4VCI 1.0, 12.2.4 identifies as `cose_key`. Without binding methods, i.e. bound to no key (ibid.), if the
+ * [CredentialScheme.holderKeyBinding] is [HolderKeyBinding.NONE].
  */
 fun IsoMdocCredentialScheme.toIsoMdocSupportedCredentialFormat(identifier: String): Pair<String, SupportedCredentialFormat> =
     identifier to SupportedCredentialFormat.forIsoMdoc(
         scope = identifier,
         docType = isoDocType,
-        supportedBindingMethods = setOf(BINDING_METHOD_COSE_KEY),
+        supportedBindingMethods = setOf(BINDING_METHOD_COSE_KEY).takeIf { holderKeyBinding != HolderKeyBinding.NONE },
         isoClaims = isoQualifiedClaimDescriptions
     )
 
 /**
  * Bound to a `did:key` in `sub`, which OpenID4VCI 1.0, 12.2.4 identifies as `did:key`. Claims paths point into the VC
  * (OpenID4VCI 1.0, C), so paths relative to the credential subject start with `credentialSubject`, see
- * [vcJwtQualifiedClaimDescriptions].
+ * [vcJwtQualifiedClaimDescriptions]. Fails if the [CredentialScheme.holderKeyBinding] is [HolderKeyBinding.NONE], as
+ * W3C VCs are always bound to a holder key.
  */
-fun VcJwtCredentialScheme.toPlainJwtSupportedCredentialFormat(identifier: String): Pair<String, SupportedCredentialFormat> =
-    identifier to SupportedCredentialFormat.forVcJwt(
+fun VcJwtCredentialScheme.toPlainJwtSupportedCredentialFormat(identifier: String): Pair<String, SupportedCredentialFormat> {
+    require(holderKeyBinding != HolderKeyBinding.NONE) { "W3C VCs of $vcType have to be bound to a holder key" }
+    return identifier to SupportedCredentialFormat.forVcJwt(
         scope = identifier,
         credentialDefinition = VcJwtCredentialDefinition(
             types = setOf(VcDataModelConstants.VERIFIABLE_CREDENTIAL, vcType),
@@ -86,16 +90,18 @@ fun VcJwtCredentialScheme.toPlainJwtSupportedCredentialFormat(identifier: String
         supportedBindingMethods = setOf(BINDING_METHOD_DID_KEY),
         vcJwtClaims = vcJwtQualifiedClaimDescriptions
     )
+}
 
 /**
  * Bound to a JWK only: the `cnf` claim carries a `jwk` (OpenID4VC HAIP 1.0, 6.1), which OpenID4VCI 1.0, 12.2.4
- * identifies as `jwk`.
+ * identifies as `jwk`. Without binding methods, i.e. bound to no key (ibid.), if the [CredentialScheme.holderKeyBinding]
+ * is [HolderKeyBinding.NONE].
  */
 fun SdJwtCredentialScheme.toSdJwtSupportedCredentialFormat(identifier: String): Pair<String, SupportedCredentialFormat> =
     identifier to SupportedCredentialFormat.forSdJwt(
         scope = identifier,
         sdJwtVcType = sdJwtType,
-        supportedBindingMethods = setOf(BINDING_METHOD_JWK),
+        supportedBindingMethods = setOf(BINDING_METHOD_JWK).takeIf { holderKeyBinding != HolderKeyBinding.NONE },
         sdJwtClaims = claimDescriptions
     )
 

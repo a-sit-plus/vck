@@ -347,6 +347,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       Without it, `IssuerAgent` issues a non-key-bound mdoc (ISO/IEC FDIS 18013-5:2026, 11.4.2) or an SD-JWT VC without
       `cnf` and `sub`, but only for a scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and never for an mDL
       (12.3). With it, it fails for a scheme with `NONE`, so also for every W3C VC of such a scheme
+    - The metadata of `OpenId4VciServer` lists neither `cryptographic_binding_methods_supported` nor
+      `proof_types_supported` for mdocs and SD-JWT VCs of a scheme with `holderKeyBinding` set to `NONE`, so that wallets
+      send no proof. It fails to offer W3C VCs of such a scheme
 
 
 Release 10.0.0:

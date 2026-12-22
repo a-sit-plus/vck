@@ -34,6 +34,7 @@ import at.asitplus.wallet.lib.oauth2.ValidatedAccessToken
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.*
 import at.asitplus.wallet.lib.validation.KeyAttestationValidator
 import at.asitplus.wallet.lib.validation.StatusValidator
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import io.github.aakira.napier.Napier
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -113,13 +114,17 @@ class OpenId4VciServer @JvmOverloads constructor(
         data class Encrypted(val response: JweEncrypted) : CredentialResponse
     }
 
-    private val supportedCredentialConfigurations = credentialSchemes
-        .flatMap { credentialSchemeMapper.map(it).entries }
-        .associate {
-            it.key to it.value
-                .withSupportedSigningAlgorithms(cryptoAlgorithms.toSet())
-                .withSupportedProofTypes(proofValidator.validProofTypes())
+    /**
+     * Lists proof types for every credential that can be bound to a holder key, also if that is optional: the metadata
+     * can't express that, as wallets have to send a proof if there are any (OpenID4VCI 1.0, 8.2).
+     */
+    private val supportedCredentialConfigurations = credentialSchemes.flatMap { scheme ->
+        credentialSchemeMapper.map(scheme).map { (identifier, format) ->
+            val signedFormat = format.withSupportedSigningAlgorithms(cryptoAlgorithms.toSet())
+            identifier to if (scheme.holderKeyBinding == HolderKeyBinding.NONE) signedFormat
+            else signedFormat.withSupportedProofTypes(proofValidator.validProofTypes())
         }
+    }.toMap()
 
     /**
      * Send it converted with [toHttpResponse], which sends [response] as the JSON-serialized body, and [dpopNonce] in
