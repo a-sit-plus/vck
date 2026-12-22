@@ -10,11 +10,16 @@ import at.asitplus.dcapi.IsoMdocResponse
 import at.asitplus.dcapi.request.IsoMdocRequest
 import at.asitplus.dcapi.request.verifier.CredentialRequestOptions
 import at.asitplus.dcapi.request.verifier.DigitalCredentialGetRequest
+import at.asitplus.iso.CoseHeaderMdoc
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DeviceResponse
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.Document
+import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
+import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.serializeOrigin
@@ -49,6 +54,9 @@ import at.asitplus.wallet.lib.agent.PresentationRequestParameters
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters
 import at.asitplus.wallet.lib.agent.RandomSource
 import at.asitplus.wallet.lib.agent.validation.relyingParty.ReaderAuthenticationVerifier
+import at.asitplus.wallet.lib.cbor.CoseHeaderCertificate
+import at.asitplus.wallet.lib.cbor.CoseHeaderNone
+import at.asitplus.wallet.lib.cbor.SignCose
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_DATE_OF_BIRTH
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
@@ -137,6 +145,8 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 val storedMdocId = storedCredentials.single().calcDcApiId()
                 val verifierKey = EphemeralKeyWithoutCert()
                 object {
+                    val issuerKeyMaterial = issuerKey
+
                     /** The identifier of the stored mdoc, as the platform passes it back when the user selects it. */
                     val mdocCredentialId = storedMdocId
                     val dcApiHolder = DcApiHolder(holder = holderAgent)
@@ -314,6 +324,39 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                     decision shouldBe ValidationDecision.REJECTED
                     checks.shouldBeInstanceOf<ProtocolResponseChecks>().submissionRequirements
                         .shouldBeInstanceOf<CheckOutcome.Failed>()
+                }
+            }
+
+            "a non-key-bound mdoc is accepted only if the document request supports it" - { f ->
+                listOf(
+                    null to ValidationDecision.REJECTED,
+                    true to ValidationDecision.ACCEPTED,
+                ).asData(nameFn = { "nonKeyBoundSupported=${it.first}" }) test { (nonKeyBoundSupported, expected) ->
+                    val transactionId = uuid4().toString()
+                    val isoMdocRequest = f.createIsoMdocRequest(
+                        DcApiRequestOptions(
+                            presentationRequest = DcApiPresentationRequest.Raw(
+                                deviceRequest.withNonKeyBoundSupported(nonKeyBoundSupported)
+                            ),
+                            responseMode = OpenIdConstants.ResponseMode.DcApi,
+                            expectedOrigins = listOf(callingOrigin),
+                            state = transactionId,
+                        )
+                    )
+                    val document = f.deviceResponse(isoMdocRequest).documents.shouldNotBeNull().single()
+                    val nonKeyBound = DeviceResponse(
+                        parsedVersion = Version(1, 0),
+                        documents = arrayOf(document.withoutKeyBinding(f.issuerKeyMaterial)),
+                        status = 0U,
+                    )
+
+                    val result = f.verifier.validateIsoResponse(
+                        receivedData = sealDeviceResponse(isoMdocRequest, callingOrigin, nonKeyBound),
+                        externalId = transactionId,
+                        expectedOrigin = callingOrigin,
+                    ).getOrThrow().shouldBeInstanceOf<Iso180137AnnexCWrapper>()
+
+                    result.validationReport.decision shouldBe expected
                 }
             }
 
@@ -690,6 +733,25 @@ private suspend fun createDeviceResponse(
         .verifiablePresentations.values.shouldBeSingleton().first().shouldBeSingleton().first()
         .shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>()
         .deviceResponse
+}
+
+private fun CredentialPresentationRequest.IsoDeviceRetrieval.withNonKeyBoundSupported(supported: Boolean?) = copy(
+    deviceRequest = deviceRequest.copy(
+        docRequests = deviceRequest.docRequests.map { docRequest ->
+            val itemsRequest = docRequest.itemsRequest.value
+            val requestInfo = (itemsRequest.requestInfo ?: DocRequestInfo()).copy(nonKeyBoundSupported = supported)
+            DocRequest(ByteStringWrapper(itemsRequest.copy(requestInfo = requestInfo)))
+        }.toTypedArray()
+    )
+)
+
+/** This document as a non-key-bound mdoc: without `deviceKeyInfo` in the MSO, signed again, and `deviceSigned`. */
+private suspend fun Document.withoutKeyBinding(issuerKey: KeyMaterial): Document {
+    val mso = issuerSigned.issuerAuth.payload.shouldNotBeNull().copy(deviceKeyInfo = null)
+    val issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
+        issuerKey, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()
+    )(null, mso, MobileSecurityObject.serializer()).getOrThrow()
+    return Document(docType, IssuerSigned.fromIssuerSignedLists(issuerSigned.namespaces.shouldNotBeNull(), issuerAuth))
 }
 
 /** Encrypts [deviceResponse] as the wallet does for ISO/IEC 18013-7 Annex C, for the calling [origin]. */

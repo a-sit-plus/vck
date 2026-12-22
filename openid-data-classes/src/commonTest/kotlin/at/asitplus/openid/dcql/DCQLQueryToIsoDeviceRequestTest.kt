@@ -31,6 +31,7 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
         claimSets: List<List<String>>? = null,
         multiple: Boolean = false,
         trustedAuthorities: List<DCQLTrustedAuthorityQueryEntry>? = null,
+        requireHolderBinding: Boolean = true,
     ) = DCQLIsoMdocCredentialQuery(
         id = DCQLCredentialQueryIdentifier(id),
         meta = DCQLIsoMdocCredentialMetadataAndValidityConstraints(doctypeValue = "doctype.$id"),
@@ -39,6 +40,7 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             ?.let { nonEmptyListOf(it.first(), *it.drop(1).toTypedArray()) },
         multiple = multiple,
         trustedAuthorities = trustedAuthorities?.let { nonEmptyListOf(it.first(), *it.drop(1).toTypedArray()) },
+        requireCryptographicHolderBinding = requireHolderBinding,
     )
 
     fun requiredSet(vararg ids: String) = DCQLCredentialSetQuery(
@@ -152,6 +154,20 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
 
             deviceRequest.docRequests.single().itemsRequest.value.requestInfo shouldBe
                     DocRequestInfo(uniqueDocSetRequired = false)
+        }
+
+        test("a non-key-bound mdoc is supported only if the query requires no holder binding") {
+            val dcqlQuery = query(
+                mdocQuery("mdl", element("family_name")),
+                mdocQuery("ticket", element("event"), requireHolderBinding = false),
+            )
+
+            val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
+
+            deviceRequest.docRequests.map { it.itemsRequest.value.requestInfo } shouldBe listOf(
+                DocRequestInfo(uniqueDocSetRequired = true),
+                DocRequestInfo(uniqueDocSetRequired = true, nonKeyBoundSupported = true),
+            )
         }
 
         test("trusted authorities of type aki are the issuer identifiers") {

@@ -20,6 +20,8 @@ import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
  *  - `credential_sets` are use cases, see [DeviceRequest.Companion.forUseCases]
  *  - `multiple` is `uniqueDocSetRequired = !multiple`, always set, as ISO recommends (10.2.4)
  *  - `trusted_authorities` of type `aki` are the `issuerIdentifiers` (OpenID4VP 1.0, 6.1.1; 10.2.4)
+ *  - `require_cryptographic_holder_binding` set to `false` is `nonKeyBoundSupported` (ISO/IEC FDIS 18013-5:2026,
+ *    9.2.4.9), which is left out otherwise, as then only a key-bound mdoc answers the `DocRequest`
  *  - a data element queried twice is requested once, retained if any of its claims queries retains it
  *
  * Only the claims queries of the `claim_sets` options that the `DocRequest` can be answered with count for
@@ -85,7 +87,8 @@ private fun DCQLCredentialQuery.toDocRequest(): DocRequest {
             intentToRetain = intentToRetain,
             requestInfo = DocRequestInfo(
                 uniqueDocSetRequired = !multiple,
-                issuerIdentifiers = issuerIdentifiers
+                issuerIdentifiers = issuerIdentifiers,
+                nonKeyBoundSupported = true.takeUnless { requireCryptographicHolderBinding },
             ),
         )
     }.getOrElse {

@@ -222,8 +222,8 @@ class Verifier(keyMaterial: KeyMaterial) {
         mso.docType shouldBe ConstantIndex.AtomicAttribute2023.isoDocType
         val mdlItems = mso.valueDigests[ConstantIndex.AtomicAttribute2023.isoNamespace].shouldNotBeNull()
 
-        val walletKey = mso.deviceKeyInfo.deviceKey
-        val deviceSignature = doc.deviceSigned.deviceAuth.deviceSignature.shouldNotBeNull()
+        val walletKey = mso.deviceKeyInfo.shouldNotBeNull().deviceKey
+        val deviceSignature = doc.deviceSigned.shouldNotBeNull().deviceAuth.deviceSignature.shouldNotBeNull()
         verifyCoseSignatureBytes(deviceSignature, walletKey, byteArrayOf(), byteArrayOf()).isSuccess shouldBe true
         val namespaces = issuerSigned.namespaces.shouldNotBeNull()
         val issuerSignedItems = namespaces[ConstantIndex.AtomicAttribute2023.isoNamespace].shouldNotBeNull()

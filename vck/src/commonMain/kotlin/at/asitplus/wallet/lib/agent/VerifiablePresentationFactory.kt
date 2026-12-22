@@ -234,8 +234,12 @@ class VerifiablePresentationFactory private constructor(
         val plainDocuments = mutableListOf<Document>()
         val zkDocuments = mutableListOf<ZkDocument>()
 
-        // One document after the other, each signed with its credential's key
+        // One document after the other, each signed with its credential's key, if it is bound to one
         isoPresentationParameters.forEach { param ->
+            if (!param.credential.isHolderBound()) {
+                plainDocuments += param.discloseWithoutDeviceAuthentication(request)
+                return@forEach
+            }
             val keyMaterial = holderKeyOf(param.credential)
             val zkMetadata = param.zkMetadata
             if (zkMetadata is ZkMetadata.IsoMdocZk) {
@@ -269,15 +273,7 @@ class VerifiablePresentationFactory private constructor(
         request: PresentationRequestParameters,
         signDeviceAuthDetached: SignCoseDetachedFun<CoseHeaderMdoc, ByteArray>,
     ): KmmResult<Document> = catching {
-        val namespaceToAttributesMap: Map<String, List<String>> = requestedClaims
-            .groupBy({ it.namespace }, { it.claimName })
-        val disclosedItems = namespaceToAttributesMap.mapValues { entry ->
-            IssuerSignedList(entry.value.map {
-                discloseIssuedItem(entry.key, it)
-                    .mapFailure { PresentationException(it) }
-                    .getOrThrow()
-            })
-        }
+        val disclosedIssuerSigned = discloseIssuerSigned(requestedClaims)
 
         val approvalDigest = request.qesApprovalDigest(encodedTransactionData = false)
         val deviceNamespaces = approvalDigest?.let { digest ->
@@ -310,10 +306,7 @@ class VerifiablePresentationFactory private constructor(
 
         Document(
             docType = schemeIdentifier,
-            issuerSigned = IssuerSigned.fromIssuerSignedLists(
-                namespacedItems = disclosedItems,
-                issuerAuth = issuerSigned.issuerAuth
-            ),
+            issuerSigned = disclosedIssuerSigned,
             deviceSigned = DeviceSigned(
                 namespaces = deviceNameSpaceBytes,
                 deviceAuth = DeviceAuth(
@@ -323,6 +316,35 @@ class VerifiablePresentationFactory private constructor(
         )
     }
 
+    /**
+     * Presents a non-key-bound mdoc without `deviceSigned`, which "shall be absent" (ISO/IEC FDIS 18013-5:2026, 9.3.3),
+     * as [createSdJwtPresentationWithoutKeyBinding] does for an SD-JWT VC without `cnf`: matching ensures that the
+     * request does not require holder binding. Fails for transaction data, which do, and for a required ZK proof, which
+     * [IsoMdocZkEngine] creates with the device key.
+     */
+    private fun IsoPresentationParameters.discloseWithoutDeviceAuthentication(
+        request: PresentationRequestParameters,
+    ): Document {
+        if (!request.transactionData.isNullOrEmpty() || !request.qesApprovalTransactionData.isNullOrEmpty())
+            throw PresentationException("Transaction data require holder binding, which the credential does not have")
+        if ((zkMetadata as? ZkMetadata.IsoMdocZk)?.zkRequest?.zkRequired == true)
+            throw PresentationException("A ZK proof requires holder binding, which the credential does not have")
+        return Document(credential.schemeIdentifier, credential.discloseIssuerSigned(claims))
+    }
+
+    /** The issuer-signed items of [requestedClaims], also from different name spaces, with the `IssuerAuth`. */
+    private fun StoreEntry.Iso.discloseIssuerSigned(
+        requestedClaims: Collection<MdocClaimReference>,
+    ): IssuerSigned = IssuerSigned.fromIssuerSignedLists(
+        namespacedItems = requestedClaims.groupBy({ it.namespace }, { it.claimName }).mapValues { (namespace, names) ->
+            IssuerSignedList(names.map { name ->
+                discloseIssuedItem(namespace, name)
+                    .mapFailure { PresentationException(it) }
+                    .getOrThrow()
+            })
+        },
+        issuerAuth = issuerSigned.issuerAuth,
+    )
 
     private suspend fun createSdJwtPresentation(
         request: PresentationRequestParameters,

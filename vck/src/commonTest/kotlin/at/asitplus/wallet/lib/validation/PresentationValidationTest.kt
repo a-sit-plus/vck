@@ -7,6 +7,7 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.Document
+import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.KeyAuthorization
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.openid.SupportedAlgorithmsContainerIso
@@ -144,8 +145,8 @@ private suspend fun Issuance.vcJwt() =
 private fun sessionTranscript() = SessionTranscript.Qr(Random.nextBytes(16), Random.nextBytes(16))
 
 /**
- * A document of an mdoc issued with [keyAuthorizations], returning [deviceSigned], its device signature over
- * [signedTranscript], signed by [signer].
+ * A document of [issuerSigned], by default an mdoc issued with [keyAuthorizations], returning [deviceSigned], its
+ * device signature over [signedTranscript], signed by [signer].
  */
 private suspend fun Issuance.document(
     signedTranscript: SessionTranscript,
@@ -153,8 +154,10 @@ private suspend fun Issuance.document(
     docType: String = scheme.isoDocType,
     deviceSigned: DeviceNameSpaces = DeviceNameSpaces(emptyMap()),
     keyAuthorizations: KeyAuthorization? = null,
+    /** An mdoc issued with [keyAuthorizations] if `null`. */
+    issuerSigned: IssuerSigned? = null,
 ): Document {
-    val issuerSigned = issueMdoc(keyAuthorizations).issuerSigned
+    val issuerSigned = issuerSigned ?: issueMdoc(keyAuthorizations).issuerSigned
     val namespaces = ByteStringWrapper(deviceSigned)
     val unsigned = Document(docType, issuerSigned, DeviceSigned(namespaces, DeviceAuth()))
     val deviceSignature = SignCoseDetached<CoseHeaderMdoc, ByteArray>(signer, CoseHeaderMdoc)(
@@ -479,6 +482,50 @@ val PresentationValidationTest by matrixSuite {
                 PresentationValidationInput.MdocDocument(issuance.document(transcript, EphemeralKeyWithoutCert())),
                 presentationContext(sessionTranscript = transcript),
             ).checks.signature.shouldBeInstanceOf<Failed>()
+        }
+
+        "device authentication is required for key-bound mdocs, and allowed for them only" - {
+            class Case(
+                val name: String,
+                val keyBound: Boolean,
+                val deviceSigned: Boolean,
+                val requireHolderBinding: Boolean,
+                val decision: ValidationDecision,
+            )
+            listOf(
+                Case("not key-bound", false, false, requireHolderBinding = false, ACCEPTED),
+                Case("not key-bound, holder binding required", false, false, requireHolderBinding = true, REJECTED),
+                Case("not key-bound, but device-signed", false, true, requireHolderBinding = false, REJECTED),
+                Case("key-bound, without holder binding required", true, true, requireHolderBinding = false, ACCEPTED),
+                Case("key-bound, but not device-signed", true, false, requireHolderBinding = false, REJECTED),
+            ).asData(nameFn = { it.name }) test { case ->
+                val issuance = issuance()
+                val transcript = sessionTranscript()
+                val issuerSigned =
+                    if (case.keyBound) issuance.issueMdoc(null).issuerSigned else issuance.issueNonKeyBoundMdoc()
+                val document =
+                    if (case.deviceSigned) issuance.document(transcript, issuerSigned = issuerSigned)
+                    else Document(scheme.isoDocType, issuerSigned)
+
+                val result = issuance.validatePresentation(
+                    PresentationValidationInput.MdocDocument(document),
+                    PresentationContext.forMdoc(transcript, requireHolderBinding = case.requireHolderBinding),
+                )
+
+                result.report.decision shouldBe case.decision
+            }
+        }
+
+        "a non-key-bound mdoc is rejected for transaction data, which need holder binding" {
+            val issuance = issuance()
+            val document = Document(scheme.isoDocType, issuance.issueNonKeyBoundMdoc())
+
+            val result = issuance.validatePresentation(
+                PresentationValidationInput.MdocDocument(document),
+                presentationContext(requireHolderBinding = false, transactionData = listOf(JsonPrimitive("e30"))),
+            )
+
+            result.report.decision shouldBe REJECTED
         }
 
         "device-signed data elements are accepted only if the MSO authorizes the device key for each" - {

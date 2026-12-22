@@ -12,8 +12,12 @@ data class Document(
     val docType: String,
     @SerialName("issuerSigned")
     val issuerSigned: IssuerSigned,
+    /**
+     * Present for a key-bound mdoc, and absent for a non-key-bound one, i.e. if there is no
+     * [MobileSecurityObject.deviceKeyInfo] (ISO/IEC FDIS 18013-5:2026, 9.3.3).
+     */
     @SerialName("deviceSigned")
-    val deviceSigned: DeviceSigned,
+    val deviceSigned: DeviceSigned? = null,
     @SerialName("errors")
     val errors: Map<String, Map<String, Int>>? = null,
 ) {
@@ -33,7 +37,7 @@ data class Document(
     override fun hashCode(): Int {
         var result = docType.hashCode()
         result = 31 * result + issuerSigned.hashCode()
-        result = 31 * result + deviceSigned.hashCode()
+        result = 31 * result + (deviceSigned?.hashCode() ?: 0)
         result = 31 * result + (errors?.hashCode() ?: 0)
         return result
     }

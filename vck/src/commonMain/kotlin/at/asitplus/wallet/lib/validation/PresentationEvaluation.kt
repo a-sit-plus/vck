@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catchingUnwrapped
+import at.asitplus.iso.Document
 import at.asitplus.openid.digest
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.digest.digest
@@ -289,6 +290,8 @@ internal suspend fun evaluateVcJwtPresentation(
  * with the reader's ephemeral key [PresentationContext.eReaderKey] (9.1.3.5). The MSO has to authorize the device key
  * for every device-signed data element (ISO/IEC FDIS 18013-5:2026, 11.8.2 step 1). The session transcript binds the
  * request, so nonce and audience are not applicable.
+ *
+ * A non-key-bound mdoc has no device authentication, see [checkNotKeyBound].
  */
 internal suspend fun evaluateMdocPresentation(
     input: PresentationValidationInput.MdocDocument,
@@ -309,18 +312,22 @@ internal suspend fun evaluateMdocPresentation(
     val issuerSigned = (evaluation as? FormatEvaluation.Evaluated)?.credential as? ValidatedCredential.IsoMdoc
     val deviceKeyInfo = issuerSigned?.issuerSigned?.issuerAuth?.payload?.deviceKeyInfo
     val decodedDeviceKey = deviceKeyInfo?.deviceKey?.let { coseKey -> catchingUnwrapped { coseKey.toPublicKey() } }
-    val unauthorizedElements = deviceKeyInfo?.findUnauthorizedElements(document.deviceSigned.namespaces.value).orEmpty()
     val deviceKey: PublicKey? = decodedDeviceKey?.getOrNull()
-    val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
-    val deviceMac = document.deviceSigned.deviceAuth.deviceMac
+    val deviceSigned = document.deviceSigned
+    val unauthorizedElements = deviceSigned
+        ?.let { deviceKeyInfo?.findUnauthorizedElements(it.namespaces.value) }.orEmpty()
+    val deviceSignature = deviceSigned?.deviceAuth?.deviceSignature
+    val deviceMac = deviceSigned?.deviceAuth?.deviceMac
     val transcript = context.sessionTranscript
     val eReaderKey = context.eReaderKey
     val acceptedAlgorithms = context.acceptedAlgorithms?.msoMdoc?.deviceAuthAlgorithms
     val signature = when {
+        issuerSigned != null && deviceKeyInfo == null -> document.checkNotKeyBound(context)
         transcript == null ->
             Blocked(IllegalStateException("No session transcript to verify the device authentication"))
 
         decodedDeviceKey == null -> Blocked(IllegalStateException("The issuer signature of the MSO did not verify"))
+        deviceSigned == null -> Failed(IllegalArgumentException("The document has no device authentication"))
         deviceKey == null -> Failed(
             IllegalArgumentException("The device key of the MSO can not be decoded", decodedDeviceKey.exceptionOrNull())
         )
@@ -359,4 +366,22 @@ internal suspend fun evaluateMdocPresentation(
         credential = credential,
         presentation = validated?.let { ValidatedPresentation.MdocDocument(document, it) },
     )
+}
+
+/**
+ * The device authentication of this document of a non-key-bound mdoc, i.e. without `deviceKeyInfo` in its MSO: not
+ * applicable, unless [context] requires a holder proof, which it can't have, as for an SD-JWT VC without `cnf`.
+ *
+ * Fails if it is device-signed nonetheless, as nothing authenticates that: "deviceSigned shall be absent" (ISO/IEC
+ * FDIS 18013-5:2026, 9.3.3). A key-bound mdoc always needs its device authentication, whatever the request requires
+ * (ibid.).
+ */
+private fun Document.checkNotKeyBound(context: PresentationContext): CheckOutcome = when {
+    deviceSigned != null ->
+        Failed(IllegalArgumentException("The document is device-signed, but its mdoc is not bound to a device key"))
+
+    context.requireHolderBinding || !context.transactionData.isNullOrEmpty() ->
+        Failed(IllegalArgumentException("The request requires holder binding, but the mdoc is not bound to a key"))
+
+    else -> NotApplicable
 }

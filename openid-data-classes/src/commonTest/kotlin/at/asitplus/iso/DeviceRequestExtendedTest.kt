@@ -157,6 +157,18 @@ val DeviceRequestExtendedTest by matrixSuite {
         coseCompliantSerializer.decodeFromByteArray<DocRequestInfo>(encoded) shouldBe requestInfo
     }
 
+    "encodes nonKeyBoundSupported as a boolean" {
+        val requestInfo = DocRequestInfo(nonKeyBoundSupported = true)
+        // {"nonKeyBoundSupported": true}
+        val expected = byteArrayOf(0xA1.toByte()) +
+                coseCompliantSerializer.encodeToByteArray("nonKeyBoundSupported") + byteArrayOf(0xF5.toByte())
+
+        val encoded = coseCompliantSerializer.encodeToByteArray(requestInfo)
+
+        encoded shouldBe expected
+        coseCompliantSerializer.decodeFromByteArray<DocRequestInfo>(encoded) shouldBe requestInfo
+    }
+
     "encodes each of issuerIdentifiers as a byte string, IssuerIdentifier = bstr" {
         val requestInfo = DocRequestInfo(issuerIdentifiers = listOf(byteArrayOf(1, 2, 3), byteArrayOf(4, 5)))
         // {"issuerIdentifiers": [h'010203', h'0405']}

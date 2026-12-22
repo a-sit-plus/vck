@@ -25,14 +25,16 @@ class MdocDeviceSignatureVerifier @JvmOverloads constructor(
     fun verifyDocument(
         sessionTranscript: SessionTranscript
     ): suspend (MobileSecurityObject, Document) -> Boolean = { mso, document ->
-        val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
+        val deviceSignature = document.deviceSigned?.deviceAuth?.deviceSignature
             ?: throw IllegalArgumentException("deviceSignature is null")
+        val deviceKey = mso.deviceKeyInfo?.deviceKey
+            ?: throw IllegalArgumentException("The mdoc is not bound to a device key")
 
         val expectedDetachedPayload = document.deviceAuthenticationBytes(sessionTranscript)
 
         verifyCoseSignature(
             coseSigned = deviceSignature,
-            signer = mso.deviceKeyInfo.deviceKey,
+            signer = deviceKey,
             externalAad = byteArrayOf(),
             detachedPayload = expectedDetachedPayload
         ).onFailure {
@@ -48,7 +50,8 @@ class MdocDeviceSignatureVerifier @JvmOverloads constructor(
 
 /**
  * The detached payload the device signature of this document signs, `DeviceAuthenticationBytes`, i.e. the
- * `DeviceAuthentication` over [sessionTranscript], wrapped in CBOR tag 24 (ISO/IEC 18013-5:2021, 9.1.3.4).
+ * `DeviceAuthentication` over [sessionTranscript], wrapped in CBOR tag 24 (ISO/IEC 18013-5:2021, 9.1.3.4). Fails for a
+ * document without [Document.deviceSigned], which has no device authentication.
  */
 internal fun Document.deviceAuthenticationBytes(sessionTranscript: SessionTranscript): ByteArray =
     CborRaw.deserialize(
@@ -57,7 +60,7 @@ internal fun Document.deviceAuthenticationBytes(sessionTranscript: SessionTransc
                 type = DeviceAuthentication.TYPE,
                 sessionTranscript = sessionTranscript,
                 docType = docType,
-                namespaces = deviceSigned.namespaces,
+                namespaces = requireNotNull(deviceSigned) { "The document is not device-signed" }.namespaces,
             )
         )
     ).embedded().encoded

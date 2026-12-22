@@ -32,7 +32,7 @@ import at.asitplus.wallet.lib.validation.acceptsJws
 /**
  * Whether the verifier accepts the algorithms of [credential]: the one its issuer signed it with, and, if
  * [proofOfPossession] is required, the one its holder key, as [holderKeyResolver] resolves it, signs the presentation
- * JWT, the key binding JWT or the device signature with. An mdoc is always presented with a device signature.
+ * JWT, the key binding JWT or the device signature with. A key-bound mdoc is always presented with a device signature.
  *
  * Accepts a holder key that can't be resolved, as presenting the credential fails anyway, with a better error.
  * Assumes the device signature names the polymorphic algorithm, as [LegacyCoseHeaderAlgorithmExtractor] does, which
@@ -98,11 +98,13 @@ internal fun VpFormatsSupported.acceptsAlgorithmsOf(presentation: CreatePresenta
 private fun SupportedAlgorithmsContainerIso.acceptsIssuerAuth(issuerAuth: CoseSign1<CoseHeaderMdoc, *>): Boolean =
     issuerAuthAlgorithms.acceptsCose(issuerAuth.header.algorithm, issuerAuth.header.publicKeyOrNull())
 
+/** A document without device authentication, i.e. of a non-key-bound mdoc, uses no algorithm to accept. */
 private fun SupportedAlgorithmsContainerIso.acceptsDeviceAuth(document: Document): Boolean {
+    val deviceAuth = document.deviceSigned?.deviceAuth ?: return true
     val deviceKey = document.issuerSigned.issuerAuth.payload?.deviceKeyInfo?.deviceKey
         ?.let { catchingUnwrapped { it.toPublicKey() }.getOrNull() }
-    val deviceSignature = document.deviceSigned.deviceAuth.deviceSignature
-    val deviceMac = document.deviceSigned.deviceAuth.deviceMac
+    val deviceSignature = deviceAuth.deviceSignature
+    val deviceMac = deviceAuth.deviceMac
     return when {
         deviceSignature != null -> deviceAuthAlgorithms.acceptsCose(deviceSignature.header.algorithm, deviceKey)
         deviceMac != null -> deviceAuthAlgorithms.acceptsCose(deviceMac.header.algorithm, null)
