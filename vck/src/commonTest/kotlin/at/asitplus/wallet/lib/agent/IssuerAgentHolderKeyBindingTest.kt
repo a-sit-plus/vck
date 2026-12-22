@@ -24,6 +24,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** [IssuerAgent] binds credentials to a holder key as the [HolderKeyBinding] of their scheme states. */
 val IssuerAgentHolderKeyBindingTest by matrixSuite {
@@ -66,14 +67,31 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
                 }
             }
         }
+
+        "W3C VC" {
+            val issuance = issuance()
+            val credential = vcJwt(TestScheme(binding), issuance.holderKey.publicKey.takeIf { hasKey })
+
+            val result = issuance.issuer.issueCredential(credential)
+
+            result.isSuccess shouldBe isIssued
+            result.getOrNull()?.shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()?.apply {
+                (subjectPublicKey != null) shouldBe hasKey
+                signedVcJws.payload.isHolderBound() shouldBe hasKey
+            }
+        }
     }
 
-    listOf(ISO_MDOC, SD_JWT).asData(
+    listOf(ISO_MDOC, SD_JWT, PLAIN_JWT).asData(
         nameFn = { "$it without a holder key is accepted only if no holder key is required" }
     ) test { representation ->
         val issuance = issuance()
         val unbound = TestScheme(HolderKeyBinding.NONE)
-        val credential = if (representation == ISO_MDOC) mdoc(unbound, null) else sdJwtVc(unbound, null)
+        val credential = when (representation) {
+            ISO_MDOC -> mdoc(unbound, null)
+            SD_JWT -> sdJwtVc(unbound, null)
+            PLAIN_JWT -> vcJwt(unbound, null)
+        }
         val issued = issuance.issuer.issueCredential(credential).getOrThrow()
 
         val decisions = listOf(HolderBindingPolicy.RequireNoKey, HolderBindingPolicy.RequireExpectedKey).map {
@@ -85,18 +103,14 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
         decisions shouldBe listOf(ACCEPTED, REJECTED)
     }
 
-    HolderKeyBinding.entries.asData(
-        nameFn = { "a W3C VC, always bound to a holder key, of a scheme with binding $it" }
-    ) test { binding ->
+    "a W3C VC without a holder key must not have a did:key as subject" {
         val issuance = issuance()
-        val credential = DummyCredentialDataProvider
-            .getCredential(issuance.holderKey.publicKey, scheme, PLAIN_JWT).getOrThrow()
-            .shouldBeInstanceOf<CredentialToBeIssued.VcJwt>()
-            .copy(scheme = TestScheme(binding))
+        val holderKey = issuance.holderKey.publicKey
+        val credential = vcJwt(TestScheme(HolderKeyBinding.OPTIONAL), holderKey).copy(subjectPublicKey = null)
 
         val result = issuance.issuer.issueCredential(credential)
 
-        result.isSuccess shouldBe (binding != HolderKeyBinding.NONE)
+        result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
     }
 
     "an mDL is not issued without a device key, whatever its scheme states" {
@@ -136,3 +150,15 @@ private suspend fun sdJwtVc(testScheme: TestScheme, subjectPublicKey: PublicKey?
     .getCredential(EphemeralKeyWithoutCert().publicKey, scheme, SD_JWT).getOrThrow()
     .shouldBeInstanceOf<CredentialToBeIssued.VcSd>()
     .copy(scheme = testScheme, subjectPublicKey = subjectPublicKey)
+
+/** Without [subjectPublicKey], the `credentialSubject` has no `id`. */
+private suspend fun vcJwt(testScheme: TestScheme, subjectPublicKey: PublicKey?) = DummyCredentialDataProvider
+    .getCredential(subjectPublicKey ?: EphemeralKeyWithoutCert().publicKey, scheme, PLAIN_JWT).getOrThrow()
+    .shouldBeInstanceOf<CredentialToBeIssued.VcJwt>()
+    .let {
+        it.copy(
+            subject = if (subjectPublicKey != null) it.subject else JsonObject(it.subject.jsonObject - "id"),
+            scheme = testScheme,
+            subjectPublicKey = subjectPublicKey,
+        )
+    }

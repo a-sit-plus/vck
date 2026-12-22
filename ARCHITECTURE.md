@@ -270,7 +270,7 @@ the derived scheme sets `vcJwtClaimPathsAreQualified`; otherwise relative paths 
 
 Every scheme states with `CredentialScheme.holderKeyBinding` whether its credentials are bound to a holder key:
 `REQUIRED` by default, also for fallback schemes and for metadata documents without `holderKeyBinding` in their `vck`
-extension, or `OPTIONAL` or `NONE`. It applies to mdocs and SD-JWT VCs; a VC-JWT is always bound to a holder key.
+extension, or `OPTIONAL` or `NONE`. It applies to all representations.
 `IssuerAgent` enforces it for every credential, and `OpenId4VciServer` decides with it whether to list proof types in
 its metadata, and whether a credential request needs a proof, may have one, or must not have one. OpenID4VCI metadata
 can't express an optional proof (8.2), so an `OPTIONAL` binding is offered like a `REQUIRED` one: wallets following the

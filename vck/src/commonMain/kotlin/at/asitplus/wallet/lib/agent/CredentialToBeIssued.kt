@@ -43,10 +43,12 @@ sealed class CredentialToBeIssued {
     abstract val userInfo: OidcUserInfoExtended
 
     data class VcJwt(
+        /** The `credentialSubject`, whose `id` binds the credential if it is the `did:key` of [subjectPublicKey]. */
         val subject: JsonElement,
         override val expiration: Instant,
         override val scheme: VcJwtCredentialScheme,
-        override val subjectPublicKey: PublicKey,
+        /** The key [subject] identifies, or `null` for a VC-JWT without a holder key, i.e. with no `did:key` in `id`. */
+        override val subjectPublicKey: PublicKey?,
         override val userInfo: OidcUserInfoExtended,
     ) : CredentialToBeIssued()
 

@@ -105,12 +105,11 @@ interface CredentialScheme {
         )
 
     /**
-     * Whether credentials of this scheme are bound to a key of the holder, for [ConstantIndex.CredentialRepresentation.SD_JWT]
-     * (a `cnf` claim) and [ConstantIndex.CredentialRepresentation.ISO_MDOC] (a `deviceKeyInfo` in the MSO). They are by
-     * default, so an issuer can't leave out the key by accident.
-     *
-     * Credentials in [ConstantIndex.CredentialRepresentation.PLAIN_JWT] are always bound to a holder key, as VC-K
-     * presents them only in a verifiable presentation signed with it.
+     * Whether credentials of this scheme are bound to a key of the holder: with a `cnf` claim for
+     * [ConstantIndex.CredentialRepresentation.SD_JWT], a `deviceKeyInfo` in the MSO for
+     * [ConstantIndex.CredentialRepresentation.ISO_MDOC], and a `did:key` in `sub` for
+     * [ConstantIndex.CredentialRepresentation.PLAIN_JWT]. They are by default, so an issuer can't leave out the key by
+     * accident.
      */
     val holderKeyBinding: HolderKeyBinding
         get() = HolderKeyBinding.REQUIRED

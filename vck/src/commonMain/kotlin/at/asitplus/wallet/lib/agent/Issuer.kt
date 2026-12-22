@@ -42,7 +42,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
             val vc: VerifiableCredential,
             val signedVcJws: JwsCompact<JwsHeaderRfc7515, VerifiableCredentialJws>,
             override val scheme: VcJwtCredentialScheme,
-            override val subjectPublicKey: PublicKey,
+            override val subjectPublicKey: PublicKey?,
             override val userInfo: OidcUserInfoExtended,
         ) : IssuedCredential()
 

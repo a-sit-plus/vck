@@ -342,11 +342,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Add `CredentialScheme.holderKeyBinding`: `REQUIRED` by default, `OPTIONAL`, or `NONE`. Type metadata documents set
       it with `holderKeyBinding` (`required`, `optional`, `none`) in their `vck` extension, see
       `SdJwtTypeMetadataVckExtensions`
-    - BREAKING: `subjectPublicKey` of `CredentialToBeIssued`, `CredentialToBeIssued.Iso`, `CredentialToBeIssued.VcSd`,
-      `Issuer.IssuedCredential`, `Issuer.IssuedCredential.Iso` and `Issuer.IssuedCredential.VcSdJwt` is nullable.
-      Without it, `IssuerAgent` issues a non-key-bound mdoc (ISO/IEC FDIS 18013-5:2026, 11.4.2) or an SD-JWT VC without
-      `cnf` and `sub`, but only for a scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and never for an mDL
-      (12.3). With it, it fails for a scheme with `NONE`, so also for every W3C VC of such a scheme
+    - BREAKING: `subjectPublicKey` of `CredentialToBeIssued`, `Issuer.IssuedCredential`, and all of their subclasses is
+      nullable. Without it, `IssuerAgent` issues a non-key-bound mdoc (ISO/IEC FDIS 18013-5:2026, 11.4.2), an SD-JWT VC
+      without `cnf` and `sub`, or a VC-JWT, whose `credentialSubject` must then have no `did:key` as `id`, but only for a
+      scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and never for an mDL (12.3). With it, it fails for a
+      scheme with `NONE`
     - The metadata of `OpenId4VciServer` lists neither `cryptographic_binding_methods_supported` nor
       `proof_types_supported` for mdocs and SD-JWT VCs of a scheme with `holderKeyBinding` set to `NONE`, so that wallets
       send no proof. It fails to offer W3C VCs of such a scheme

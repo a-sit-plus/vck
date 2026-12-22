@@ -279,10 +279,14 @@ class IssuerAgent constructor(
             credentialSubject = credential.subject,
             credentialType = credential.scheme.vcType,
         )
+        val vcJws = vc.toJws()
+        require(credential.subjectPublicKey != null || !vcJws.isHolderBound()) {
+            "The subject must not be a did:key, as the credential is not bound to a holder key"
+        }
 
         val vcInJws = signIssuedVc(
             type = JwsContentTypeConstants.JWT,
-            payload = vc.toJws(),
+            payload = vcJws,
             serializer = VerifiableCredentialJws.serializer(),
         ).getOrElse {
             throw IllegalStateException("Could not sign VC", it)
