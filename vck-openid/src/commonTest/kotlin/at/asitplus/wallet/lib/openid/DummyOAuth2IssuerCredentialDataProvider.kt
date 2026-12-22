@@ -144,8 +144,8 @@ object DummyOAuth2IssuerCredentialDataProvider : CredentialDataProviderFun {
             if (familyName != null) issuerSignedItem(FAMILY_NAME, familyName, digestId++) else null,
             if (givenName != null) issuerSignedItem(GIVEN_NAME, givenName, digestId++) else null,
             issuerSignedItem(DOCUMENT_NUMBER, "123456789", digestId++),
-            issuerSignedItem(ISSUE_DATE, "2023-01-01", digestId++),
-            issuerSignedItem(EXPIRY_DATE, "2033-01-01", digestId++),
+            issuerSignedItem(ISSUE_DATE, LocalDate.parse("2023-01-01"), digestId++),
+            issuerSignedItem(EXPIRY_DATE, LocalDate.parse("2033-01-01"), digestId++),
         )
         return CredentialToBeIssued.Iso(
             issuerSignedItems,
