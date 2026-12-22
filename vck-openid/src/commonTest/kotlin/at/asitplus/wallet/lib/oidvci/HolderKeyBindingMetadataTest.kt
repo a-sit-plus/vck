@@ -9,7 +9,6 @@ import at.asitplus.wallet.lib.data.ExtractedVcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
 import at.asitplus.wallet.sdjwt.HolderKeyBinding
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.maps.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -38,19 +37,13 @@ val HolderKeyBindingMetadataTest by matrixSuite {
             }
     }
 
-    listOf(mdoc(HolderKeyBinding.NONE), sdJwtVc(HolderKeyBinding.NONE))
+    listOf(mdoc(HolderKeyBinding.NONE), sdJwtVc(HolderKeyBinding.NONE), vcJwt(HolderKeyBinding.NONE))
         .asData(nameFn = { "no binding, ${it::class.simpleName}: no binding methods, and no proof types" }) test {
             val configuration = serverFor(it).metadata.supportedCredentialConfigurations.values.single()
 
             configuration.supportedBindingMethods.shouldBeNull()
             configuration.supportedProofTypes.shouldBeNull()
         }
-
-    "a W3C VC can't be offered without holder key binding" {
-        val scheme = vcJwt(HolderKeyBinding.NONE)
-
-        shouldThrow<IllegalArgumentException> { serverFor(scheme) }
-    }
 }
 
 private fun serverFor(scheme: CredentialScheme) = OpenId4VciServer(

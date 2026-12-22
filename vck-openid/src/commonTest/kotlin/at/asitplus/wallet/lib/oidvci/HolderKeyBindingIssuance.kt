@@ -16,6 +16,7 @@ import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
+import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
 import at.asitplus.wallet.lib.oauth2.SimpleAuthorizationService
@@ -25,19 +26,22 @@ import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
-/** A scheme for tests, offered as an mdoc and as an SD-JWT VC, with one claim. */
+/** A scheme for tests, offered as an mdoc, an SD-JWT VC and a W3C VC, with one claim. */
 internal class HolderKeyBindingScheme(
     override val holderKeyBinding: HolderKeyBinding,
-) : IsoMdocCredentialScheme, SdJwtCredentialScheme {
+) : IsoMdocCredentialScheme, SdJwtCredentialScheme, VcJwtCredentialScheme {
     private val type = "urn:test:holder-key-binding"
     override val isoDocType = type
     override val isoNamespace = type
     override val sdJwtType = type
-    override val supportedRepresentations: Collection<CredentialRepresentation> = listOf(ISO_MDOC, SD_JWT)
+    override val vcType = "HolderKeyBinding"
+    override val supportedRepresentations: Collection<CredentialRepresentation> = listOf(ISO_MDOC, SD_JWT, PLAIN_JWT)
 
     companion object {
         const val CLAIM = "given_name"
@@ -124,7 +128,18 @@ internal fun holderKeyBindingProvider(
                 userInfo = input.userInfo,
             )
 
-            PLAIN_JWT -> error("Not offered")
+            PLAIN_JWT -> selectKey(input.subjectPublicKey).let { key ->
+                CredentialToBeIssued.VcJwt(
+                    subject = buildJsonObject {
+                        key?.let { put("id", it.didEncoded) }
+                        put(HolderKeyBindingScheme.CLAIM, HolderKeyBindingScheme.VALUE)
+                    },
+                    expiration = expiration,
+                    scheme = input.credentialScheme as VcJwtCredentialScheme,
+                    subjectPublicKey = key,
+                    userInfo = input.userInfo,
+                )
+            }
         }
     }
 }

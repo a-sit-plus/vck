@@ -23,7 +23,6 @@ import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Issuer
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.validation.StatusListTokenResolver
-import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.PLAIN_JWT
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.jsonHttpResponse
@@ -229,7 +228,7 @@ class OpenId4VciServer @JvmOverloads constructor(
      *
      * Issues one credential without a holder key if the request contains no proof, and the
      * [CredentialScheme.holderKeyBinding] of the requested credential is not [HolderKeyBinding.REQUIRED]. Fails for a
-     * request with a proof if it is [HolderKeyBinding.NONE]. W3C VCs always need a proof.
+     * request with a proof if it is [HolderKeyBinding.NONE].
      *
      * Send the result converted with [toHttpResponse].
      *
@@ -280,7 +279,7 @@ class OpenId4VciServer @JvmOverloads constructor(
         val userInfo = validated.userInfoExtended
             ?: loadUserInfo(authorizationHeader, requestInfo)
         val (scheme, representation) = request.extractCredentialRepresentation()
-        val responseParameters = request.holderKeys(scheme, representation).map { subjectPublicKey ->
+        val responseParameters = request.holderKeys(scheme).map { subjectPublicKey ->
             issuer.issueCredential(
                 credentialDataProvider(
                     CredentialDataProviderInput(
@@ -308,18 +307,15 @@ class OpenId4VciServer @JvmOverloads constructor(
     /** The holder keys to issue credentials for, one for each: `null` for a credential without a holder key. */
     private suspend fun CredentialRequestParameters.holderKeys(
         scheme: CredentialScheme,
-        representation: CredentialRepresentation,
-    ): Collection<PublicKey?> {
-        // W3C VCs are always bound to a holder key, see CredentialScheme.holderKeyBinding
-        val binding = if (representation == PLAIN_JWT) HolderKeyBinding.REQUIRED else scheme.holderKeyBinding
-        return when {
-            binding == HolderKeyBinding.REQUIRED -> proofValidator.validateProofExtractSubjectPublicKeys(this)
-            proofs == null -> listOf(null)
-            binding == HolderKeyBinding.NONE ->
-                throw InvalidCredentialRequest("proofs must not be set, as the credential is not bound to a holder key")
+    ): Collection<PublicKey?> = when {
+        scheme.holderKeyBinding == HolderKeyBinding.REQUIRED ->
+            proofValidator.validateProofExtractSubjectPublicKeys(this)
 
-            else -> proofValidator.validateProofExtractSubjectPublicKeys(this)
-        }
+        proofs == null -> listOf(null)
+        scheme.holderKeyBinding == HolderKeyBinding.NONE ->
+            throw InvalidCredentialRequest("proofs must not be set, as the credential is not bound to a holder key")
+
+        else -> proofValidator.validateProofExtractSubjectPublicKeys(this)
     }
 
     private suspend fun loadUserInfo(

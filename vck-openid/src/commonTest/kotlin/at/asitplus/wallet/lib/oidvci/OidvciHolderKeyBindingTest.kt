@@ -10,6 +10,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
+import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.PLAIN_JWT
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.sdjwt.HolderKeyBinding
@@ -24,7 +25,7 @@ import kotlinx.serialization.json.JsonObject
 /** [OpenId4VciServer] needs a proof of possession as the [HolderKeyBinding] of the requested credential states. */
 val OidvciHolderKeyBindingTest by matrixSuite {
 
-    listOf(ISO_MDOC, SD_JWT).asData(nameFn = { "$it" }) - { representation ->
+    listOf(ISO_MDOC, SD_JWT, PLAIN_JWT).asData(nameFn = { "$it" }) - { representation ->
 
         listOf(
             HolderKeyBinding.REQUIRED to true,
@@ -111,10 +112,10 @@ private suspend fun HolderKeyBindingIssuance.requestCredential(
     )
 }
 
-private suspend fun String.isHolderBound(representation: CredentialRepresentation): Boolean =
-    if (representation == ISO_MDOC) {
-        coseCompliantSerializer.decodeFromByteArray<IssuerSigned>(decodeToByteArray(Base64UrlStrict))
-            .issuerAuth.payload.shouldNotBeNull().deviceKeyInfo != null
-    } else {
-        "cnf" in JwsCompact.Raw(substringBefore("~")).getPayload<JsonObject>()
-    }
+private suspend fun String.isHolderBound(representation: CredentialRepresentation): Boolean = when (representation) {
+    ISO_MDOC -> coseCompliantSerializer.decodeFromByteArray<IssuerSigned>(decodeToByteArray(Base64UrlStrict))
+        .issuerAuth.payload.shouldNotBeNull().deviceKeyInfo != null
+
+    SD_JWT -> "cnf" in JwsCompact.Raw(substringBefore("~")).getPayload<JsonObject>()
+    PLAIN_JWT -> "sub" in JwsCompact.Raw(this).getPayload<JsonObject>()
+}

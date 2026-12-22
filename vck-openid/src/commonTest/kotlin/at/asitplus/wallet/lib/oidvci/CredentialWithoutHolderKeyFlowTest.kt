@@ -5,6 +5,7 @@ import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
+import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.PLAIN_JWT
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.JsonClaimReference
@@ -23,6 +24,7 @@ import at.asitplus.wallet.lib.validation.ValidatedPresentation
 import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 /**
@@ -31,7 +33,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
  */
 val CredentialWithoutHolderKeyFlowTest by matrixSuite {
 
-    listOf(ISO_MDOC, SD_JWT).asData(nameFn = { "$it is issued, stored, presented and accepted" }) test { representation ->
+    listOf(ISO_MDOC, SD_JWT, PLAIN_JWT).asData(nameFn = { "$it is issued, stored, presented and accepted" }) test { representation ->
         val issuance = HolderKeyBindingIssuance(HolderKeyBindingScheme(HolderKeyBinding.NONE))
         val wallet = HolderAgent(holderKeyResolver = { error("The wallet has no key") })
         val verifier = OpenId4VpVerifier(
@@ -55,8 +57,28 @@ val CredentialWithoutHolderKeyFlowTest by matrixSuite {
             ISO_MDOC -> presentation.shouldBeInstanceOf<ValidatedPresentation.MdocDocument>()
                 .document.deviceSigned.shouldBeNull()
 
-            else -> presentation.shouldBeInstanceOf<ValidatedPresentation.SdJwt>().keyBinding.shouldBeNull()
+            SD_JWT -> presentation.shouldBeInstanceOf<ValidatedPresentation.SdJwt>().keyBinding.shouldBeNull()
+            PLAIN_JWT -> presentation.shouldBeInstanceOf<ValidatedPresentation.VcJwt>()
         }
+    }
+
+    listOf(ISO_MDOC, SD_JWT, PLAIN_JWT).asData(nameFn = { "$it: a wallet with a proof creator follows the metadata" }) - { representation ->
+        listOf(HolderKeyBinding.REQUIRED to true, HolderKeyBinding.OPTIONAL to true, HolderKeyBinding.NONE to false)
+            .asData(nameFn = { (binding, sendsProof) -> "binding $binding: proof=$sendsProof" }) test { (binding, sendsProof) ->
+                val issuance = HolderKeyBindingIssuance(HolderKeyBindingScheme(binding))
+                val format = issuance.format(representation)
+                val client = OpenId4VciClient(proofCreators = listOf(JwtProofCreator(EphemeralKeyWithoutCert(), "client")))
+
+                val request = client.createCredential(
+                    tokenResponse = issuance.token(format),
+                    metadata = issuance.server.metadata,
+                    credentialFormat = format,
+                    clientNonce = issuance.nonce(),
+                ).getOrThrow().single()
+
+                (request.shouldBeInstanceOf<OpenId4VciClient.CredentialRequest.Plain>().request.proofs != null) shouldBe
+                        sendsProof
+            }
     }
 }
 
@@ -76,12 +98,22 @@ private suspend fun HolderKeyBindingIssuance.issueTo(wallet: HolderAgent, repres
 }
 
 private fun requested(scheme: HolderKeyBindingScheme, representation: CredentialRepresentation) =
-    if (representation == ISO_MDOC) RequestedCredential.Mdoc(
-        scheme,
-        MdocClaimReference(scheme, HolderKeyBindingScheme.CLAIM),
-        requireHolderBinding = false,
-    ) else RequestedCredential.SdJwt(
-        scheme,
-        JsonClaimReference(HolderKeyBindingScheme.CLAIM),
-        requireHolderBinding = false,
-    )
+    when (representation) {
+        ISO_MDOC -> RequestedCredential.Mdoc(
+            scheme,
+            MdocClaimReference(scheme, HolderKeyBindingScheme.CLAIM),
+            requireHolderBinding = false,
+        )
+
+        SD_JWT -> RequestedCredential.SdJwt(
+            scheme,
+            JsonClaimReference(HolderKeyBindingScheme.CLAIM),
+            requireHolderBinding = false,
+        )
+
+        PLAIN_JWT -> RequestedCredential.VcJwt(
+            scheme,
+            JsonClaimReference("credentialSubject", HolderKeyBindingScheme.CLAIM),
+            requireHolderBinding = false,
+        )
+    }
