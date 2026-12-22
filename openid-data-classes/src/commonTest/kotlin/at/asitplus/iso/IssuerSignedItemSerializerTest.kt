@@ -203,6 +203,21 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             coseCompliantSerializer.decodeFromHexString(IssuerSignedItem.serializer(), serialized) shouldBe item
         }
 
+        test("a negative digestID is rejected") {
+            val serialized = cborMap(
+                cbor(PROP_DIGEST_ID) to cbor(-1),
+                cbor(PROP_RANDOM) to cbor(Random.nextBytes(16)),
+                cbor(PROP_ELEMENT_ID) to cbor(it.elementId),
+                cbor(PROP_ELEMENT_VALUE) to cbor(1),
+            )
+
+            val result = catchingUnwrapped {
+                coseCompliantSerializer.decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
+            }
+
+            result.exceptionOrNull().shouldBeInstanceOf<SerializationException>()
+        }
+
         test("a digestID beyond UInt is rejected, not truncated") {
             val serialized = cborMap(
                 //                     uint(4294967296)

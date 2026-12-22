@@ -365,6 +365,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       credentials
     - Fix: An `IssuerSignedList` rejects an entry that is not tagged with exactly 24, as `IssuerSignedItemBytes =
       #6.24(bstr .cbor IssuerSignedItem)` requires, where it accepted an untagged byte string or another tag
+    - `ValueDigestListSerializer` and `ItemsRequestListSerializer` delegate to kotlinx.serialization's map serializer,
+      without a hand-written descriptor. Their wire format does not change, also in JSON
+    - Fix: Digest IDs in `MobileSecurityObject.valueDigests` from 2^31 up to `UInt.MAX_VALUE` are written as unsigned
+      integers, where they were written as negative integers. A negative digest ID, there or in an `IssuerSignedItem`,
+      is rejected, where it was read as a large unsigned one, e.g. `-1` as `4294967295`
 
 
 Release 10.0.0:

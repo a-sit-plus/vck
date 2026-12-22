@@ -20,6 +20,7 @@ import kotlinx.serialization.cbor.ByteString
 @Serializable
 data class IssuerSignedItem(
     @SerialName(PROP_DIGEST_ID)
+    @Serializable(with = DigestIdSerializer::class)
     val digestId: UInt,
     @SerialName(PROP_RANDOM)
     @ByteString

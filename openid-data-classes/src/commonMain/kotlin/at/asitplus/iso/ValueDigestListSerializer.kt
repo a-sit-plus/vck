@@ -1,57 +1,32 @@
 package at.asitplus.iso
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ByteArraySerializer
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.listSerialDescriptor
-import kotlinx.serialization.descriptors.mapSerialDescriptor
-import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.encoding.decodeStructure
-import kotlinx.serialization.encoding.encodeStructure
 
 /**
- * Serialized the [ValueDigestList.entries] as an "inline map",
- * meaning [ValueDigest.key] is the map key and [ValueDigest.value] the map value,
- * for the map represented by [ValueDigestList]
+ * Serializes [ValueDigestList.entries] as an "inline map", `DigestIDs = { + DigestID => Digest }` with
+ * `DigestID = uint` (ISO/IEC DIS 18013-5:2026, 12.3.5): [ValueDigest.key] is the map key and [ValueDigest.value] the map
+ * value, in the order of the entries.
  */
 object ValueDigestListSerializer : KSerializer<ValueDigestList> {
 
-    override val descriptor: SerialDescriptor = mapSerialDescriptor(
-        keyDescriptor = PrimitiveSerialDescriptor("key", PrimitiveKind.INT),
-        valueDescriptor = listSerialDescriptor<Byte>(),
-    )
+    private val delegate = MapSerializer(DigestIdSerializer, ByteArraySerializer())
 
+    override val descriptor: SerialDescriptor = SerialDescriptor("at.asitplus.iso.ValueDigestList", delegate.descriptor)
+
+    /** @throws SerializationException if a digest ID occurs twice */
     override fun serialize(encoder: Encoder, value: ValueDigestList) {
-        encoder.encodeStructure(descriptor) {
-            var index = 0
-            value.entries.forEach {
-                this.encodeIntElement(descriptor, index++, it.key.toInt())
-                this.encodeSerializableElement(descriptor, index++, ByteArraySerializer(), it.value)
-            }
-        }
+        val map = value.entries.associate { it.key to it.value }
+        if (map.size != value.entries.size) throw SerializationException("DigestIDs must not contain a key twice")
+        encoder.encodeSerializableValue(delegate, map)
     }
 
-    override fun deserialize(decoder: Decoder): ValueDigestList {
-        val entries = mutableListOf<ValueDigest>()
-        decoder.decodeStructure(descriptor) {
-            var key = 0
-            var value: ByteArray
-            while (true) {
-                val index = decodeElementIndex(descriptor)
-                if (index == CompositeDecoder.DECODE_DONE) {
-                    break
-                } else if (index % 2 == 0) {
-                    key = decodeIntElement(descriptor, index)
-                } else if (index % 2 == 1) {
-                    value = decodeSerializableElement(descriptor, index, ByteArraySerializer())
-                    entries += ValueDigest(key.toUInt(), value)
-                }
-            }
-        }
-        return ValueDigestList(entries)
-    }
+    /** @throws SerializationException if a digest ID is no unsigned integer up to `UInt.MAX_VALUE` */
+    override fun deserialize(decoder: Decoder): ValueDigestList =
+        ValueDigestList(decoder.decodeSerializableValue(delegate).map { ValueDigest(it.key, it.value) })
 }
