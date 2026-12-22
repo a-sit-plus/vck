@@ -58,6 +58,7 @@ sealed class CredentialToBeIssued {
 
     data class Iso @JvmOverloads constructor(
         val issuerSignedItems: List<IssuerSignedItem>,
+        /** The `validUntil` of the MSO, or the expiry of the certificate of the issuer, if that is earlier. */
         override val expiration: Instant,
         override val scheme: IsoMdocCredentialScheme,
         override val subjectPublicKey: PublicKey,

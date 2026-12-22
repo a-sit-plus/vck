@@ -141,8 +141,12 @@ class IssuerAgent constructor(
         credential: CredentialToBeIssued.Iso,
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
-        // "shall not use fractions of seconds" (ISO/IEC FDIS 18013-5:2026, 11.3.4)
-        val expirationDate = credential.expiration.truncateToSeconds()
+        // "shall not use fractions of seconds", and be "equal or earlier than the value of the notAfter element in the
+        // leaf certificate" (ISO/IEC FDIS 18013-5:2026, 11.3.4)
+        val expirationDate = listOfNotNull(
+            credential.expiration,
+            keyMaterial.getCertificate()?.tbsCertificate?.validUntil,
+        ).min().truncateToSeconds()
         val coseKey = catching { credential.subjectPublicKey.coseKey }
             .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
         val deviceKeyInfo = DeviceKeyInfo(coseKey, credential.keyAuthorizations)

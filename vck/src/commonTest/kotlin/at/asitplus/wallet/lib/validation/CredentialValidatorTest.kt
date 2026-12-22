@@ -80,6 +80,7 @@ import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** The digests of [disclosure] with every hash function a payload's `_sd_alg` may name (RFC 9901, 4.1.1, 4.2.3). */
@@ -538,6 +539,19 @@ val CredentialValidatorTest by matrixSuite {
                 validFrom.nanosecondsOfSecond shouldBe 0
                 validUntil.nanosecondsOfSecond shouldBe 0
             }
+        }
+
+        "an issued MSO is not valid longer than the certificate of its issuer" {
+            val issuance = issuance()
+            val notAfter = issuance.issuer.keyMaterial.getCertificate().shouldNotBeNull().tbsCertificate.validUntil
+
+            val validUntil = listOf(notAfter - 1.days, notAfter + 1.days).map { expiration ->
+                val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, 3.minutes, expiration)
+                    .shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
+                issued.issuerSigned.issuerAuth.payload.shouldNotBeNull().validityInfo.validUntil
+            }
+
+            validUntil shouldBe listOf(notAfter - 1.days, notAfter)
         }
 
         "an issued MSO contains the key authorizations" {
