@@ -82,6 +82,19 @@ val RequestedPresentationQueryTest by matrixSuite {
             queries.map { it.trustedAuthorities } shouldBe listOf(null, null, null)
         }
 
+        test("holder binding is required by default, but not if the request does not need it") {
+            val credentials = listOf(pidSdJwt, mdlMdoc, loyaltyVcJwt)
+            val withoutHolderBinding = listOf(
+                pidSdJwt.copy(requireHolderBinding = false),
+                mdlMdoc.copy(requireHolderBinding = false),
+                loyaltyVcJwt.copy(requireHolderBinding = false),
+            )
+
+            val queries = (credentials + withoutHolderBinding).map { it.query() }
+
+            queries.map { it.requireCryptographicHolderBinding } shouldBe listOf(true, true, true, false, false, false)
+        }
+
         test("multiple credentials from the issuers of trusted authorities are queried by their key identifiers") {
             val credential = RequestedCredential.SdJwt(
                 EU_PID_SD_JWT_VCT,
@@ -294,6 +307,9 @@ val RequestedPresentationQueryTest by matrixSuite {
                         RequestedCredentialSet.oneOf(setOf(mdlMdoc), setOf(other)),
                         RequestedCredentialSet.optional(setOf(mdlMdoc, other)),
                     )
+                },
+                SameRequest("for a credential without holder binding") {
+                    RequestedPresentation.allOf(other.copy(requireHolderBinding = false))
                 },
                 SameRequest("for multiple credentials from trusted authorities") {
                     RequestedPresentation.allOf(

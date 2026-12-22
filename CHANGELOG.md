@@ -335,6 +335,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with
   another date
+- Add `requireHolderBinding` to `RequestedCredential`, `true` by default. If `false`, the DCQL query has
+  `require_cryptographic_holder_binding` set to `false`, and `RequestedCredential.Mdoc.toDocRequest()` sets
+  `nonKeyBoundSupported`, so that credentials not bound to a holder key are accepted as well
 
 
 Release 10.0.0:

@@ -126,6 +126,7 @@ private fun RequestedCredential.SdJwt.toSdJwtQuery(
     claimSets = queries.claimSets,
     multiple = multiple,
     trustedAuthorities = toTrustedAuthorities(),
+    requireCryptographicHolderBinding = requireHolderBinding,
 )
 
 private fun RequestedCredential.VcJwt.toVcJwtQuery(
@@ -137,6 +138,7 @@ private fun RequestedCredential.VcJwt.toVcJwtQuery(
     claimSets = queries.claimSets,
     multiple = multiple,
     trustedAuthorities = toTrustedAuthorities(),
+    requireCryptographicHolderBinding = requireHolderBinding,
 )
 
 private fun RequestedCredential.Mdoc.toIsoMdocQuery(
@@ -148,6 +150,7 @@ private fun RequestedCredential.Mdoc.toIsoMdocQuery(
     claimSets = queries.claimSets,
     multiple = multiple,
     trustedAuthorities = toTrustedAuthorities(),
+    requireCryptographicHolderBinding = requireHolderBinding,
 )
 
 /**

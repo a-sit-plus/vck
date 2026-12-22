@@ -216,6 +216,15 @@ val RequestedCredentialTest by matrixSuite {
             )
         }
 
+        test("supports non-key-bound mdocs only if holder binding is not required") {
+            val keyBound = RequestedCredential.Mdoc("org.example.ticket", MdocClaimReference("org.example", "event"))
+
+            val requestInfos = listOf(keyBound, keyBound.copy(requireHolderBinding = false))
+                .map { it.toDocRequest().itemsRequest.value.requestInfo.shouldNotBeNull() }
+
+            requestInfos.map { it.nonKeyBoundSupported } shouldBe listOf(null, true)
+        }
+
         test("with only data elements if available, no DocRequest can be created") {
             val portrait = MdocClaimReference(MDL_NAMESPACE, MobileDrivingLicenceDataElements.PORTRAIT)
             val mdoc = RequestedCredential.Mdoc(
