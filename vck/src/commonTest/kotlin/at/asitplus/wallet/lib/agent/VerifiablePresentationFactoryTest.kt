@@ -32,6 +32,7 @@ import at.asitplus.wallet.lib.jws.ConfirmationClaim
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
 import at.asitplus.wallet.lib.jws.SignJwt
+import at.asitplus.wallet.lib.validation.issuance
 import at.asitplus.wallet.lib.zk.iso.IsoMdocZkBackendRegistry
 import at.asitplus.wallet.lib.zk.iso.IsoMdocZkEngine
 import com.benasher44.uuid.uuid4
@@ -367,6 +368,29 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                         disclosedAttributes = AllMandatoryClaimsMatchingResult,
                     ).getOrThrow()
                 }.message shouldBe "Unsupported qesApproval hash algorithm $unsupportedOid"
+            }
+        }
+
+        "a non-key-bound mdoc is presented without device authentication, unless a ZK proof is required" - {
+            listOf(true, false).asData(nameFn = { "zkRequired=$it" }) test { zkRequired ->
+                val credential = SubjectCredentialStore.StoreEntry.Iso(
+                    issuerSigned = issuance().issueNonKeyBoundMdoc(),
+                    schemeIdentifier = ConstantIndex.AtomicAttribute2023.isoDocType,
+                )
+                val factory = VerifiablePresentationFactory(
+                    holderKeyResolver = { error("No key is resolved for a credential without holder binding") },
+                )
+
+                val result = factory.createVerifiablePresentation(
+                    request = presentationRequest(),
+                    credential = credential,
+                    disclosedAttributes = AllClaimsMatchingResult,
+                    zkMetadata = invalidIsoZkMetaData(zkRequired = zkRequired),
+                )
+
+                if (zkRequired) result.exceptionOrNull().shouldBeInstanceOf<PresentationException>()
+                else result.getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>()
+                    .deviceResponse.documents.shouldNotBeNull().single().deviceSigned.shouldBeNull()
             }
         }
 

@@ -77,9 +77,9 @@ internal class PresentationResponseCreator(
                         )
                     }
 
-                    is StoreEntry.SdJwt -> {
-                        // Without a KB-JWT, the factory rejects transaction data naming this query. Keep only the
-                        // transaction data relevant to this unbound credential.
+                    is StoreEntry.SdJwt, is StoreEntry.Iso -> {
+                        // Without a KB-JWT or device authentication, the factory rejects transaction data naming this
+                        // query. Keep only the transaction data relevant to this unbound credential.
                         val transactionData = if (credential.isHolderBound()) {
                             request.transactionData
                         } else {
@@ -94,14 +94,6 @@ internal class PresentationResponseCreator(
                             transactionData = transactionData,
                         )
                     }
-
-                    is StoreEntry.Iso -> createWithFactory(
-                        request = request,
-                        credential = credential,
-                        disclosedAttributes = submission.matchingResult,
-                        qesApprovalTransactionData = qesApprovalTransactionData,
-                        zkMetadata = zkMetadata,
-                    )
                 }
             }
         }

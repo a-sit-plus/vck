@@ -322,6 +322,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Add `DocRequestInfo.nonKeyBoundSupported` (9.2.4.9). A non-key-bound mdoc answers only document requests that set
       it, for the holder and the verifier alike. Add `IsoMdocCredential.isKeyBound`, which `IsoMdocCredential.of` reads
       from the MSO. `DcApiVerifier` accepts non-key-bound mdocs for such document requests
+    - `Holder` presents a non-key-bound mdoc without `deviceSigned` (9.3.3). Like for an SD-JWT VC without `cnf`, this
+      fails for transaction data naming its credential query, and also if a ZK proof is required
 
 
 Release 10.0.0:

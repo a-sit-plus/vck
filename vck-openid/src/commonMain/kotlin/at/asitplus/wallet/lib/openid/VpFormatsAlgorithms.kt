@@ -32,7 +32,7 @@ import at.asitplus.wallet.lib.validation.acceptsJws
 /**
  * Whether the verifier accepts the algorithms of [credential]: the one its issuer signed it with, and, if
  * [proofOfPossession] is required, the one its holder key, as [holderKeyResolver] resolves it, signs the presentation
- * JWT, the key binding JWT or the device signature with. An mdoc is always presented with a device signature.
+ * JWT, the key binding JWT or the device signature with. A key-bound mdoc is always presented with a device signature.
  *
  * Accepts a holder key that can't be resolved, as presenting the credential fails anyway, with a better error.
  * Assumes the device signature names the polymorphic algorithm, as [LegacyCoseHeaderAlgorithmExtractor] does, which

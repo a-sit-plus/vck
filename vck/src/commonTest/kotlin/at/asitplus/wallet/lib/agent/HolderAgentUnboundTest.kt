@@ -3,13 +3,16 @@ package at.asitplus.wallet.lib.agent
 import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
-import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
+import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsQueryList
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryList
+import at.asitplus.openid.dcql.DCQLIsoMdocClaimsQuery
 import at.asitplus.openid.dcql.DCQLIsoMdocCredentialMetadataAndValidityConstraints
 import at.asitplus.openid.dcql.DCQLIsoMdocCredentialQuery
 import at.asitplus.openid.dcql.DCQLQuery
@@ -19,6 +22,7 @@ import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex.AtomicAttribute2023.CLAIM_GIVEN_NAME
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
+import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.SelectiveDisclosureItem.Companion.hashDisclosure
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderCertOrJwk
@@ -29,6 +33,9 @@ import at.asitplus.wallet.lib.validation.CheckOutcome
 import at.asitplus.wallet.lib.validation.CredentialChecks
 import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import at.asitplus.wallet.lib.validation.HolderBindingPolicy
+import at.asitplus.wallet.lib.validation.Issuance
+import at.asitplus.wallet.lib.validation.PresentationContext
+import at.asitplus.wallet.lib.validation.PresentationValidationInput
 import at.asitplus.wallet.lib.validation.StatusPolicy
 import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
@@ -123,40 +130,62 @@ val HolderAgentUnboundTest by matrixSuite {
     listOf(true, false).asData(
         nameFn = { "a request ${if (it) "requiring" else "not requiring"} holder binding, for a non-key-bound mdoc" }
     ) test { requireHolderBinding ->
-        val credential = SubjectCredentialStore.StoreEntry.Iso(
-            issuerSigned = issuance().issueNonKeyBoundMdoc(),
-            renewalInfo = null,
-            issuer = null,
-            schemeIdentifier = scheme.isoDocType,
-        )
-        val queryId = DCQLCredentialQueryIdentifier("mdoc")
-        val dcqlQuery = DCQLQuery(
-            DCQLCredentialQueryList(
-                nonEmptyListOf(
-                    DCQLIsoMdocCredentialQuery(
-                        id = queryId,
-                        meta = DCQLIsoMdocCredentialMetadataAndValidityConstraints(doctypeValue = scheme.isoDocType),
-                        requireCryptographicHolderBinding = requireHolderBinding,
-                    )
-                )
-            )
-        )
-        val itemsRequest = ItemsRequest(
-            docType = scheme.isoDocType,
-            namespaces = mapOf(
-                scheme.isoNamespace to ItemsRequestList(listOf(SingleItemsRequest(CLAIM_GIVEN_NAME, false)))
-            ),
-            requestInfo = DocRequestInfo(nonKeyBoundSupported = !requireHolderBinding),
-        )
-        val deviceRequest = DeviceRequest(Version(1, 0), arrayOf(DocRequest(ByteStringWrapper(itemsRequest))))
+        val credential = nonKeyBoundEntry(issuance())
 
-        val dcqlMatch = DCQLQueryAdapter(dcqlQuery).select(listOf(credential))
-            .credentialMatchingResults.getValue(queryId).single()
-        val isoMatch = DeviceRequestAdapter(deviceRequest).select(listOf(credential))
-            .docRequestMatchingResults.getValue(DocRequestId(0)).single()
+        val dcqlMatch = DCQLQueryAdapter(mdocDcqlQuery(requireHolderBinding)).select(listOf(credential))
+            .credentialMatchingResults.values.single().single()
+        val isoMatch = DeviceRequestAdapter(mdocDeviceRequest(requireHolderBinding)).select(listOf(credential))
+            .docRequestMatchingResults.values.single().single()
 
         dcqlMatch.isSuccess shouldBe !requireHolderBinding
         isoMatch.isSuccess shouldBe !requireHolderBinding
+    }
+
+    listOf(
+        "DCQL" to CredentialPresentationRequest.DCQLRequest(mdocDcqlQuery(requireHolderBinding = false)),
+        "ISO" to CredentialPresentationRequest.IsoDeviceRetrieval(mdocDeviceRequest(requireHolderBinding = false)),
+    ).asData(
+        nameFn = { "a non-key-bound mdoc is presented without device authentication for ${it.first}, and accepted" }
+    ) test { (_, presentationRequest) ->
+        val issuance = issuance()
+        val holder = HolderAgent(
+            holderKeyResolver = { error("No key is resolved for a credential without holder binding") },
+            credentialValidator = issuance.validator(),
+        )
+        holder.storeAccepted(
+            holder.prepareCredentialStorageBoundTo(
+                input = CredentialValidationInput.IsoMdoc(
+                    coseCompliantSerializer.encodeToByteArray(issuance.issueNonKeyBoundMdoc())
+                ),
+                scheme = scheme,
+                policy = noKey,
+                expectedHolderKeys = emptySet(),
+            ).getOrThrow()
+        ).getOrThrow()
+        val transcript = SessionTranscript.Qr(Random.nextBytes(16), Random.nextBytes(16))
+
+        val presented = holder.createDefaultPresentation(
+            request = PresentationRequestParameters(
+                nonce = "nonce",
+                audience = "https://verifier.example.com/",
+                calcIsoSessionTranscript = { transcript },
+            ),
+            credentialPresentationRequest = presentationRequest,
+        ).getOrThrow()
+
+        val document = when (presented) {
+            is PresentationResponseParameters.DeviceRetrievalParameters -> presented.deviceResponse
+            is PresentationResponseParameters.DCQLParameters -> presented.verifiablePresentations.values.single()
+                .single().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().deviceResponse
+        }.documents.shouldNotBeNull().single()
+        document.deviceSigned.shouldBeNull()
+        document.issuerSigned.namespaces.shouldNotBeNull().getValue(scheme.isoNamespace).entries
+            .map { it.value.elementIdentifier } shouldBe listOf(CLAIM_GIVEN_NAME)
+        issuance.validator().validate(
+            PresentationValidationInput.MdocDocument(document),
+            PresentationContext.forMdoc(transcript, requireHolderBinding = false),
+            noKey,
+        ).report.decision shouldBe ACCEPTED
     }
 
     listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
@@ -221,4 +250,39 @@ val HolderAgentUnboundTest by matrixSuite {
         holder.storeAfterUserConsent(prepared).isFailure shouldBe true
         holder.getCredentials().shouldNotBeNull().shouldHaveSize(0)
     }
+}
+
+private suspend fun nonKeyBoundEntry(issuance: Issuance) = SubjectCredentialStore.StoreEntry.Iso(
+    issuerSigned = issuance.issueNonKeyBoundMdoc(),
+    renewalInfo = null,
+    issuer = null,
+    schemeIdentifier = scheme.isoDocType,
+)
+
+private fun mdocDcqlQuery(requireHolderBinding: Boolean) = DCQLQuery(
+    DCQLCredentialQueryList(
+        nonEmptyListOf(
+            DCQLIsoMdocCredentialQuery(
+                id = DCQLCredentialQueryIdentifier("mdoc"),
+                meta = DCQLIsoMdocCredentialMetadataAndValidityConstraints(doctypeValue = scheme.isoDocType),
+                claims = DCQLClaimsQueryList(
+                    nonEmptyListOf(
+                        DCQLIsoMdocClaimsQuery(path = DCQLClaimsPathPointer(scheme.isoNamespace, CLAIM_GIVEN_NAME))
+                    )
+                ),
+                requireCryptographicHolderBinding = requireHolderBinding,
+            )
+        )
+    )
+)
+
+private fun mdocDeviceRequest(requireHolderBinding: Boolean): DeviceRequest {
+    val itemsRequest = ItemsRequest(
+        docType = scheme.isoDocType,
+        namespaces = mapOf(
+            scheme.isoNamespace to ItemsRequestList(listOf(SingleItemsRequest(CLAIM_GIVEN_NAME, false)))
+        ),
+        requestInfo = DocRequestInfo(nonKeyBoundSupported = !requireHolderBinding),
+    )
+    return DeviceRequest(Version(1, 0), arrayOf(DocRequest(ByteStringWrapper(itemsRequest))))
 }

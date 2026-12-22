@@ -22,6 +22,7 @@ import at.asitplus.wallet.lib.data.rfc3986.toUri
 import at.asitplus.wallet.lib.jws.JwsContentTypeConstants
 import at.asitplus.wallet.lib.jws.JwsHeaderNone
 import at.asitplus.wallet.lib.jws.SignJwt
+import at.asitplus.wallet.lib.validation.issuance
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -41,7 +42,7 @@ import kotlin.random.Random
 
 /**
  * Transaction data name the credential queries they apply to (OpenID4VP 1.0, 8.4): only those need holder binding, so
- * an SD-JWT VC without `cnf` can be presented for another query of the same request.
+ * an SD-JWT VC without `cnf`, or a non-key-bound mdoc, can be presented for another query of the same request.
  */
 val UnboundSdJwtTransactionDataTest by matrixSuite {
 
@@ -57,7 +58,12 @@ val UnboundSdJwtTransactionDataTest by matrixSuite {
             val boundCredential = issueAndStoreSdJwt(holder, holderKeyMaterial, issuer)
             // Suspending calls belong to the coroutine body, not to the initializers of the object
             val unbound = unboundCredential()
+            val nonKeyBoundMdoc = StoreEntry.Iso(
+                issuerSigned = issuance().issueNonKeyBoundMdoc(),
+                schemeIdentifier = ConstantIndex.AtomicAttribute2023.isoDocType,
+            )
             object {
+                val nonKeyBoundMdoc = nonKeyBoundMdoc
                 val holder = holder
                 val boundCredential = boundCredential
                 val unboundCredential = unbound
@@ -90,6 +96,31 @@ val UnboundSdJwtTransactionDataTest by matrixSuite {
                 .exceptionOrNull().shouldBeInstanceOf<PresentationException>()
                 .message shouldBe "Transaction data require holder binding, which the credential does not have"
         }
+
+        test("a non-key-bound mdoc is presented without deviceSigned next to transaction data for another query") {
+            val transactionData = encodeTransactionData(
+                approvalJson(Digest.SHA256.oid.toString(), listOf(BOUND_QUERY_ID.string))
+            )
+
+            val presentations = it.holder.present(it.boundCredential, it.nonKeyBoundMdoc, transactionData)
+                .getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DCQLParameters>()
+                .verifiablePresentations
+
+            presentations.getValue(UNBOUND_QUERY_ID).single()
+                .shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>()
+                .deviceResponse.documents.shouldNotBeNull().single().deviceSigned.shouldBeNull()
+        }
+
+        test("a non-key-bound mdoc can't be presented for a query that transaction data name") {
+            val transactionData = encodeTransactionData(
+                approvalJson(Digest.SHA256.oid.toString(), listOf(UNBOUND_QUERY_ID.string))
+            )
+
+            val result = it.holder.present(it.boundCredential, it.nonKeyBoundMdoc, transactionData)
+
+            result.exceptionOrNull().shouldBeInstanceOf<PresentationException>()
+                .message shouldBe "Transaction data require holder binding, which the credential does not have"
+        }
     }
 }
 
@@ -103,7 +134,9 @@ private suspend fun Holder.present(
         audience = "https://verifier.example.org",
         transactionData = listOf(JsonPrimitive(transactionData)),
     ),
-    credentialPresentation = CredentialPresentationRequest.DCQLRequest(dcqlQuery()).toCredentialPresentation(
+    credentialPresentation = CredentialPresentationRequest.DCQLRequest(
+        dcqlQuery(unboundCredential)
+    ).toCredentialPresentation(
         mapOf(
             BOUND_QUERY_ID to listOf(
                 DCQLCredentialSubmissionOption(boundCredential, AllMandatoryClaimsMatchingResult)
@@ -115,7 +148,7 @@ private suspend fun Holder.present(
     ),
 )
 
-private fun dcqlQuery() = Json.decodeFromString<DCQLQuery>(
+private fun dcqlQuery(unboundCredential: StoreEntry) = Json.decodeFromString<DCQLQuery>(
     """{
         "credentials": [
             {
@@ -123,8 +156,12 @@ private fun dcqlQuery() = Json.decodeFromString<DCQLQuery>(
                 "meta": {"vct_values": ["${ConstantIndex.AtomicAttribute2023.sdJwtType}"]}
             },
             {
-                "id": "${UNBOUND_QUERY_ID.string}", "format": "dc+sd-jwt",
-                "meta": {"vct_values": ["$UNBOUND_VCT"]},
+                "id": "${UNBOUND_QUERY_ID.string}",
+                ${
+        if (unboundCredential is StoreEntry.Iso)
+            """"format": "mso_mdoc", "meta": {"doctype_value": "${unboundCredential.schemeIdentifier}"},"""
+        else """"format": "dc+sd-jwt", "meta": {"vct_values": ["$UNBOUND_VCT"]},"""
+    }
                 "require_cryptographic_holder_binding": false
             }
         ]
