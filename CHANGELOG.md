@@ -297,6 +297,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Add `KeyAuthorization.isAuthorized` and `DeviceKeyInfo.findUnauthorizedElements`, for the data elements the
       issuer authorizes the device key to sign or MAC, the `keyAuthorizations` of the MSO (11.3.4)
     - Issuers authorize the device key of an mdoc with the new `CredentialToBeIssued.Iso.keyAuthorizations`
+    - BREAKING: `VerifiablePresentationFactory` fails instead of signing data elements the `keyAuthorizations` of the
+      mdoc do not contain. So approving a QES with an mdoc (`QesApprovalBinding`) needs a credential that authorizes
+      it: mdocs issued before have to be issued again
 
 
 Release 10.0.0:

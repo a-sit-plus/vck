@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib.agent
 
 import at.asitplus.csc.bindings.QesApprovalBinding
+import at.asitplus.iso.KeyAuthorization
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.wallet.lib.agent.CreatePresentationResult.DeviceResponse
 import at.asitplus.wallet.lib.agent.CreatePresentationResult.SdJwt
@@ -11,6 +12,11 @@ import kotlinx.serialization.json.Json
 internal object QesApprovalTestData {
 
     const val DEFAULT_CREDENTIAL_ID = "approval-credential"
+
+    /** Authorizes the device key of an mdoc to sign the QES approval. */
+    val keyAuthorizations = KeyAuthorization(
+        dataElements = mapOf(QesApprovalBinding.NAMESPACE to arrayOf(QesApprovalBinding.DATA_ELEMENT_IDENTIFIER))
+    )
 
     // Keep whitespace, property order, and non-ASCII input stable to catch accidental JSON reserialization.
     fun approvalJson(

@@ -292,7 +292,11 @@ class VerifiablePresentationFactory private constructor(
                 ),
             )
         }.orEmpty()
-        val deviceNameSpaceBytes = ByteStringWrapper(DeviceNameSpaces(deviceNamespaces))
+        val deviceNameSpaces = DeviceNameSpaces(deviceNamespaces)
+        issuerSigned.issuerAuth.payload?.deviceKeyInfo?.findUnauthorizedElements(deviceNameSpaces)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { throw PresentationException("The credential does not authorize its device key to sign $it") }
+        val deviceNameSpaceBytes = ByteStringWrapper(deviceNameSpaces)
         val input = IsoDeviceSignatureInput(schemeIdentifier, deviceNameSpaceBytes)
 
         val sessionTranscript = request.calcIsoSessionTranscript()

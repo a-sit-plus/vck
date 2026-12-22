@@ -78,6 +78,9 @@ val VerifiablePresentationFactoryTest by matrixSuite {
             )
             val sdJwtCredential = issueAndStoreSdJwt(holder, holderKeyMaterial, issuer)
             val isoCredential = issueAndStoreIsoMdoc(holder, holderKeyMaterial, issuer)
+            val isoCredentialForApproval = issueAndStoreIsoMdoc(
+                holder, holderKeyMaterial, issuer, keyAuthorizations = QesApprovalTestData.keyAuthorizations
+            )
             object {
                 val holder = holder
                 val holderKeyMaterial = holderKeyMaterial
@@ -85,6 +88,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                     VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(holderKeyMaterial))
                 val sdJwtCredential = sdJwtCredential
                 val isoCredential = isoCredential
+                val isoCredentialForApproval = isoCredentialForApproval
             }
         }
     } - {
@@ -302,7 +306,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                             )
                         ),
                     ),
-                    credential = fixture.isoCredential,
+                    credential = fixture.isoCredentialForApproval,
                     disclosedAttributes = AllMandatoryClaimsMatchingResult,
                 ).getOrThrow()
                 result.qesApprovalDigest().shouldNotBeNull()
@@ -320,7 +324,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
 
                 val result = fixture.verifiablePresentationFactory.createVerifiablePresentation(
                     request = request,
-                    credential = fixture.isoCredential,
+                    credential = fixture.isoCredentialForApproval,
                     disclosedAttributes = AllMandatoryClaimsMatchingResult,
                 ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>()
 
@@ -330,6 +334,22 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                     ?.entries?.single { item -> item.key == QesApprovalBinding.DATA_ELEMENT_IDENTIFIER }
                     ?.value.shouldNotBeNull()
                 (approval as ByteArray).contentEquals(digest.digest(rawApprovalJson.encodeToByteArray())) shouldBe true
+            }
+
+            "mdoc whose issuer does not authorize the device key to sign the approval is rejected" {
+                val request = presentationRequest().copy(
+                    transactionData = listOf(
+                        JsonPrimitive(encodeTransactionData(approvalJson(Digest.SHA256.oid.toString())))
+                    ),
+                )
+
+                val result = fixture.verifiablePresentationFactory.createVerifiablePresentation(
+                    request = request,
+                    credential = fixture.isoCredential,
+                    disclosedAttributes = AllMandatoryClaimsMatchingResult,
+                )
+
+                result.exceptionOrNull().shouldBeInstanceOf<PresentationException>()
             }
 
             "mdoc rejects an unsupported approval hash algorithm" {
@@ -342,7 +362,7 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 shouldThrow<PresentationException> {
                     fixture.verifiablePresentationFactory.createVerifiablePresentation(
                         request = request,
-                        credential = fixture.isoCredential,
+                        credential = fixture.isoCredentialForApproval,
                         disclosedAttributes = AllMandatoryClaimsMatchingResult,
                     ).getOrThrow()
                 }.message shouldBe "Unsupported qesApproval hash algorithm $unsupportedOid"
