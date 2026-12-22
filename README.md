@@ -487,6 +487,13 @@ ISO mDoc credentials with non-primitive values additionally need their CBOR/JSON
 code (e.g. `LibraryInitializer.registerCredentialSerializers(EuPidJsonValueEncoder, EuPidItemValueSerializerMap)`);
 schemes whose values are all primitive (such as the all-boolean age verification) need none.
 
+Credentials are bound to a holder key by default. For mdocs (except the mDL) and SD-JWT VCs, a scheme can make that
+`OPTIONAL` or `NONE` with `CredentialScheme.holderKeyBinding`, or with `"holderKeyBinding": "optional"` or `"none"` in
+the `vck` member of its type metadata document. An `OpenId4VciServer` then issues a credential without a holder key for
+a request without a proof of possession: `CredentialDataProviderInput.subjectPublicKey` is `null`, which your
+`CredentialDataProviderFun` passes on to the credential. For `NONE`, it rejects requests with a proof. Nothing protects
+such a credential from being copied, and verifiers can link its presentations by the signature of the issuer.
+
 ### Digital Credentials API (DC API)
 
 #### DC API Wallet integration
