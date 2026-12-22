@@ -338,6 +338,10 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
 - Add `requireHolderBinding` to `RequestedCredential`, `true` by default. If `false`, the DCQL query has
   `require_cryptographic_holder_binding` set to `false`, and `RequestedCredential.Mdoc.toDocRequest()` sets
   `nonKeyBoundSupported`, so that credentials not bound to a holder key are accepted as well
+- Issuing credentials without a holder key:
+    - Add `CredentialScheme.holderKeyBinding`: `REQUIRED` by default, `OPTIONAL`, or `NONE`. Type metadata documents set
+      it with `holderKeyBinding` (`required`, `optional`, `none`) in their `vck` extension, see
+      `SdJwtTypeMetadataVckExtensions`
 
 
 Release 10.0.0:

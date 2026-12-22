@@ -9,6 +9,7 @@ import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentIndex
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentString
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.sdjwt.CredentialFormatEnum
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadata
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataClaimInformation
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataClaimInformationPathSegment
@@ -49,18 +50,22 @@ private fun SdJwtTypeMetadata.extractRepresentation() = when (vckExtensions?.for
  * when [SdJwtTypeMetadataVckExtensions.isoNamespace][at.asitplus.wallet.sdjwt.SdJwtTypeMetadataVckExtensions.isoNamespace]
  * is absent or names a different namespace. VC-JWT claim paths must start at the root of the VC, e.g.
  * `["credentialSubject", "given_name"]` or `["issuer"]`, as claims paths for W3C VCs do (OpenID4VP 1.0, B.1.2); they
- * are preserved too.
+ * are preserved too. Credentials are bound to a holder key, unless
+ * [SdJwtTypeMetadataVckExtensions.holderKeyBinding][at.asitplus.wallet.sdjwt.SdJwtTypeMetadataVckExtensions.holderKeyBinding]
+ * says otherwise.
  */
 fun SdJwtTypeMetadata.toCredentialScheme() = when (extractRepresentation()) {
     PLAIN_JWT -> ExtractedVcJwtCredentialScheme(
         vcType = vckExtensions?.vcType ?: vct.string,
         claimDescriptions = claims?.map { it.toClaimDescription() }?.toSet() ?: setOf(),
         vcJwtClaimPathsAreQualified = true,
+        holderKeyBinding = extractHolderKeyBinding(),
     )
 
     SD_JWT -> ExtractedSdJwtCredentialScheme(
         sdJwtType = vct.string,
-        claimDescriptions = claims?.map { it.toClaimDescription() }?.toSet() ?: setOf()
+        claimDescriptions = claims?.map { it.toClaimDescription() }?.toSet() ?: setOf(),
+        holderKeyBinding = extractHolderKeyBinding(),
     )
 
     ISO_MDOC -> ExtractedIsoMdocCredentialScheme(
@@ -68,8 +73,12 @@ fun SdJwtTypeMetadata.toCredentialScheme() = when (extractRepresentation()) {
         isoNamespace = vckExtensions?.isoNamespace ?: vct.string,
         claimDescriptions = claims?.map { it.toClaimDescription() }?.toSet() ?: setOf(),
         isoClaimPathsAreQualified = true,
+        holderKeyBinding = extractHolderKeyBinding(),
     )
 }
+
+private fun SdJwtTypeMetadata.extractHolderKeyBinding() =
+    vckExtensions?.holderKeyBinding ?: HolderKeyBinding.REQUIRED
 
 private fun SdJwtTypeMetadataClaimInformation.toClaimDescription(): ClaimDescription = ClaimDescription(
     path = OpenId4VciClaimsPathPointer(path.map {
@@ -106,11 +115,13 @@ data class ExtractedVcJwtCredentialScheme @JvmOverloads constructor(
     override val vcType: String,
     override val claimDescriptions: Set<ClaimDescription>,
     override val vcJwtClaimPathsAreQualified: Boolean = false,
+    override val holderKeyBinding: HolderKeyBinding = HolderKeyBinding.REQUIRED,
 ) : VcJwtCredentialScheme
 
-data class ExtractedSdJwtCredentialScheme(
+data class ExtractedSdJwtCredentialScheme @JvmOverloads constructor(
     override val sdJwtType: String,
-    override val claimDescriptions: Set<ClaimDescription>
+    override val claimDescriptions: Set<ClaimDescription>,
+    override val holderKeyBinding: HolderKeyBinding = HolderKeyBinding.REQUIRED,
 ) : SdJwtCredentialScheme
 
 data class ExtractedIsoMdocCredentialScheme @JvmOverloads constructor(
@@ -118,4 +129,5 @@ data class ExtractedIsoMdocCredentialScheme @JvmOverloads constructor(
     override val isoNamespace: String,
     override val claimDescriptions: Set<ClaimDescription>,
     override val isoClaimPathsAreQualified: Boolean = false,
+    override val holderKeyBinding: HolderKeyBinding = HolderKeyBinding.REQUIRED,
 ) : IsoMdocCredentialScheme

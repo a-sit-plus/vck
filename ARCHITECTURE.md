@@ -268,6 +268,10 @@ Code-defined ISO schemes can opt in too; otherwise relative paths are qualified 
 metadata claim paths must start at the root of the VC (e.g. `["credentialSubject", "given_name"]` or `["issuer"]`), and
 the derived scheme sets `vcJwtClaimPathsAreQualified`; otherwise relative paths are qualified with `credentialSubject`.
 
+Every scheme states with `CredentialScheme.holderKeyBinding` whether its credentials are bound to a holder key:
+`REQUIRED` by default, also for fallback schemes and for metadata documents without `holderKeyBinding` in their `vck`
+extension, or `OPTIONAL` or `NONE`. It applies to mdocs and SD-JWT VCs; a VC-JWT is always bound to a holder key.
+
 `AttributeIndex` coordinates scheme lookup, resolving from its registered `schemeSet` first, then through the
 registries, then through a fallback scheme. `CredentialMetadataRegistry` is its extension boundary:
 

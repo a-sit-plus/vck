@@ -19,6 +19,9 @@ data class SdJwtTypeMetadataVckExtensions(
     val isoNamespace: String? = null,
     @SerialName(SerialNames.VC_TYPE)
     val vcType: String? = null,
+    /** Whether credentials of this type are bound to a holder key, `null` for [HolderKeyBinding.REQUIRED]. */
+    @SerialName(SerialNames.HOLDER_KEY_BINDING)
+    val holderKeyBinding: HolderKeyBinding? = null,
 ) {
 
     object SerialNames {
@@ -26,6 +29,7 @@ data class SdJwtTypeMetadataVckExtensions(
         const val ISO_NAMESPACE = "isoNamespace"
         const val VC_TYPE = "vcType"
         const val FORMAT = "format"
+        const val HOLDER_KEY_BINDING = "holderKeyBinding"
     }
 
 }

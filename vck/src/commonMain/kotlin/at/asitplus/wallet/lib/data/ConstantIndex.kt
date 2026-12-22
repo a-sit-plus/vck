@@ -4,6 +4,7 @@ import at.asitplus.openid.ClaimDescription
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentString
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 
 object ConstantIndex {
 
@@ -102,6 +103,17 @@ interface CredentialScheme {
             SD_JWT,
             ISO_MDOC
         )
+
+    /**
+     * Whether credentials of this scheme are bound to a key of the holder, for [ConstantIndex.CredentialRepresentation.SD_JWT]
+     * (a `cnf` claim) and [ConstantIndex.CredentialRepresentation.ISO_MDOC] (a `deviceKeyInfo` in the MSO). They are by
+     * default, so an issuer can't leave out the key by accident.
+     *
+     * Credentials in [ConstantIndex.CredentialRepresentation.PLAIN_JWT] are always bound to a holder key, as VC-K
+     * presents them only in a verifiable presentation signed with it.
+     */
+    val holderKeyBinding: HolderKeyBinding
+        get() = HolderKeyBinding.REQUIRED
 }
 
 interface SdJwtCredentialScheme : CredentialScheme {

@@ -1,9 +1,11 @@
 package at.asitplus.wallet.lib.data
 
+import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.LibraryInitializer
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.*
 import at.asitplus.wallet.sdjwt.CredentialFormatEnum
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDefinition
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDocument
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDocumentRegistry
@@ -50,6 +52,23 @@ val StaticCredentialMetadataRegistryTest by matrixSuite {
         )
         // Not eagerly preloaded: the integrity check is suspending, so an unchecked entry must not pass synchronously.
         registry.preloadEntries().shouldBeEmpty()
+    }
+
+    CredentialFormatEnum.entries.asData(nameFn = { "holder key binding of the metadata for ${it.text}" }) - { format ->
+        listOf(
+            "" to HolderKeyBinding.REQUIRED,
+            ""","holderKeyBinding":"required"""" to HolderKeyBinding.REQUIRED,
+            ""","holderKeyBinding":"optional"""" to HolderKeyBinding.OPTIONAL,
+            ""","holderKeyBinding":"none"""" to HolderKeyBinding.NONE,
+        ).asData(nameFn = { "is ${it.second} for '${it.first}'" }) test { (member, expected) ->
+            val definition = joseCompliantSerializer.decodeFromString<SdJwtTypeMetadataDefinition>(
+                """{"vct":"urn:test:holder-key-binding","vck":{"format":"${format.text}"$member}}"""
+            )
+
+            val scheme = definition.toSdJwtTypeMetadata().toCredentialScheme()
+
+            scheme.holderKeyBinding shouldBe expected
+        }
     }
 
     "static registry resolves W3C JWT metadata through AttributeIndex" {
