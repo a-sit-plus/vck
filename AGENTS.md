@@ -36,6 +36,9 @@ Agent-only operating notes:
 - Do not call `removeFirst()`/`removeLast()` on a `MutableList`: with `android.compileSdk` 36 they crash below Android
   15 ([KT-71375](https://youtrack.jetbrains.com/issue/KT-71375)). Use `removeAt(0)`/`removeAt(lastIndex)` or
   `kotlin.collections.ArrayDeque`. `./gradlew lintAndroidMain` (Android Lint `NewApi`) reports such calls.
+- Do not remove public API, including single parameters, right away: deprecate it with a migration note, release that
+  in a major release, and remove it in the next one only. To deprecate a parameter, drop it from the function or
+  constructor, and add a `@Deprecated` overload that requires it and keeps its behavior.
 - Structure each test as Arrange-Act-Assert, with the three parts separated by a blank line: arrange the state and
   inputs (e.g. store credentials, build the `request`), act once on the behavior under test, and assert on its result
   last, e.g. in one `.apply { ... }` block on it. Keep assertions out of the arrange and act parts, except casts such

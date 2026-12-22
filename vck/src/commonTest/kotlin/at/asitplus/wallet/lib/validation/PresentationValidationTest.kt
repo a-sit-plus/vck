@@ -53,6 +53,7 @@ import at.asitplus.wallet.lib.validation.CheckOutcome.NotApplicable
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
+import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
@@ -514,6 +515,20 @@ val PresentationValidationTest by matrixSuite {
 
                 result.report.decision shouldBe case.decision
             }
+        }
+
+        "an mDL that is not key-bound is rejected, also if the request requires no holder binding" {
+            val issuance = issuance()
+            val mdl = issuance.issueMdocWithMso { it.copy(docType = MDL_DOCTYPE, deviceKeyInfo = null) }
+
+            val result = issuance.validatePresentation(
+                PresentationValidationInput.MdocDocument(Document(MDL_DOCTYPE, mdl)),
+                PresentationContext.forMdoc(sessionTranscript(), requireHolderBinding = false),
+                strictPolicy.copy(trust = TrustPolicy.IntegrityOnly),
+            )
+
+            result.report.decision shouldBe REJECTED
+            result.report.firstRejection().shouldNotBeNull().message shouldBe "The mDL is not bound to a device key"
         }
 
         "a non-key-bound mdoc is rejected for transaction data, which need holder binding" {

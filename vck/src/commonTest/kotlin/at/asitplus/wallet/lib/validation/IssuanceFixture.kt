@@ -109,7 +109,9 @@ internal class Issuance(
     ): IssuedCredential = IssuerAgent(
         keyMaterial = issuer.keyMaterial,
         issuerCredentialStore = store,
-        issuanceOffset = -issuedAgo,
+        clock = object : Clock {
+            override fun now() = Clock.System.now() - issuedAgo
+        },
         identifier = "https://issuer.example.com/".toUri(),
         statusListAgent = statusListAgent,
     ).issueCredential(
@@ -124,9 +126,12 @@ internal class Issuance(
     ).getOrThrow() as IssuedCredential.Iso
 
     /** An mdoc whose MSO has no `deviceKeyInfo`, i.e. that is not bound to a holder key. */
-    suspend fun issueNonKeyBoundMdoc(): IssuerSigned {
+    suspend fun issueNonKeyBoundMdoc(): IssuerSigned = issueMdocWithMso { it.copy(deviceKeyInfo = null) }
+
+    /** An mdoc whose MSO is signed again after [transform], e.g. to one that [IssuerAgent] does not issue. */
+    suspend fun issueMdocWithMso(transform: (MobileSecurityObject) -> MobileSecurityObject): IssuerSigned {
         val issued = issueMdoc(keyAuthorizations = null).issuerSigned
-        val mso = issued.issuerAuth.payload.shouldNotBeNull().copy(deviceKeyInfo = null)
+        val mso = transform(issued.issuerAuth.payload.shouldNotBeNull())
         val issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
             issuer.keyMaterial, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()
         )(null, mso, MobileSecurityObject.serializer()).getOrThrow()

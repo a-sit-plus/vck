@@ -745,13 +745,17 @@ private fun CredentialPresentationRequest.IsoDeviceRetrieval.withNonKeyBoundSupp
     )
 )
 
-/** This document as a non-key-bound mdoc: without `deviceKeyInfo` in the MSO, signed again, and `deviceSigned`. */
-private suspend fun Document.withoutKeyBinding(issuerKey: KeyMaterial): Document {
-    val mso = issuerSigned.issuerAuth.payload.shouldNotBeNull().copy(deviceKeyInfo = null)
+/** This document of a non-key-bound mdoc, see [IssuerSigned.withoutKeyBinding], and without `deviceSigned`. */
+private suspend fun Document.withoutKeyBinding(issuerKey: KeyMaterial): Document =
+    Document(docType, issuerSigned.withoutKeyBinding(issuerKey))
+
+/** This mdoc as a non-key-bound one: without `deviceKeyInfo` in the MSO, signed again with [issuerKey]. */
+internal suspend fun IssuerSigned.withoutKeyBinding(issuerKey: KeyMaterial): IssuerSigned {
+    val mso = issuerAuth.payload.shouldNotBeNull().copy(deviceKeyInfo = null)
     val issuerAuth = SignCose<CoseHeaderMdoc, MobileSecurityObject>(
         issuerKey, CoseHeaderMdoc, CoseHeaderNone(), CoseHeaderCertificate()
     )(null, mso, MobileSecurityObject.serializer()).getOrThrow()
-    return Document(docType, IssuerSigned.fromIssuerSignedLists(issuerSigned.namespaces.shouldNotBeNull(), issuerAuth))
+    return IssuerSigned.fromIssuerSignedLists(namespaces.shouldNotBeNull(), issuerAuth)
 }
 
 /** Encrypts [deviceResponse] as the wallet does for ISO/IEC 18013-7 Annex C, for the calling [origin]. */

@@ -58,6 +58,14 @@ sealed interface RequestedCredential {
     val trustedAuthorities: Set<Certificate>
 
     /**
+     * Whether the holder has to prove possession of the key the credential is bound to: DCQL
+     * `require_cryptographic_holder_binding` (OpenID4VP 1.0, 6.1), and ISO `nonKeyBoundSupported` if not (ISO/IEC FDIS
+     * 18013-5:2026, 9.2.4.9). If not required, credentials not bound to a key are accepted as well, which nothing
+     * protects from being copied, e.g. an SD-JWT VC without `cnf` or a non-key-bound mdoc.
+     */
+    val requireHolderBinding: Boolean
+
+    /**
      * An SD-JWT VC (format `dc+sd-jwt`) of the type [vct] (OpenID4VP 1.0, B.3.5). The paths of [claims] start at the
      * root of the processed SD-JWT VC payload.
      */
@@ -67,6 +75,7 @@ sealed interface RequestedCredential {
         override val id: String = uuid4().toString(),
         override val multiple: Boolean = false,
         override val trustedAuthorities: Set<Certificate> = setOf(),
+        override val requireHolderBinding: Boolean = true,
     ) : RequestedCredential {
         init {
             requireCredentialQueryId(id)
@@ -81,12 +90,14 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             vct = vct,
             claims = ClaimSelection.All(claims.toSet()),
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         /** Requests an SD-JWT VC of the [CredentialScheme.sdJwtType] of [scheme]. */
@@ -97,12 +108,14 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             vct = scheme.sdJwtType,
             claims = claims,
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         /** Requests an SD-JWT VC of the [CredentialScheme.sdJwtType] of [scheme] with every claim of [claims]. */
@@ -113,12 +126,14 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             vct = scheme.sdJwtType,
             claims = ClaimSelection.All(claims.toSet()),
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
     }
 
@@ -135,6 +150,7 @@ sealed interface RequestedCredential {
         override val id: String = uuid4().toString(),
         override val multiple: Boolean = false,
         override val trustedAuthorities: Set<Certificate> = setOf(),
+        override val requireHolderBinding: Boolean = true,
     ) : RequestedCredential {
         init {
             requireCredentialQueryId(id)
@@ -149,12 +165,14 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             type = type,
             claims = ClaimSelection.All(claims.toSet()),
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         /** Requests a VC-JWT of the [CredentialScheme.vcType] of [scheme]. */
@@ -165,12 +183,14 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             type = scheme.vcType,
             claims = claims,
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         /** Requests a VC-JWT of the [CredentialScheme.vcType] of [scheme] with every claim of [claims]. */
@@ -181,12 +201,14 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             type = scheme.vcType,
             claims = ClaimSelection.All(claims.toSet()),
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
     }
 
@@ -203,6 +225,7 @@ sealed interface RequestedCredential {
         override val id: String = uuid4().toString(),
         override val multiple: Boolean = false,
         override val trustedAuthorities: Set<Certificate> = setOf(),
+        override val requireHolderBinding: Boolean = true,
     ) : RequestedCredential {
 
         /** Requests every data element of [claims]. */
@@ -214,6 +237,7 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             docType = docType,
             claims = ClaimSelection.All(claims.toSet()),
@@ -221,6 +245,7 @@ sealed interface RequestedCredential {
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         /** Requests an mdoc of the [CredentialScheme.isoDocType] of [scheme]. */
@@ -232,6 +257,7 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             docType = scheme.isoDocType,
             claims = claims,
@@ -239,6 +265,7 @@ sealed interface RequestedCredential {
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         /** Requests an mdoc of the [CredentialScheme.isoDocType] of [scheme] with every data element of [claims]. */
@@ -250,6 +277,7 @@ sealed interface RequestedCredential {
             id: String = uuid4().toString(),
             multiple: Boolean = false,
             trustedAuthorities: Set<Certificate> = setOf(),
+            requireHolderBinding: Boolean = true,
         ) : this(
             docType = scheme.isoDocType,
             claims = ClaimSelection.All(claims.toSet()),
@@ -257,6 +285,7 @@ sealed interface RequestedCredential {
             id = id,
             multiple = multiple,
             trustedAuthorities = trustedAuthorities,
+            requireHolderBinding = requireHolderBinding,
         )
 
         init {
@@ -275,8 +304,8 @@ sealed interface RequestedCredential {
          *    element has the other options as its alternatives (ibid., 10.2.4)
          *
          * Its `DocRequestInfo` has `uniqueDocSetRequired = !`[multiple], always set, as its "Presence … is recommended
-         * for the mdoc reader", and the subject key identifiers of [trustedAuthorities] as `issuerIdentifiers`
-         * (ibid., 10.2.4).
+         * for the mdoc reader", the subject key identifiers of [trustedAuthorities] as `issuerIdentifiers`
+         * (ibid., 10.2.4), and `nonKeyBoundSupported` unless [requireHolderBinding].
          *
          * Fails if nothing is requested, e.g. without required data elements, as an `ItemsRequest` requests at least
          * one data element (`NameSpaces = {+ NameSpace => DataElements}`, ibid., 10.2.3), and for alternatives whose
@@ -296,6 +325,7 @@ sealed interface RequestedCredential {
                 requestInfo = DocRequestInfo(
                     uniqueDocSetRequired = !multiple,
                     issuerIdentifiers = trustedAuthorityKeyIdentifiers().ifEmpty { null },
+                    nonKeyBoundSupported = true.takeUnless { requireHolderBinding },
                 ),
             )
             return DocRequest(ByteStringWrapper(itemsRequest))

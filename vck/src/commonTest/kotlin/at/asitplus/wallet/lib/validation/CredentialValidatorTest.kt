@@ -10,6 +10,7 @@ import at.asitplus.iso.ValueDigest
 import at.asitplus.iso.ValueDigestList
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
+import at.asitplus.openid.truncateToSeconds
 import at.asitplus.signum.indispensable.cosef.CoseSign1
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
@@ -60,6 +61,7 @@ import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadata
 import at.asitplus.wallet.sdjwt.SdJwtVcType
+import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -80,6 +82,7 @@ import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** The digests of [disclosure] with every hash function a payload's `_sd_alg` may name (RFC 9901, 4.1.1, 4.2.3). */
@@ -102,6 +105,12 @@ private suspend fun Issuance.validate(
 
 private val CredentialValidationResult.checks get() = report.checks.shouldBeInstanceOf<CredentialChecks>()
 
+private fun Issuer.IssuedCredential.issuedAt(): Instant? = when (this) {
+    is Issuer.IssuedCredential.VcJwt -> vc.issuanceDate
+    is Issuer.IssuedCredential.VcSdJwt -> sdJwtVc.issuedAt
+    is Issuer.IssuedCredential.Iso -> issuerSigned.issuerAuth.payload?.validityInfo?.signed
+}
+
 /** Replaces the payload of a JWS, keeping its header and signature. */
 private fun String.withPayloadOf(other: String) =
     split(".").let { parts -> "${parts[0]}.${other.split(".")[1]}.${parts[2]}" }
@@ -111,6 +120,26 @@ val CredentialValidatorTest by matrixSuite {
     "every format" - {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
             .asData(nameFn = { "$it" }) - { representation ->
+
+                "a credential is issued at the time of the clock, unless backdated with the deprecated offset" {
+                    val issuance = issuance()
+                    val now = Clock.System.now().truncateToSeconds()
+                    val clock = object : Clock {
+                        override fun now() = now
+                    }
+                    val keyMaterial = issuance.issuer.keyMaterial
+                    val identifier = "https://issuer.example.com/".toUri()
+                    val credential = DummyCredentialDataProvider
+                        .getCredential(issuance.holderKey.publicKey, scheme, representation).getOrThrow()
+
+                    @Suppress("DEPRECATION")
+                    val issued = listOf(
+                        IssuerAgent(keyMaterial, clock = clock, identifier = identifier),
+                        IssuerAgent(keyMaterial, clock = clock, issuanceOffset = -(3.minutes), identifier = identifier),
+                    ).map { it.issueCredential(credential).getOrThrow().issuedAt() }
+
+                    issued shouldBe listOf(now, now - 3.minutes)
+                }
 
                 "an issued credential is accepted under a strict policy" {
                     val issuance = issuance()
@@ -540,6 +569,35 @@ val CredentialValidatorTest by matrixSuite {
             }
         }
 
+        "an issued MSO is not valid longer than the certificate of its issuer" {
+            val issuance = issuance()
+            val notAfter = issuance.issuer.keyMaterial.getCertificate().shouldNotBeNull().tbsCertificate.validUntil
+
+            val validUntil = listOf(notAfter - 1.days, notAfter + 1.days).map { expiration ->
+                val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, 3.minutes, expiration)
+                    .shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
+                issued.issuerSigned.issuerAuth.payload.shouldNotBeNull().validityInfo.validUntil
+            }
+
+            validUntil shouldBe listOf(notAfter - 1.days, notAfter)
+        }
+
+        "no mdoc is issued with a certificate that is" - {
+            listOf("expired" to -(2.days), "not yet valid" to 1.days).asData(nameFn = { it.first }) test { (_, start) ->
+                val issuance = issuance()
+                val issuer = IssuerAgent(
+                    keyMaterial = issuance.issuerCa.issue(validFrom = Clock.System.now() + start, validity = 1.days),
+                    identifier = "https://issuer.example.com/".toUri(),
+                )
+                val credential = DummyCredentialDataProvider
+                    .getCredential(issuance.holderKey.publicKey, scheme, CredentialRepresentation.ISO_MDOC).getOrThrow()
+
+                val result = issuer.issueCredential(credential)
+
+                result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+            }
+        }
+
         "an issued MSO contains the key authorizations" {
             val issuance = issuance()
             val keyAuthorizations = KeyAuthorization(dataElements = mapOf("org.example" to arrayOf("a")))
@@ -566,6 +624,23 @@ val CredentialValidatorTest by matrixSuite {
             }
         }
 
+        "an mDL is only valid if it is key-bound, also if no holder binding is required" - {
+            listOf(true to Passed::class, false to Failed::class)
+                .asData(nameFn = { "keyBound=${it.first}" }) test { (keyBound, expected) ->
+                    val issuance = issuance()
+                    val mdl = issuance.issueMdocWithMso {
+                        it.copy(docType = MDL_DOCTYPE, deviceKeyInfo = it.deviceKeyInfo.takeIf { keyBound })
+                    }
+                    val policy = strictPolicy.copy(holderBinding = HolderBindingPolicy.None)
+
+                    val result = issuance.validator().validate(
+                        CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(mdl)), policy
+                    )
+
+                    result.checks.semantics::class shouldBe expected
+                }
+        }
+
         "an MSO signed while the signing certificate was valid is trusted" {
             val issuance = issuance()
             val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity - 1.days)
@@ -575,11 +650,20 @@ val CredentialValidatorTest by matrixSuite {
             result.checks.issuerTrust.outcome shouldBe Passed
         }
 
+        suspend fun Issuance.mdocSignedBeforeItsCertificate() = CredentialValidationInput.IsoMdoc(
+            coseCompliantSerializer.encodeToByteArray(
+                issueMdocWithMso {
+                    val signed = it.validityInfo.signed - issuerCertificateValidity - 1.days
+                    it.copy(validityInfo = it.validityInfo.copy(signed = signed))
+                }
+            )
+        )
+
         "an MSO signed before the signing certificate was valid is not trusted" {
             val issuance = issuance()
-            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+            val issued = issuance.mdocSignedBeforeItsCertificate()
 
-            val result = issuance.validator().validate(issued.input(), strictPolicy)
+            val result = issuance.validator().validate(issued, strictPolicy)
 
             result.report.decision shouldBe REJECTED
             result.checks.issuerTrust.outcome.shouldBeInstanceOf<Failed>()
@@ -587,10 +671,10 @@ val CredentialValidatorTest by matrixSuite {
 
         "the signing date does not matter if issuer trust is not required" {
             val issuance = issuance()
-            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+            val issued = issuance.mdocSignedBeforeItsCertificate()
 
             val result = issuance.validator().validate(
-                issued.input(), strictPolicy.copy(trust = TrustPolicy.IntegrityOnly)
+                issued, strictPolicy.copy(trust = TrustPolicy.IntegrityOnly)
             )
 
             result.checks.issuerTrust.outcome shouldBe NotApplicable
