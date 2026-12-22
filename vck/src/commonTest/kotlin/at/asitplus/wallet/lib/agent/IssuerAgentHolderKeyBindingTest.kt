@@ -4,7 +4,12 @@ import at.asitplus.iso.KeyAuthorization
 import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
+import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.PLAIN_JWT
+import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
+import at.asitplus.wallet.lib.data.CredentialRepresentation
 import at.asitplus.wallet.lib.data.IsoMdocCredentialScheme
+import at.asitplus.wallet.lib.data.SdJwtCredentialScheme
+import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
 import at.asitplus.wallet.lib.validation.HolderBindingPolicy
 import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
@@ -18,6 +23,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.serialization.json.JsonObject
 
 /** [IssuerAgent] binds credentials to a holder key as the [HolderKeyBinding] of their scheme states. */
 val IssuerAgentHolderKeyBindingTest by matrixSuite {
@@ -44,11 +50,31 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
                 (issuerSigned.issuerAuth.payload.shouldNotBeNull().deviceKeyInfo != null) shouldBe hasKey
             }
         }
+
+        "SD-JWT VC" {
+            val issuance = issuance()
+            val credential = sdJwtVc(TestScheme(binding), issuance.holderKey.publicKey.takeIf { hasKey })
+
+            val result = issuance.issuer.issueCredential(credential)
+
+            result.isSuccess shouldBe isIssued
+            result.getOrNull()?.shouldBeInstanceOf<Issuer.IssuedCredential.VcSdJwt>()?.apply {
+                (subjectPublicKey != null) shouldBe hasKey
+                signedSdJwtVc.jws.getPayload<JsonObject>().keys.apply {
+                    contains("cnf") shouldBe hasKey
+                    contains("sub") shouldBe hasKey
+                }
+            }
+        }
     }
 
-    "an mdoc without a device key is accepted only if no holder key is required" {
+    listOf(ISO_MDOC, SD_JWT).asData(
+        nameFn = { "$it without a holder key is accepted only if no holder key is required" }
+    ) test { representation ->
         val issuance = issuance()
-        val issued = issuance.issuer.issueCredential(mdoc(TestScheme(HolderKeyBinding.NONE), null)).getOrThrow()
+        val unbound = TestScheme(HolderKeyBinding.NONE)
+        val credential = if (representation == ISO_MDOC) mdoc(unbound, null) else sdJwtVc(unbound, null)
+        val issued = issuance.issuer.issueCredential(credential).getOrThrow()
 
         val decisions = listOf(HolderBindingPolicy.RequireNoKey, HolderBindingPolicy.RequireExpectedKey).map {
             issuance.validator()
@@ -57,6 +83,20 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
         }
 
         decisions shouldBe listOf(ACCEPTED, REJECTED)
+    }
+
+    HolderKeyBinding.entries.asData(
+        nameFn = { "a W3C VC, always bound to a holder key, of a scheme with binding $it" }
+    ) test { binding ->
+        val issuance = issuance()
+        val credential = DummyCredentialDataProvider
+            .getCredential(issuance.holderKey.publicKey, scheme, PLAIN_JWT).getOrThrow()
+            .shouldBeInstanceOf<CredentialToBeIssued.VcJwt>()
+            .copy(scheme = TestScheme(binding))
+
+        val result = issuance.issuer.issueCredential(credential)
+
+        result.isSuccess shouldBe (binding != HolderKeyBinding.NONE)
     }
 
     "an mDL is not issued without a device key, whatever its scheme states" {
@@ -80,11 +120,19 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
 private class TestScheme(
     override val holderKeyBinding: HolderKeyBinding,
     override val isoDocType: String = scheme.isoDocType,
-) : IsoMdocCredentialScheme {
+) : IsoMdocCredentialScheme, SdJwtCredentialScheme, VcJwtCredentialScheme {
+    override val sdJwtType: String = scheme.sdJwtType
+    override val vcType: String = scheme.vcType
+    override val supportedRepresentations: Collection<CredentialRepresentation> = scheme.supportedRepresentations
     override val isoNamespace: String = scheme.isoNamespace
 }
 
 private suspend fun mdoc(testScheme: TestScheme, subjectPublicKey: PublicKey?) = DummyCredentialDataProvider
     .getCredential(EphemeralKeyWithoutCert().publicKey, scheme, ISO_MDOC).getOrThrow()
     .shouldBeInstanceOf<CredentialToBeIssued.Iso>()
+    .copy(scheme = testScheme, subjectPublicKey = subjectPublicKey)
+
+private suspend fun sdJwtVc(testScheme: TestScheme, subjectPublicKey: PublicKey?) = DummyCredentialDataProvider
+    .getCredential(EphemeralKeyWithoutCert().publicKey, scheme, SD_JWT).getOrThrow()
+    .shouldBeInstanceOf<CredentialToBeIssued.VcSd>()
     .copy(scheme = testScheme, subjectPublicKey = subjectPublicKey)

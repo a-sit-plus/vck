@@ -267,6 +267,7 @@ class IssuerAgent constructor(
         credential: CredentialToBeIssued.VcJwt,
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
+        credential.requireHolderKeyBindingOfScheme()
         val vcId = "urn:uuid:${uuid4()}"
         val expirationDate = credential.expiration
         val vc = VerifiableCredential(
@@ -301,10 +302,11 @@ class IssuerAgent constructor(
         credential: CredentialToBeIssued.VcSd,
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
+        credential.requireHolderKeyBindingOfScheme()
         val expirationDate = credential.expiration
-        val subjectId = credential.subjectPublicKey.didEncoded // TODO not necessarily!
+        val subjectId = credential.subjectPublicKey?.didEncoded // TODO not necessarily!
         val (sdJwt, disclosures) = credential.claims.toSdJsonObject(randomSource, credential.sdAlgorithm)
-        val cnf = ConfirmationClaim(jsonWebKey = credential.subjectPublicKey.toJsonWebKey())
+        val cnf = credential.subjectPublicKey?.let { ConfirmationClaim(jsonWebKey = it.toJsonWebKey()) }
         val vcSdJwt = VerifiableCredentialSdJwt(
             subject = subjectId,
             notBefore = issuanceDate,

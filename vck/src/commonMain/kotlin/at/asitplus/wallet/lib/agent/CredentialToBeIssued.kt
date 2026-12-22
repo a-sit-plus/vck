@@ -54,7 +54,8 @@ sealed class CredentialToBeIssued {
         val claims: Collection<ClaimToBeIssued>,
         override val expiration: Instant,
         override val scheme: SdJwtCredentialScheme,
-        override val subjectPublicKey: PublicKey,
+        /** The key for the `cnf` claim, or `null` for an SD-JWT VC without `cnf` (SD-JWT VC, 2.2.2.3). */
+        override val subjectPublicKey: PublicKey?,
         override val userInfo: OidcUserInfoExtended,
         /** Implement to add type metadata field */
         val modifyHeader: JwsHeaderModifierFun<JwsHeaderSdJwtVc> = JwsHeaderModifierFun { it },

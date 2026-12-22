@@ -53,7 +53,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
             val sdJwtVc: VerifiableCredentialSdJwt,
             val signedSdJwtVc: SdJwtSigned,
             override val scheme: SdJwtCredentialScheme,
-            override val subjectPublicKey: PublicKey,
+            override val subjectPublicKey: PublicKey?,
             override val userInfo: OidcUserInfoExtended,
         ) : IssuedCredential()
 
