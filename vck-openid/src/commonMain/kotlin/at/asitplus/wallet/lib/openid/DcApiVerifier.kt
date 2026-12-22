@@ -339,6 +339,14 @@ class DcApiVerifier @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Whether a document request for [docType] can be answered by a non-key-bound mdoc (ISO/IEC FDIS 18013-5:2026,
+     * 9.2.4.9). If others for [docType] can not, [DeviceRequestAdapter.checkAcceptedDocuments] tells them apart.
+     */
+    private fun DeviceRequest.supportsNonKeyBound(docType: String): Boolean =
+        docRequests.map { it.itemsRequest.value }
+            .any { it.docType == docType && it.requestInfo?.nonKeyBoundSupported == true }
+
     /** Sets [euWrprc] in the request info of every document request, as it is covered by `readerAuth`. */
     private fun DeviceRequest.withRegistrationCertificate(euWrprc: ByteArray?): DeviceRequest =
         if (euWrprc == null) this else copy(
@@ -554,8 +562,14 @@ class DcApiVerifier @JvmOverloads constructor(
             audience = "origin:$expectedOrigin",
             sessionTranscript = sessionTranscript,
         )
-        val presentationValidations = deviceResponse.documents.orEmpty().map {
-            credentialValidator.validate(PresentationValidationInput.MdocDocument(it), context, presentationPolicy)
+        val presentationValidations = deviceResponse.documents.orEmpty().map { document ->
+            credentialValidator.validate(
+                input = PresentationValidationInput.MdocDocument(document),
+                context = context.copy(
+                    requireHolderBinding = !isoMdocRequest.deviceRequest.supportsNonKeyBound(document.docType)
+                ),
+                policy = presentationPolicy,
+            )
         }
         Napier.i("validateIsoResponse: decisions=${presentationValidations.map { it.report.decision }}")
         Napier.v { "validateIsoResponse: ${presentationValidations.map { it.report }}" }
