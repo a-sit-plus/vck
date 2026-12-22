@@ -350,6 +350,12 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - The metadata of `OpenId4VciServer` lists neither `cryptographic_binding_methods_supported` nor
       `proof_types_supported` for mdocs and SD-JWT VCs of a scheme with `holderKeyBinding` set to `NONE`, so that wallets
       send no proof. It fails to offer W3C VCs of such a scheme
+    - `OpenId4VciServer` issues one mdoc or SD-JWT VC without a holder key for a request without a proof, if the
+      `holderKeyBinding` of the scheme is `OPTIONAL` or `NONE`. It rejects a request with a proof with
+      `invalid_credential_request` if it is `NONE`, and binds the credentials to the proven keys if it is `OPTIONAL`
+    - BREAKING: `CredentialDataProviderInput.subjectPublicKey` is nullable, `null` only for schemes with
+      `holderKeyBinding` set to `OPTIONAL` or `NONE`. `OpenId4VciServer` fails if the credential from the
+      `CredentialDataProviderFun` is bound to a holder key and should not be, or the other way round
 
 
 Release 10.0.0:
