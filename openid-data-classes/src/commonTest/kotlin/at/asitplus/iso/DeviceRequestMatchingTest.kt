@@ -634,6 +634,48 @@ val DeviceRequestMatchingTest by matrixSuite {
             result.isFailure shouldBe true
         }
 
+        "several documents for a document request" - {
+            val request = deviceRequest(
+                docRequest(GIVEN_NAME, requestInfo = DocRequestInfo(uniqueDocSetRequired = false)),
+                docRequest(BIRTH_DATE, docType = OTHER_DOC_TYPE, requestInfo = DocRequestInfo(uniqueDocSetRequired = true)),
+            )
+            val document = credential(GIVEN_NAME)
+            val uniqueDocument = credential(BIRTH_DATE, docType = OTHER_DOC_TYPE)
+            listOf(
+                Response("one document each is accepted", listOf(document, uniqueDocument), accepted = true),
+                Response(
+                    "several are accepted if a unique document set is not required",
+                    listOf(document, uniqueDocument, document, document),
+                    accepted = true
+                ),
+                Response(
+                    "several fail if a unique document set is required",
+                    listOf(document, uniqueDocument, uniqueDocument),
+                    accepted = false
+                ),
+                Response("several do not replace those of another request", listOf(document, document), accepted = false),
+                Response(
+                    "a further one that does not answer the request fails",
+                    listOf(document, uniqueDocument, credential(FAMILY_NAME)),
+                    accepted = false
+                ),
+            ).asData(nameFn = { it.name }) test { response ->
+                val result = request.checkAcceptedDocuments(response.documents)
+
+                result.isSuccess shouldBe response.accepted
+            }
+        }
+
+        test("many documents are assigned in reasonable time") {
+            val repeatable = DocRequestInfo(uniqueDocSetRequired = false)
+            val request = deviceRequest(*Array(12) { docRequest(GIVEN_NAME, requestInfo = repeatable) })
+            val documents = List(60) { credential(GIVEN_NAME) } + credential(FAMILY_NAME)
+
+            val result = request.checkAcceptedDocuments(documents)
+
+            result.isFailure shouldBe true
+        }
+
         test("a document answering no document request fails") {
             val request = deviceRequest(docRequest(GIVEN_NAME))
             val documents = listOf(credential(GIVEN_NAME), credential(FAMILY_NAME))

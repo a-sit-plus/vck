@@ -309,6 +309,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       subtype of the sealed `SessionTranscript`. Such a transcript was decoded as `SessionTranscript.Nfc` before, losing
       the tags of its handover, so that the device authentication over it failed. A handover that mixes tagged and
       untagged byte strings is rejected
+    - `DeviceRequest.checkAcceptedDocuments`, and with it `DcApiVerifier`, accepts several documents for a document
+      request whose `uniqueDocSetRequired` is `false` (9.2.4), as the holder already returns them
 
 
 Release 10.0.0:

@@ -128,17 +128,19 @@ fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
  * Fails unless [documents], e.g. the accepted ones of a response, satisfy this request, as a verifier checks it:
  * some document requests satisfy its use cases (a request without use cases requires every document request), as the
  * wallet has to submit them, see [checkUseCaseRequirements], and each of them is answered by its own document, see
- * [ItemsRequest.isAnsweredBy] (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1).
+ * [ItemsRequest.isAnsweredBy] (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1), or by several ones if its
+ * [DocRequestInfo.uniqueDocSetRequired] is `false`, e.g. for multiple diplomas (ibid., 10.2.4).
  *
  * Every document has to answer one of these document requests, as the mdoc has to, "For each satisfied UseCase, return
  * exactly one DocumentSet and for that DocumentSet return all the documents" (ibid., 10.2.8 step 4). So documents that
  * satisfy several document sets of one use case fail, e.g. a PID and an mDL for a use case that accepts either, as do
- * a second document of a requested docType and a document that answers no document request. Documents are assigned
- * regardless of their order, each to one document request, so two requests of one docType need two documents.
+ * a second document for a document request that does not allow several, and a document that answers no document
+ * request. Documents are assigned regardless of their order, each to one document request, so two requests of one
+ * docType need two documents.
  *
  * The search tries each choice of at most one document set per use case, at most the product of the number of
  * document sets plus one over the use cases, of which a `DeviceRequest` has few. For each it assigns the documents to
- * the document requests in polynomial time.
+ * the document requests in polynomial time, as the wallet chooses how many documents it returns.
  */
 fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): KmmResult<Unit> = catching {
     val useCases = requestedUseCases
@@ -146,15 +148,14 @@ fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): Km
         val itemsRequest = itemsRequest(id)
         documents.indices.filter { itemsRequest.isAnsweredBy(documents[it]) }
     }
-    // with as many submitted document requests as documents, assigning each its own document uses every document
     val satisfied = useCases.choices().any { submitted ->
-        submitted.size == documents.size &&
+        submitted.size <= documents.size &&
                 catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
-                answering.filterKeys { it in submitted }.hasDistinctAssignment()
+                isAnsweredByAll(documents.indices, answering.filterKeys { it in submitted })
     }
     require(satisfied) {
         "The ${documents.size} documents do not answer document requests that satisfy the use cases of " +
-                "${describe()}, one document each"
+                "${describe()}, one document each unless uniqueDocSetRequired is false"
     }
 }
 
@@ -193,6 +194,28 @@ private fun List<UseCase>.choices(): Sequence<Set<DocRequestId>> =
             sequenceOf(chosen) + useCase.docRequestIdSets().asSequence().map { set -> chosen + set }
         }
     }.filter { it.isNotEmpty() }
+
+/**
+ * Whether [documents] can be assigned to the submitted document requests, the keys of [answering], which has the
+ * documents that answer each: every document to one of them, and to each of them one document, or at least one if its
+ * [DocRequestInfo.uniqueDocSetRequired] is `false`.
+ *
+ * So each document request needs its own document, and each document that answers no document request accepting several
+ * needs its own document request. If both assignments exist on their own, one exists that is both, as in any bipartite
+ * graph (Mendelsohn-Dulmage theorem). Every document it leaves out answers a document request accepting several.
+ */
+private fun DeviceRequest.isAnsweredByAll(
+    documents: Iterable<Int>,
+    answering: Map<DocRequestId, List<Int>>,
+): Boolean {
+    val answeringRepeatable = answering
+        .filterKeys { itemsRequest(it).requestInfo?.uniqueDocSetRequired == false }
+        .values.flatten().toSet()
+    val answeredByOthers = (documents - answeringRepeatable).associateWith { document ->
+        answering.filterValues { document in it }.keys
+    }
+    return answering.hasDistinctAssignment() && answeredByOthers.hasDistinctAssignment()
+}
 
 /** Whether every key can be assigned one of its values that is assigned to no other key, by augmenting paths. */
 private fun <K : Any, V> Map<K, Collection<V>>.hasDistinctAssignment(): Boolean {

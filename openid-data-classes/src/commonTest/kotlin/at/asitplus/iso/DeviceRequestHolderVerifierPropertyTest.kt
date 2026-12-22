@@ -36,7 +36,10 @@ private val requestedAuthorityIndices = arbitrary {
     if (Arb.int(0..2).bind() == 0) subsetOf(authorities.indices.toList(), 1..2).bind() else setOf()
 }
 
-/** A request for one or two data elements, each with up to two alternative element sets, maybe of some issuers. */
+/**
+ * A request for one or two data elements, each with up to two alternative element sets, maybe of some issuers, and maybe
+ * accepting several documents.
+ */
 private val itemsRequests = arbitrary {
     val requested = subsetOf(names, 1..2).bind().toList()
     val alternatives = requested.mapNotNull { name ->
@@ -45,11 +48,14 @@ private val itemsRequests = arbitrary {
         }
     }
     val issuerIdentifiers = requestedAuthorityIndices.bind().map { authorities[it].copyOf() }
+    val uniqueDocSetRequired = Arb.element(listOf(null, true, false)).bind()
     ItemsRequest(
         docType = Arb.element(docTypes).bind(),
         namespaces = mapOf(NAMESPACE to ItemsRequestList(requested.map { SingleItemsRequest(it, false) })),
-        requestInfo = if (alternatives.isEmpty() && issuerIdentifiers.isEmpty()) null else DocRequestInfo(
+        requestInfo = if (alternatives.isEmpty() && issuerIdentifiers.isEmpty() && uniqueDocSetRequired == null) null
+        else DocRequestInfo(
             alternativeDataElements = alternatives.ifEmpty { null },
+            uniqueDocSetRequired = uniqueDocSetRequired,
             issuerIdentifiers = issuerIdentifiers.ifEmpty { null },
         ),
     )
@@ -131,31 +137,42 @@ private fun Scenario.answers(): List<Answer> =
 
 /**
  * Every submission the holder may make: document requests that satisfy the use cases, see
- * [DeviceRequest.checkUseCaseRequirements], each answered by a credential that matches it, in every combination of
- * such credentials.
+ * [DeviceRequest.checkUseCaseRequirements], each answered by a credential that matches it, or by all of them if it
+ * accepts several documents, in every combination of such answers.
  */
 private fun Scenario.holderSubmissions(): List<List<Answer>> {
     val answers = answers().groupBy { it.id }
     return request.docRequestIds.subsets()
         .filter { request.checkUseCaseRequirements(it.toSet()).isSuccess }
-        .flatMap { submitted -> submitted.map { answers[it].orEmpty() }.combinations() }
+        .flatMap { submitted ->
+            submitted.map { id ->
+                val matching = answers[id].orEmpty()
+                val all = if (request.acceptsSeveralDocuments(id) && matching.size > 1) listOf(matching) else listOf()
+                matching.map { listOf(it) } + all
+            }.combinations().map { it.flatten() }
+        }
 }
+
+private fun DeviceRequest.acceptsSeveralDocuments(id: DocRequestId) =
+    itemsRequest(id).requestInfo?.uniqueDocSetRequired == false
 
 /**
  * Whether [documents] answer the document requests of a submission the holder may make, see
- * [DeviceRequest.checkUseCaseRequirements], one document each, see [ItemsRequest.isAnsweredBy]: the brute force of
- * [DeviceRequest.checkAcceptedDocuments].
+ * [DeviceRequest.checkUseCaseRequirements], one document each, or several if it accepts them, see
+ * [ItemsRequest.isAnsweredBy]: the brute force of [DeviceRequest.checkAcceptedDocuments], trying every assignment of a
+ * document request to each document.
  */
 private fun DeviceRequest.isSubmissionAnsweredBy(documents: List<IsoMdocCredential>): Boolean =
     docRequestIds.subsets()
-        .filter { it.size == documents.size && checkUseCaseRequirements(it.toSet()).isSuccess }
+        .filter { checkUseCaseRequirements(it.toSet()).isSuccess }
         .any { submitted ->
-            submitted.permutations().any { ids -> ids.indices.all { itemsRequest(ids[it]).isAnsweredBy(documents[it]) } }
+            documents.map { submitted }.combinations().any { ids ->
+                ids.indices.all { itemsRequest(ids[it]).isAnsweredBy(documents[it]) } && submitted.all { id ->
+                    val count = ids.count { it == id }
+                    count == 1 || (count > 1 && acceptsSeveralDocuments(id))
+                }
+            }
         }
-
-private fun <T> List<T>.permutations(): List<List<T>> =
-    if (isEmpty()) listOf(listOf())
-    else indices.flatMap { index -> (take(index) + drop(index + 1)).permutations().map { listOf(get(index)) + it } }
 
 private fun <T> List<T>.subsets(): List<List<T>> =
     fold(listOf(listOf())) { subsets, element -> subsets + subsets.map { it + element } }
@@ -183,7 +200,7 @@ val DeviceRequestHolderVerifierPropertyTest by matrixSuite {
         }
     }
 
-    "the verifier accepts exactly the documents that answer a submission the holder may make, one document each" - {
+    "the verifier accepts exactly the documents that answer a submission the holder may make" - {
         property(scenarios, iterations = ITERATIONS) test { scenario ->
             val expected = scenario.request.isSubmissionAnsweredBy(scenario.documents)
 
