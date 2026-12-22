@@ -34,14 +34,21 @@ import kotlin.time.Instant
 sealed class CredentialToBeIssued {
     abstract val expiration: Instant
     abstract val scheme: CredentialScheme
-    abstract val subjectPublicKey: PublicKey
+
+    /**
+     * The holder key to bind the credential to. `null` issues it without one, which nothing protects from being copied:
+     * [IssuerAgent] does so only if the [CredentialScheme.holderKeyBinding] of [scheme] allows it.
+     */
+    abstract val subjectPublicKey: PublicKey?
     abstract val userInfo: OidcUserInfoExtended
 
     data class VcJwt(
+        /** The `credentialSubject`, whose `id` binds the credential if it is the `did:key` of [subjectPublicKey]. */
         val subject: JsonElement,
         override val expiration: Instant,
         override val scheme: VcJwtCredentialScheme,
-        override val subjectPublicKey: PublicKey,
+        /** The key [subject] identifies, or `null` for a VC-JWT without a holder key, i.e. with no `did:key` in `id`. */
+        override val subjectPublicKey: PublicKey?,
         override val userInfo: OidcUserInfoExtended,
     ) : CredentialToBeIssued()
 
@@ -49,7 +56,8 @@ sealed class CredentialToBeIssued {
         val claims: Collection<ClaimToBeIssued>,
         override val expiration: Instant,
         override val scheme: SdJwtCredentialScheme,
-        override val subjectPublicKey: PublicKey,
+        /** The key for the `cnf` claim, or `null` for an SD-JWT VC without `cnf` (SD-JWT VC, 2.2.2.3). */
+        override val subjectPublicKey: PublicKey?,
         override val userInfo: OidcUserInfoExtended,
         /** Implement to add type metadata field */
         val modifyHeader: JwsHeaderModifierFun<JwsHeaderSdJwtVc> = JwsHeaderModifierFun { it },
@@ -61,7 +69,8 @@ sealed class CredentialToBeIssued {
         /** The `validUntil` of the MSO, or the expiry of the certificate of the issuer, if that is earlier. */
         override val expiration: Instant,
         override val scheme: IsoMdocCredentialScheme,
-        override val subjectPublicKey: PublicKey,
+        /** The device key, or `null` for an mdoc without `deviceKeyInfo` (ISO/IEC FDIS 18013-5:2026, 11.4.2). */
+        override val subjectPublicKey: PublicKey?,
         override val userInfo: OidcUserInfoExtended,
         val revocationKind: RevocationList.Kind = RevocationList.Kind.STATUS_LIST,
         val digest: Digest = Digest.SHA256,
@@ -69,11 +78,15 @@ sealed class CredentialToBeIssued {
          * The data elements the holder may return signed or MACed by the device key, `null` for none. E.g. approving a
          * QES needs [at.asitplus.csc.bindings.QesApprovalBinding.DATA_ELEMENT_IDENTIFIER] of
          * [at.asitplus.csc.bindings.QesApprovalBinding.NAMESPACE]. Neither it nor its members may be empty, and a name
-         * space must be authorized either as a whole or by data element (ISO/IEC FDIS 18013-5:2026, 11.3.4).
+         * space must be authorized either as a whole or by data element (ISO/IEC FDIS 18013-5:2026, 11.3.4). They need a
+         * device key, i.e. a [subjectPublicKey].
          */
         val keyAuthorizations: KeyAuthorization? = null,
     ) : CredentialToBeIssued() {
         init {
+            require(keyAuthorizations == null || subjectPublicKey != null) {
+                "keyAuthorizations need a device key"
+            }
             keyAuthorizations?.run {
                 require(namespaces != null || dataElements != null) { "keyAuthorizations must not be empty" }
                 require(namespaces?.isEmpty() != true) { "The name spaces of keyAuthorizations must not be empty" }

@@ -65,12 +65,13 @@ object DummyOAuth2IssuerCredentialDataProvider : CredentialDataProviderFun {
     override suspend fun invoke(
         input: CredentialDataProviderInput,
     ): KmmResult<CredentialToBeIssued> = catching {
+        val subjectPublicKey = requireNotNull(input.subjectPublicKey) { "All credentials are bound to a holder key" }
         if (input.credentialScheme == ConstantIndex.AtomicAttribute2023)
-            getAtomic(input.userInfo, input.subjectPublicKey, input.credentialRepresentation, input.credentialScheme)
+            getAtomic(input.userInfo, subjectPublicKey, input.credentialRepresentation, input.credentialScheme)
         else if (input.credentialScheme.isoDocType == MDL_DOCTYPE)
-            getMdl(input.userInfo, input.subjectPublicKey, input.credentialScheme)
+            getMdl(input.userInfo, subjectPublicKey, input.credentialScheme)
         else if (input.credentialScheme.isoDocType == EU_PID_DOCTYPE || input.credentialScheme.vcType == "EuPid2023" || input.credentialScheme.sdJwtType == EU_PID_SD_JWT_VCT)
-            getEuPid(input.userInfo, input.subjectPublicKey, input.credentialRepresentation, input.credentialScheme)
+            getEuPid(input.userInfo, subjectPublicKey, input.credentialRepresentation, input.credentialScheme)
         else throw NotImplementedError()
     }
 

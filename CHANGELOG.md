@@ -338,6 +338,25 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
 - Add `requireHolderBinding` to `RequestedCredential`, `true` by default. If `false`, the DCQL query has
   `require_cryptographic_holder_binding` set to `false`, and `RequestedCredential.Mdoc.toDocRequest()` sets
   `nonKeyBoundSupported`, so that credentials not bound to a holder key are accepted as well
+- Issuing credentials without a holder key:
+    - Add `CredentialScheme.holderKeyBinding`: `REQUIRED` by default, `OPTIONAL`, or `NONE`. Type metadata documents set
+      it with `holderKeyBinding` (`required`, `optional`, `none`) in their `vck` extension, see
+      `SdJwtTypeMetadataVckExtensions`
+    - BREAKING: `subjectPublicKey` of `CredentialToBeIssued`, `Issuer.IssuedCredential`, and all of their subclasses is
+      nullable. Without it, `IssuerAgent` issues a non-key-bound mdoc (ISO/IEC FDIS 18013-5:2026, 11.4.2), an SD-JWT VC
+      without `cnf` and `sub`, whose `claims` must then contain no `cnf`, or a VC-JWT, whose `credentialSubject` must
+      then have no `did:key` as `id`, but only for a scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and
+      never for an mDL (12.3). With it, it fails for a scheme with `NONE`
+    - Fix: A VC-JWT whose `credentialSubject` has no `id` is encoded without `sub`, instead of with `"sub": null`, and
+      one without `sub` can be decoded (`VerifiableCredentialJws`)
+    - The metadata of `OpenId4VciServer` lists neither `cryptographic_binding_methods_supported` nor
+      `proof_types_supported` for a scheme with `holderKeyBinding` set to `NONE`, so that wallets send no proof
+    - `OpenId4VciServer` issues one credential without a holder key for a request without a proof, if the
+      `holderKeyBinding` of the scheme is `OPTIONAL` or `NONE`. It rejects a request with a proof with
+      `invalid_credential_request` if it is `NONE`, and binds the credentials to the proven keys if it is `OPTIONAL`
+    - BREAKING: `CredentialDataProviderInput.subjectPublicKey` is nullable, `null` only for schemes with
+      `holderKeyBinding` set to `OPTIONAL` or `NONE`. `OpenId4VciServer` fails if the credential from the
+      `CredentialDataProviderFun` is bound to a holder key and should not be, or the other way round
 
 
 Release 10.0.0:

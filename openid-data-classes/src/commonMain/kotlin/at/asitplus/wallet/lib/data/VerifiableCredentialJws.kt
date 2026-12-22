@@ -25,8 +25,9 @@ import kotlin.time.Instant
 data class VerifiableCredentialJws(
     @SerialName("vc")
     val vc: VerifiableCredential,
+    /** The `id` of the `credentialSubject`, absent if it has none (W3C VC Data Model 1.1, 6.3.1). */
     @SerialName("sub")
-    val subject: String?,
+    val subject: String? = null,
     @SerialName("nbf")
     @Serializable(with = InstantLongSerializer::class)
     val notBefore: Instant,

@@ -268,6 +268,14 @@ Code-defined ISO schemes can opt in too; otherwise relative paths are qualified 
 metadata claim paths must start at the root of the VC (e.g. `["credentialSubject", "given_name"]` or `["issuer"]`), and
 the derived scheme sets `vcJwtClaimPathsAreQualified`; otherwise relative paths are qualified with `credentialSubject`.
 
+Every scheme states with `CredentialScheme.holderKeyBinding` whether its credentials are bound to a holder key:
+`REQUIRED` by default, also for fallback schemes and for metadata documents without `holderKeyBinding` in their `vck`
+extension, or `OPTIONAL` or `NONE`. It applies to all representations.
+`IssuerAgent` enforces it for every credential, and `OpenId4VciServer` decides with it whether to list proof types in
+its metadata, and whether a credential request needs a proof, may have one, or must not have one. OpenID4VCI metadata
+can't express an optional proof (8.2), so an `OPTIONAL` binding is offered like a `REQUIRED` one: wallets following the
+metadata send a proof, and the server also accepts a request without one.
+
 `AttributeIndex` coordinates scheme lookup, resolving from its registered `schemeSet` first, then through the
 registries, then through a fallback scheme. `CredentialMetadataRegistry` is its extension boundary:
 

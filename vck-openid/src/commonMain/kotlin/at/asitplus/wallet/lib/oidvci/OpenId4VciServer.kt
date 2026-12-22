@@ -11,6 +11,7 @@ import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.JwtVcIssuerMetadata
 import at.asitplus.openid.OidcUserInfoExtended
 import at.asitplus.openid.OpenIdConstants
+import at.asitplus.signum.indispensable.PublicKey
 import at.asitplus.signum.indispensable.josef.JsonWebKeySet
 import at.asitplus.signum.indispensable.josef.JweEncrypted
 import at.asitplus.signum.indispensable.josef.JwsCompact
@@ -34,6 +35,7 @@ import at.asitplus.wallet.lib.oauth2.ValidatedAccessToken
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception.*
 import at.asitplus.wallet.lib.validation.KeyAttestationValidator
 import at.asitplus.wallet.lib.validation.StatusValidator
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import io.github.aakira.napier.Napier
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -113,13 +115,17 @@ class OpenId4VciServer @JvmOverloads constructor(
         data class Encrypted(val response: JweEncrypted) : CredentialResponse
     }
 
-    private val supportedCredentialConfigurations = credentialSchemes
-        .flatMap { credentialSchemeMapper.map(it).entries }
-        .associate {
-            it.key to it.value
-                .withSupportedSigningAlgorithms(cryptoAlgorithms.toSet())
-                .withSupportedProofTypes(proofValidator.validProofTypes())
+    /**
+     * Lists proof types for every credential that can be bound to a holder key, also if that is optional: the metadata
+     * can't express that, as wallets have to send a proof if there are any (OpenID4VCI 1.0, 8.2).
+     */
+    private val supportedCredentialConfigurations = credentialSchemes.flatMap { scheme ->
+        credentialSchemeMapper.map(scheme).map { (identifier, format) ->
+            val signedFormat = format.withSupportedSigningAlgorithms(cryptoAlgorithms.toSet())
+            identifier to if (scheme.holderKeyBinding == HolderKeyBinding.NONE) signedFormat
+            else signedFormat.withSupportedProofTypes(proofValidator.validProofTypes())
         }
+    }.toMap()
 
     /**
      * Send it converted with [toHttpResponse], which sends [response] as the JSON-serialized body, and [dpopNonce] in
@@ -218,7 +224,11 @@ class OpenId4VciServer @JvmOverloads constructor(
     /**
      * Verifies the [authorizationHeader] to contain a token from [authorizationService],
      * verifies the proof sent by the client (must contain a nonce sent from [authorizationService]),
-     * and issues credentials to the client by calling [credentialDataProvider].
+     * and issues credentials to the client by calling [credentialDataProvider], one for each key proven.
+     *
+     * Issues one credential without a holder key if the request contains no proof, and the
+     * [CredentialScheme.holderKeyBinding] of the requested credential is not [HolderKeyBinding.REQUIRED]. Fails for a
+     * request with a proof if it is [HolderKeyBinding.NONE].
      *
      * Send the result converted with [toHttpResponse].
      *
@@ -269,7 +279,7 @@ class OpenId4VciServer @JvmOverloads constructor(
         val userInfo = validated.userInfoExtended
             ?: loadUserInfo(authorizationHeader, requestInfo)
         val (scheme, representation) = request.extractCredentialRepresentation()
-        val responseParameters = proofValidator.validateProofExtractSubjectPublicKeys(request).map { subjectPublicKey ->
+        val responseParameters = request.holderKeys(scheme).map { subjectPublicKey ->
             issuer.issueCredential(
                 credentialDataProvider(
                     CredentialDataProviderInput(
@@ -280,6 +290,9 @@ class OpenId4VciServer @JvmOverloads constructor(
                     )
                 ).getOrElse {
                     throw CredentialRequestDenied("No credential from provider", it)
+                }.also {
+                    if ((it.subjectPublicKey == null) != (subjectPublicKey == null))
+                        throw CredentialRequestDenied("Holder key binding of credential from provider is not as requested")
                 }
             ).getOrElse {
                 throw CredentialRequestDenied("No credential from issuer", it)
@@ -289,6 +302,20 @@ class OpenId4VciServer @JvmOverloads constructor(
             Napier.v { "credential: issues $it" }
         }.toCredentialResponseParameters()
         encryptionService.encryptResponse(responseParameters, request)
+    }
+
+    /** The holder keys to issue credentials for, one for each: `null` for a credential without a holder key. */
+    private suspend fun CredentialRequestParameters.holderKeys(
+        scheme: CredentialScheme,
+    ): Collection<PublicKey?> = when {
+        scheme.holderKeyBinding == HolderKeyBinding.REQUIRED ->
+            proofValidator.validateProofExtractSubjectPublicKeys(this)
+
+        proofs == null -> listOf(null)
+        scheme.holderKeyBinding == HolderKeyBinding.NONE ->
+            throw InvalidCredentialRequest("proofs must not be set, as the credential is not bound to a holder key")
+
+        else -> proofValidator.validateProofExtractSubjectPublicKeys(this)
     }
 
     private suspend fun loadUserInfo(
