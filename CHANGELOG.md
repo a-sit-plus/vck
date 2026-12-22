@@ -287,6 +287,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - ML-DSA-44 is not supported: Signum decodes its keys as an unknown algorithm
 - ISO/IEC FDIS 18013-5:2026:
     - Fix: `IssuerAgent` issues mdocs with a `validUntil` without a fraction of seconds (11.3.4)
+    - Fix: `VerifiablePresentationFactory` leaves out `documents`, `zkDocuments` and the issuer-signed `nameSpaces` if
+      they are empty, instead of encoding an empty array or map, which the CDDL does not allow. `IssuerSigned`'s
+      `fromIssuerSignedItems` and `fromIssuerSignedLists` leave out name spaces without items
 
 
 Release 10.0.0:

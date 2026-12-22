@@ -40,6 +40,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -231,6 +232,19 @@ val VerifiablePresentationFactoryTest by matrixSuite {
                 ),
             ).getOrThrow().shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().apply {
                 disclosedIsoClaimNames(namespace) shouldBe setOf(CLAIM_GIVEN_NAME, CLAIM_PORTRAIT)
+            }
+        }
+
+        "iso createVerifiablePresentation leaves out empty documents and name spaces" {
+            val result = it.verifiablePresentationFactory.createVerifiablePresentation(
+                request = presentationRequest(),
+                credential = it.isoCredential,
+                disclosedAttributes = AllMandatoryClaimsMatchingResult,
+            ).getOrThrow()
+
+            result.shouldBeInstanceOf<CreatePresentationResult.DeviceResponse>().deviceResponse.apply {
+                zkDocuments.shouldBeNull()
+                documents.shouldNotBeNull().single().issuerSigned.namespaces.shouldBeNull()
             }
         }
 

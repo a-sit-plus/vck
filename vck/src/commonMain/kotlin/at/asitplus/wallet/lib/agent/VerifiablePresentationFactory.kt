@@ -210,7 +210,7 @@ class VerifiablePresentationFactory private constructor(
     ) = when (this) {
         AllMandatoryClaimsMatchingResult -> emptyList()
 
-        AllClaimsMatchingResult -> credential.issuerSigned.namespaces!!.entries.flatMap { namespace ->
+        AllClaimsMatchingResult -> credential.issuerSigned.namespaces.orEmpty().entries.flatMap { namespace ->
             namespace.value.entries.map { MdocClaimReference(namespace.key, it.value.elementIdentifier) }
         }
 
@@ -254,8 +254,9 @@ class VerifiablePresentationFactory private constructor(
         return CreatePresentationResult.DeviceResponse(
             deviceResponse = DeviceResponse(
                 parsedVersion = Version(1, 0),
-                documents = plainDocuments.toTypedArray(),
-                zkDocuments = zkDocuments.toTypedArray(),
+                // neither may be empty (ISO/IEC FDIS 18013-5:2026, 9.3)
+                documents = plainDocuments.takeIf { it.isNotEmpty() }?.toTypedArray(),
+                zkDocuments = zkDocuments.takeIf { it.isNotEmpty() }?.toTypedArray(),
                 status = 0u
             ),
         )

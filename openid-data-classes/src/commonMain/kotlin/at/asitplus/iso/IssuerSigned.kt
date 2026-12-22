@@ -46,15 +46,17 @@ data class IssuerSigned private constructor(
          * IssuerSignedItemBytes = #6.24(bstr .cbor IssuerSignedItem)
          * ```
          *
+         * Neither may be empty, so name spaces without items are left out, and [namespaces] is `null` without any.
+         *
          * See ISO/IEC 18013-5:2021, 8.3.2.1.2.2 Device retrieval mdoc response
          */
         fun fromIssuerSignedItems(
             namespacedItems: Map<String, List<IssuerSignedItem>>,
             issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
-            namespaces = namespacedItems.map { (namespace, value) ->
+            namespaces = namespacedItems.filterValues { it.isNotEmpty() }.map { (namespace, value) ->
                 namespace to IssuerSignedList.fromIssuerSignedItems(value, namespace)
-            }.toMap(),
+            }.toMap().ifEmpty { null },
             issuerAuth = issuerAuth,
         )
 
@@ -67,7 +69,7 @@ data class IssuerSigned private constructor(
             namespacedItems: Map<String, IssuerSignedList>,
             issuerAuth: CoseSign1<CoseHeaderMdoc, MobileSecurityObject>,
         ): IssuerSigned = IssuerSigned(
-            namespaces = namespacedItems,
+            namespaces = namespacedItems.filterValues { it.entries.isNotEmpty() }.ifEmpty { null },
             issuerAuth = issuerAuth,
         )
     }
