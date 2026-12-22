@@ -581,6 +581,22 @@ val CredentialValidatorTest by matrixSuite {
             validUntil shouldBe listOf(notAfter - 1.days, notAfter)
         }
 
+        "no mdoc is issued with a certificate that is" - {
+            listOf("expired" to -(2.days), "not yet valid" to 1.days).asData(nameFn = { it.first }) test { (_, start) ->
+                val issuance = issuance()
+                val issuer = IssuerAgent(
+                    keyMaterial = issuance.issuerCa.issue(validFrom = Clock.System.now() + start, validity = 1.days),
+                    identifier = "https://issuer.example.com/".toUri(),
+                )
+                val credential = DummyCredentialDataProvider
+                    .getCredential(issuance.holderKey.publicKey, scheme, CredentialRepresentation.ISO_MDOC).getOrThrow()
+
+                val result = issuer.issueCredential(credential)
+
+                result.exceptionOrNull().shouldBeInstanceOf<IllegalArgumentException>()
+            }
+        }
+
         "an issued MSO contains the key authorizations" {
             val issuance = issuance()
             val keyAuthorizations = KeyAuthorization(dataElements = mapOf("org.example" to arrayOf("a")))
@@ -616,11 +632,20 @@ val CredentialValidatorTest by matrixSuite {
             result.checks.issuerTrust.outcome shouldBe Passed
         }
 
+        suspend fun Issuance.mdocSignedBeforeItsCertificate() = CredentialValidationInput.IsoMdoc(
+            coseCompliantSerializer.encodeToByteArray(
+                issueMdocWithMso {
+                    val signed = it.validityInfo.signed - issuerCertificateValidity - 1.days
+                    it.copy(validityInfo = it.validityInfo.copy(signed = signed))
+                }
+            )
+        )
+
         "an MSO signed before the signing certificate was valid is not trusted" {
             val issuance = issuance()
-            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+            val issued = issuance.mdocSignedBeforeItsCertificate()
 
-            val result = issuance.validator().validate(issued.input(), strictPolicy)
+            val result = issuance.validator().validate(issued, strictPolicy)
 
             result.report.decision shouldBe REJECTED
             result.checks.issuerTrust.outcome.shouldBeInstanceOf<Failed>()
@@ -628,10 +653,10 @@ val CredentialValidatorTest by matrixSuite {
 
         "the signing date does not matter if issuer trust is not required" {
             val issuance = issuance()
-            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+            val issued = issuance.mdocSignedBeforeItsCertificate()
 
             val result = issuance.validator().validate(
-                issued.input(), strictPolicy.copy(trust = TrustPolicy.IntegrityOnly)
+                issued, strictPolicy.copy(trust = TrustPolicy.IntegrityOnly)
             )
 
             result.checks.issuerTrust.outcome shouldBe NotApplicable

@@ -204,11 +204,17 @@ class IssuerAgent constructor(
         credential: CredentialToBeIssued.Iso,
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
+        val certificate = keyMaterial.getCertificate()?.tbsCertificate
+        // "the 'signed' date is within the validity period of the certificate" (ISO/IEC FDIS 18013-5:2026, 11.8.1)
+        require(certificate == null || issuanceDate in certificate.validFrom..certificate.validUntil) {
+            "Can not sign at $issuanceDate with a certificate valid from ${certificate?.validFrom} " +
+                    "until ${certificate?.validUntil}"
+        }
         // "shall not use fractions of seconds", and be "equal or earlier than the value of the notAfter element in the
         // leaf certificate" (ISO/IEC FDIS 18013-5:2026, 11.3.4)
         val expirationDate = listOfNotNull(
             credential.expiration,
-            keyMaterial.getCertificate()?.tbsCertificate?.validUntil,
+            certificate?.validUntil,
         ).min().truncateToSeconds()
         val coseKey = catching { credential.subjectPublicKey.coseKey }
             .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
