@@ -13,7 +13,8 @@ import kotlin.time.Instant
 /**
  * Decodes the item at the position of this decoder as a [CborRaw], byte-exact and with its tags.
  *
- * Serializers that read a map whose entries may come in any order (e.g. an [IssuerSignedItem]) read the item like
+ * Serializers that read a map whose entries depend on each other (e.g. the parameters of a ZK system, see
+ * [ZkSystemSpecSerializer]) read the item like
  * this instead of element by element, because [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] requires a serializer to call
  * `decodeElementIndex` before reading an element.
  *

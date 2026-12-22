@@ -4,6 +4,7 @@ import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.ByteString
 
 /**
@@ -11,7 +12,12 @@ import kotlinx.serialization.cbor.ByteString
  *
  * Equal items have equal fields, the [elementValue] compared by its encoding ([CborRaw.equals]): the same value in
  * another encoding makes other `IssuerSignedItemBytes`, and so another digest.
+ *
+ * Serializes with [at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer] only, which keeps the
+ * [elementValue] byte for byte, and accepts the entries in any order. To keep the bytes of a received item, e.g. for its
+ * digest, decode it within an [IssuerSignedList].
  */
+@Serializable
 data class IssuerSignedItem(
     @SerialName(PROP_DIGEST_ID)
     val digestId: UInt,
@@ -22,6 +28,7 @@ data class IssuerSignedItem(
     override val elementIdentifier: String,
     /** The data element value as encoded, see [Item.elementValue]. */
     @SerialName(PROP_ELEMENT_VALUE)
+    @Serializable(with = CborRaw.InlineSerializer::class)
     override val elementValue: CborRaw,
 ) : Item {
 

@@ -354,6 +354,12 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `NamespacedDeviceNameSpacesSerializer`, which only passed the namespace down
     - Add `ValueDigest.fromIssuerSignedItem(value, digest)` and `IssuerSignedList.fromIssuerSignedItems(items)`, and
       deprecate the overloads that take a namespace, which is no longer needed
+    - `IssuerSignedItem` and `ZkSignedItem` are `@Serializable`, with serializers generated from their annotations.
+      Deprecate `IssuerSignedItemSerializer` and `ZkSignedItemSerializer`, to be removed in 12.0; use
+      `IssuerSignedItem.serializer()` and `ZkSignedItem.serializer()`. The wire format does not change
+    - Fix: An `IssuerSignedItem` with a `digestID` beyond the range of `UInt` is rejected, where it was truncated, e.g.
+      2^32 to 0. An item without a required entry fails with a `MissingFieldException` (a `SerializationException`)
+      instead of an `IllegalArgumentException`
 
 
 Release 10.0.0:

@@ -14,7 +14,6 @@ import at.asitplus.iso.ElementValue
 import at.asitplus.iso.IssuerAuthSerializer
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.iso.IssuerSignedItemSerializer
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.MobileSecurityObject
@@ -274,7 +273,7 @@ private fun issuerSignedItem() = generateSequence {
 }.first { item ->
     // Exclude accidental tag bytes in the unwrapped data before testing the added tag.
     val serialized = coseCompliantSerializer.encodeToByteArray(
-        IssuerSignedItemSerializer, item
+        IssuerSignedItem.serializer(), item
     )
     !serialized.encodeToString(Base16(true)).contains("D818")
 }

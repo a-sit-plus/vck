@@ -55,11 +55,11 @@ val IssuerSignedItemSerializerTest by matrixSuite {
                 )
 
                 val serialized = coseCompliantSerializer
-                    .encodeToHexString(IssuerSignedItemSerializer, item)
+                    .encodeToHexString(IssuerSignedItem.serializer(), item)
 
                 serialized shouldContain "elementValue".toHex() + value.encoded.toHexString()
                 coseCompliantSerializer
-                    .decodeFromHexString(IssuerSignedItemSerializer, serialized)
+                    .decodeFromHexString(IssuerSignedItem.serializer(), serialized)
                     .shouldBe(item)
             }
         }
@@ -73,12 +73,12 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             )
 
             val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer, item)
+                .encodeToHexString(IssuerSignedItem.serializer(), item)
 
             //                                                   tag(0)  text(20)
             serialized shouldContain "elementValue".toHex() + "c0" + "74"
             coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer, serialized)
+                .decodeFromHexString(IssuerSignedItem.serializer(), serialized)
                 .shouldBe(item)
         }
 
@@ -91,9 +91,9 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             )
 
             val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer, item)
+                .encodeToHexString(IssuerSignedItem.serializer(), item)
             val parsed = coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer, serialized)
+                .decodeFromHexString(IssuerSignedItem.serializer(), serialized)
 
             //                                                   tag(1004)  text(10)
             serialized shouldContain "elementValue".toHex() + "d903ec" + "6a"
@@ -113,9 +113,9 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             )
 
             val serialized = coseCompliantSerializer
-                .encodeToHexString(IssuerSignedItemSerializer, item)
+                .encodeToHexString(IssuerSignedItem.serializer(), item)
             val parsed = coseCompliantSerializer
-                .decodeFromHexString(IssuerSignedItemSerializer, serialized)
+                .decodeFromHexString(IssuerSignedItem.serializer(), serialized)
 
             //                                                   tag(1004)  text(10)
             serialized shouldContain "elementValue".toHex() + "d903ec" + "6a"
@@ -131,7 +131,7 @@ val IssuerSignedItemSerializerTest by matrixSuite {
             )
 
             val parsed = coseCompliantSerializer
-                .decodeFromByteArray(IssuerSignedItemSerializer, serialized)
+                .decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
 
             parsed.elementValue shouldBe ElementValue.text("1990-01-01")
             parsed.decodeElementValueOrNull(FullDateSerializer) shouldBe null
@@ -148,7 +148,7 @@ val IssuerSignedItemSerializerTest by matrixSuite {
                 ValueFirstIssuerSignedItem(value, it.elementId, random, digestId.toLong()),
             )
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItemSerializer, serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
 
             parsed shouldBe IssuerSignedItem(digestId, random, it.elementId, ElementValue.of(value, RegisteredValue.serializer()))
             parsed.decodeElementValue(RegisteredValue.serializer()) shouldBe value
@@ -162,9 +162,9 @@ val IssuerSignedItemSerializerTest by matrixSuite {
                 elementValue = ElementValue.of(RegisteredValue(uuid4().toString(), 1), RegisteredValue.serializer()),
             )
             val serialized = coseCompliantSerializer
-                .encodeToByteArray(IssuerSignedItemSerializer, item)
+                .encodeToByteArray(IssuerSignedItem.serializer(), item)
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItemSerializer, serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
 
             parsed shouldBe item
         }
@@ -184,13 +184,53 @@ val IssuerSignedItemSerializerTest by matrixSuite {
                 )
 
                 val parsed = coseCompliantSerializer
-                    .decodeFromByteArray(IssuerSignedItemSerializer, serialized)
+                    .decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
 
                 parsed.elementValue.encoded.toHexString() shouldBe valueHex
                 coseCompliantSerializer
-                    .encodeToByteArray(IssuerSignedItemSerializer, parsed)
+                    .encodeToByteArray(IssuerSignedItem.serializer(), parsed)
                     .shouldBe(serialized)
             }
+        }
+
+        test("a digestID up to the largest UInt is an unsigned integer") {
+            val item = IssuerSignedItem(UInt.MAX_VALUE, Random.nextBytes(16), it.elementId, ElementValue.integer(1L))
+
+            val serialized = coseCompliantSerializer.encodeToHexString(IssuerSignedItem.serializer(), item)
+
+            //                                         uint(4294967295)
+            serialized shouldContain "digestID".toHex() + "1affffffff"
+            coseCompliantSerializer.decodeFromHexString(IssuerSignedItem.serializer(), serialized) shouldBe item
+        }
+
+        test("a digestID beyond UInt is rejected, not truncated") {
+            val serialized = cborMap(
+                //                     uint(4294967296)
+                cbor(PROP_DIGEST_ID) to "1b0000000100000000".hexToByteArray(),
+                cbor(PROP_RANDOM) to cbor(Random.nextBytes(16)),
+                cbor(PROP_ELEMENT_ID) to cbor(it.elementId),
+                cbor(PROP_ELEMENT_VALUE) to cbor(1),
+            )
+
+            val result = catchingUnwrapped {
+                coseCompliantSerializer.decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
+            }
+
+            result.exceptionOrNull().shouldBeInstanceOf<SerializationException>()
+        }
+
+        test("an item without digestID is rejected") {
+            val serialized = cborMap(
+                cbor(PROP_RANDOM) to cbor(Random.nextBytes(16)),
+                cbor(PROP_ELEMENT_ID) to cbor(it.elementId),
+                cbor(PROP_ELEMENT_VALUE) to cbor(1),
+            )
+
+            val result = catchingUnwrapped {
+                coseCompliantSerializer.decodeFromByteArray(IssuerSignedItem.serializer(), serialized)
+            }
+
+            result.exceptionOrNull().shouldBeInstanceOf<SerializationException>()
         }
 
         test("decodeElementValue ignores a tag the serializer does not declare") {

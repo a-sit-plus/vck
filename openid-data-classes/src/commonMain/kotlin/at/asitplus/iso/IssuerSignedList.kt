@@ -53,6 +53,6 @@ data class IssuerSignedList(
         fun fromIssuerSignedItems(items: List<IssuerSignedItem>, namespace: String) = fromIssuerSignedItems(items)
 
         private fun IssuerSignedItem.serialize(): ByteArray =
-            coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer, this)
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedItem.serializer(), this)
     }
 }

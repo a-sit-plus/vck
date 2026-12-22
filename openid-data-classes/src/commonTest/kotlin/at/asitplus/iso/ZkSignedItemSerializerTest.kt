@@ -25,9 +25,9 @@ val ZkSignedItemSerializerTest by matrixSuite {
                     RegisteredValue.serializer()
                 ),
             )
-            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItemSerializer, item)
+            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItem.serializer(), item)
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer, serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
             parsed shouldBe item
         }
@@ -39,7 +39,7 @@ val ZkSignedItemSerializerTest by matrixSuite {
                 ValueFirstZkSignedItem(value, it.elementId),
             )
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer, serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
             parsed shouldBe ZkSignedItem(it.elementId, ElementValue.of(value, RegisteredValue.serializer()))
             parsed.decodeElementValue(RegisteredValue.serializer()) shouldBe value
@@ -47,9 +47,9 @@ val ZkSignedItemSerializerTest by matrixSuite {
 
         test("deserialization with a text value") {
             val item = ZkSignedItem(elementIdentifier = it.elementId, elementValue = ElementValue.text(uuid4().toString()))
-            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItemSerializer, item)
+            val serialized = coseCompliantSerializer.encodeToByteArray(ZkSignedItem.serializer(), item)
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer, serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
             parsed shouldBe item
         }
@@ -61,9 +61,9 @@ val ZkSignedItemSerializerTest by matrixSuite {
                 cbor(ZkSignedItem.PROP_ELEMENT_VALUE) to byteArrayOf(0xd8.toByte(), 0x20, 0x78, 0x01, 0x61),
             )
 
-            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItemSerializer, serialized)
+            val parsed = coseCompliantSerializer.decodeFromByteArray(ZkSignedItem.serializer(), serialized)
 
-            coseCompliantSerializer.encodeToByteArray(ZkSignedItemSerializer, parsed) shouldBe serialized
+            coseCompliantSerializer.encodeToByteArray(ZkSignedItem.serializer(), parsed) shouldBe serialized
         }
     }
 }

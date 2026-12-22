@@ -79,7 +79,7 @@ object IssuerSignedListSerializer : KSerializer<IssuerSignedList> {
     }
 
     private fun IssuerSignedItem.serialize(): ByteArray =
-        coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer, this)
+        coseCompliantSerializer.encodeToByteArray(IssuerSignedItem.serializer(), this)
 
     override fun deserialize(decoder: Decoder): IssuerSignedList {
         val entries = mutableListOf<ByteStringWrapper<IssuerSignedItem>>()
@@ -91,7 +91,7 @@ object IssuerSignedListSerializer : KSerializer<IssuerSignedList> {
                 }
                 val readBytes = decoder.decodeSerializableValue(ByteArraySerializer())
                 entries += ByteStringWrapper(
-                    IssuerSignedItemSerializer.deserialize(CborRaw.deserialize(readBytes)),
+                    CborRaw.deserialize(readBytes).decodeAs(IssuerSignedItem.serializer()),
                     readBytes
                 )
             }

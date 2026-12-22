@@ -63,6 +63,6 @@ data class ValueDigest(
         ): ValueDigest = fromIssuerSignedItem(value, digest)
 
         private fun IssuerSignedItem.serialize(): ByteArray =
-            coseCompliantSerializer.encodeToByteArray(IssuerSignedItemSerializer, this)
+            coseCompliantSerializer.encodeToByteArray(IssuerSignedItem.serializer(), this)
     }
 }

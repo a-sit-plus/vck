@@ -9,7 +9,6 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.Document
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.iso.IssuerSignedItemSerializer
 import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.iso.ValidityInfo
 import at.asitplus.iso.ValueDigest
@@ -97,7 +96,7 @@ val DocumentSerializationTest by matrixSuite {
             val serialized = coseCompliantSerializer.encodeToHexString(doc).apply {
                 shouldNotContain("d903ec")
                 val itemSerialized = coseCompliantSerializer.encodeToByteArray(
-                    IssuerSignedItemSerializer, item
+                    IssuerSignedItem.serializer(), item
                 )
                 val itemBytes = coseCompliantSerializer.encodeToByteArray(ByteArraySerializer(), itemSerialized)
                 shouldContain( // inside the document

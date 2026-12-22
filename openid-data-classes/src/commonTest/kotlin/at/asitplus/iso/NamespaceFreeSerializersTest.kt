@@ -27,7 +27,7 @@ val NamespaceFreeSerializersTest by matrixSuite {
             cbor(PROP_RANDOM) to cbor(Random.nextBytes(16)),
             cbor(PROP_ELEMENT_ID) to cbor(elementIdentifier),
             cbor(PROP_ELEMENT_VALUE) to cbor(value),
-        ).let { ByteStringWrapper(IssuerSignedItemSerializer.deserialize(CborRaw.deserialize(it)), it) }
+        ).let { ByteStringWrapper(CborRaw.deserialize(it).decodeAs(IssuerSignedItem.serializer()), it) }
         val namespaces = mapOf(
             "org.example.one" to IssuerSignedList(listOf(receivedItem("a", "1"), receivedItem("b", "2"))),
             "org.example.two" to IssuerSignedList(listOf(receivedItem("a", "3"))),
