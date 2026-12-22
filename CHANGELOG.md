@@ -293,6 +293,7 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: `portrait_capture_date` of an mDL is a `tdate`: `MobileDrivingLicence.portraitImageTimestamp` is an
       `Instant` instead of a `LocalDate`. The data element of mDLs issued with a full-date is still decoded, as a
       `LocalDate`
+    - Fix: `KeyAuthorization` compares the content of `dataElements`, so that a decoded one equals the encoded one
 
 
 Release 10.0.0:

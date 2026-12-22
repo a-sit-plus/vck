@@ -24,13 +24,16 @@ data class KeyAuthorization(
             if (other.namespaces == null) return false
             if (!namespaces.contentEquals(other.namespaces)) return false
         } else if (other.namespaces != null) return false
-        return dataElements == other.dataElements
+        return dataElements.comparable() == other.dataElements.comparable()
     }
 
     override fun hashCode(): Int {
         var result = namespaces?.contentHashCode() ?: 0
-        result = 31 * result + (dataElements?.hashCode() ?: 0)
+        result = 31 * result + dataElements.comparable().hashCode()
         return result
     }
+
+    /** Arrays are only equal if they are the same instance, lists if they have the same content. */
+    private fun Map<String, Array<String>>?.comparable() = this?.mapValues { it.value.toList() }
 
 }
