@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.validation
 
 import at.asitplus.catching
 import at.asitplus.iso.IssuerSigned
+import at.asitplus.iso.MobileSecurityObject
 import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.holderKey
 import at.asitplus.wallet.lib.agent.isHolderBound
@@ -9,6 +10,7 @@ import at.asitplus.wallet.lib.agent.validation.TimeScope
 import at.asitplus.wallet.lib.data.rfc.tokenStatusList.TokenStatusInfo
 import at.asitplus.wallet.lib.validation.CheckOutcome.Failed
 import at.asitplus.wallet.lib.validation.CheckOutcome.Passed
+import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import kotlinx.serialization.decodeFromByteArray
 
 /**
@@ -50,7 +52,10 @@ internal suspend fun evaluateIssuerSigned(
     return FormatEvaluation.Evaluated(
         credentialIdentifier = mso.docType,
         certificateChain = signature.certificateChain,
-        semantics = expectedIdentifier(context.expectedCredentialIdentifier, listOf(mso.docType)),
+        semantics = semanticsOf(
+            expectedIdentifier(context.expectedCredentialIdentifier, listOf(mso.docType)),
+            mso.checkKeyBoundIfMdl(),
+        ),
         disclosedItems = validateIssuerSignedItems(issuerSigned, mso),
         holderBinding = holderBinding.check(context, mso.holderKey(), mso.isHolderBound()),
         timeliness = mso.validityPeriod.timeliness(timeScope),
@@ -58,3 +63,8 @@ internal suspend fun evaluateIssuerSigned(
         credential = ValidatedCredential.IsoMdoc(issuerSigned),
     )
 }
+
+/** "An mDL shall be a key-bound mdoc", whatever the policy or the request require (ISO/IEC FDIS 18013-5:2026, 12.3). */
+private fun MobileSecurityObject.checkKeyBoundIfMdl(): CheckOutcome =
+    if (docType != MDL_DOCTYPE || isHolderBound()) Passed
+    else Failed(IllegalArgumentException("The mDL is not bound to a device key"))

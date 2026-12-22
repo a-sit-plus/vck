@@ -325,6 +325,7 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `DCQLQuery.toIso180137AnnexCDeviceRequest` sets it for `require_cryptographic_holder_binding` set to `false`
     - `Holder` presents a non-key-bound mdoc without `deviceSigned` (9.3.3). Like for an SD-JWT VC without `cnf`, this
       fails for transaction data naming its credential query, and also if a ZK proof is required
+    - `CredentialValidator` rejects an mDL that is not key-bound, whatever the policy or the request require (12.3)
     - BREAKING: `IssuerAgent` issues mdocs with a `validUntil` not later than the expiry of its signing certificate
       (11.3.4), even if `CredentialToBeIssued.Iso.expiration` is later. The certificate of
       `EphemeralKeyWithSelfSignedCert` is only valid for 30 seconds by default, see its `lifetimeInSeconds`

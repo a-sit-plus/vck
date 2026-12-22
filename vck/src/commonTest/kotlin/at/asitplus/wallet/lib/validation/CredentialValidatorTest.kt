@@ -61,6 +61,7 @@ import at.asitplus.wallet.lib.validation.ValidationDecision.ACCEPTED
 import at.asitplus.wallet.lib.validation.ValidationDecision.REJECTED
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadata
 import at.asitplus.wallet.sdjwt.SdJwtVcType
+import at.asitplus.wallet.mdl.MDL_DOCTYPE
 import com.benasher44.uuid.uuid4
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -621,6 +622,23 @@ val CredentialValidatorTest by matrixSuite {
                 issuerAuth.payload.shouldNotBeNull().deviceKeyInfo.shouldBeNull()
                 this shouldBe issuerSigned
             }
+        }
+
+        "an mDL is only valid if it is key-bound, also if no holder binding is required" - {
+            listOf(true to Passed::class, false to Failed::class)
+                .asData(nameFn = { "keyBound=${it.first}" }) test { (keyBound, expected) ->
+                    val issuance = issuance()
+                    val mdl = issuance.issueMdocWithMso {
+                        it.copy(docType = MDL_DOCTYPE, deviceKeyInfo = it.deviceKeyInfo.takeIf { keyBound })
+                    }
+                    val policy = strictPolicy.copy(holderBinding = HolderBindingPolicy.None)
+
+                    val result = issuance.validator().validate(
+                        CredentialValidationInput.IsoMdoc(coseCompliantSerializer.encodeToByteArray(mdl)), policy
+                    )
+
+                    result.checks.semantics::class shouldBe expected
+                }
         }
 
         "an MSO signed while the signing certificate was valid is trusted" {
