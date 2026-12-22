@@ -314,7 +314,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: Decode non-key-bound mdocs (11.4.2): `MobileSecurityObject.deviceKeyInfo` and `Document.deviceSigned`
       are nullable. Like an SD-JWT VC without `cnf`, such an mdoc is not holder-bound (`StoreEntry.isHolderBound()`):
       `HolderBindingPolicy.RequireNoKey` accepts it, `RequireExpectedKey` rejects it, and DCQL queries requiring
-      cryptographic holder binding do not match it. A `Document` without device authentication is rejected
+      cryptographic holder binding do not match it
+    - `CredentialValidator` accepts a `Document` of a non-key-bound mdoc without device authentication if the request
+      requires no holder binding, i.e. for a DCQL query with `require_cryptographic_holder_binding` set to `false`, or
+      with the new parameter `requireHolderBinding` of `PresentationContext.forMdoc`. A key-bound mdoc always needs its
+      device authentication (9.3.3)
 
 
 Release 10.0.0:

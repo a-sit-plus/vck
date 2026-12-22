@@ -53,7 +53,11 @@ data class PresentationContext @JvmOverloads constructor(
     /** The transport-specific session transcript, required for mdoc device authentication. */
     val sessionTranscript: SessionTranscript? = null,
     val transactionData: List<TransactionDataBase64Url>? = null,
-    /** Whether the request requires a holder proof, i.e. DCQL `require_cryptographic_holder_binding`. */
+    /**
+     * Whether the request requires a holder proof, i.e. DCQL `require_cryptographic_holder_binding`, or, for mdocs, no
+     * `nonKeyBoundSupported` (ISO/IEC FDIS 18013-5:2026, 9.2.4). If not, a non-key-bound mdoc is accepted without
+     * device authentication, but a key-bound one is not.
+     */
     val requireHolderBinding: Boolean = true,
     /**
      * The mdoc reader's ephemeral private key `EReaderKey.Priv` of the session of [sessionTranscript], required for
@@ -77,15 +81,18 @@ data class PresentationContext @JvmOverloads constructor(
          *
          * @param eReaderKey the reader's ephemeral private key of the session, to verify documents authenticated with a
          * `deviceMac`
+         * @param requireHolderBinding whether to reject non-key-bound mdocs, which nothing protects from being cloned
          */
         @JvmOverloads
         fun forMdoc(
             sessionTranscript: SessionTranscript,
             eReaderKey: KeyAgreementPrivateValue.ECDH? = null,
+            requireHolderBinding: Boolean = true,
         ) = PresentationContext(
             challenge = "",
             audience = "",
             sessionTranscript = sessionTranscript,
+            requireHolderBinding = requireHolderBinding,
             eReaderKey = eReaderKey,
         )
     }
