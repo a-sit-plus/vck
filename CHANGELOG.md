@@ -342,6 +342,10 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Add `CredentialScheme.holderKeyBinding`: `REQUIRED` by default, `OPTIONAL`, or `NONE`. Type metadata documents set
       it with `holderKeyBinding` (`required`, `optional`, `none`) in their `vck` extension, see
       `SdJwtTypeMetadataVckExtensions`
+    - BREAKING: `subjectPublicKey` of `CredentialToBeIssued`, `CredentialToBeIssued.Iso`, `Issuer.IssuedCredential` and
+      `Issuer.IssuedCredential.Iso` is nullable. Without it, `IssuerAgent` issues a non-key-bound mdoc (ISO/IEC FDIS
+      18013-5:2026, 11.4.2), but only for a scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and never for an
+      mDL (12.3). With it, it fails for a scheme with `NONE`
 
 
 Release 10.0.0:

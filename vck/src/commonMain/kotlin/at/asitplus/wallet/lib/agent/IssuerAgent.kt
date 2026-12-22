@@ -46,6 +46,8 @@ import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtExt
 import at.asitplus.wallet.lib.jws.SignJwtExtFun
 import at.asitplus.wallet.lib.jws.SignJwtFun
+import at.asitplus.wallet.mdl.MDL_DOCTYPE
+import at.asitplus.wallet.sdjwt.HolderKeyBinding
 import com.benasher44.uuid.uuid4
 import io.github.aakira.napier.Napier
 import io.github.z4kn4fein.semver.Version
@@ -204,6 +206,11 @@ class IssuerAgent constructor(
         credential: CredentialToBeIssued.Iso,
         issuanceDate: Instant,
     ): Issuer.IssuedCredential {
+        credential.requireHolderKeyBindingOfScheme()
+        // "An mDL shall be a key-bound mdoc" (ISO/IEC FDIS 18013-5:2026, 12.3)
+        require(credential.scheme.isoDocType != MDL_DOCTYPE || credential.subjectPublicKey != null) {
+            "An mDL has to be bound to a device key"
+        }
         val certificate = keyMaterial.getCertificate()?.tbsCertificate
         // "the 'signed' date is within the validity period of the certificate" (ISO/IEC FDIS 18013-5:2026, 11.8.1)
         require(certificate == null || issuanceDate in certificate.validFrom..certificate.validUntil) {
@@ -216,9 +223,11 @@ class IssuerAgent constructor(
             credential.expiration,
             certificate?.validUntil,
         ).min().truncateToSeconds()
-        val coseKey = catching { credential.subjectPublicKey.coseKey }
-            .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
-        val deviceKeyInfo = DeviceKeyInfo(coseKey, credential.keyAuthorizations)
+        val deviceKeyInfo = credential.subjectPublicKey?.let { subjectPublicKey ->
+            val coseKey = catching { subjectPublicKey.coseKey }
+                .getOrElse { throw IllegalStateException("Could not create subject COSE key", it) }
+            DeviceKeyInfo(coseKey, credential.keyAuthorizations)
+        }
         val mso = MobileSecurityObject(
             parsedVersion = Version(1, 0),
             digest = credential.digest,
@@ -344,6 +353,13 @@ class IssuerAgent constructor(
         expiration = expirationDate,
         jwtId = id
     )
+}
+
+/** Fails if the credential is bound to a holder key, or is not, against the [HolderKeyBinding] of its scheme. */
+private fun CredentialToBeIssued.requireHolderKeyBindingOfScheme() = when (scheme.holderKeyBinding) {
+    HolderKeyBinding.REQUIRED -> require(subjectPublicKey != null) { "The credential has to be bound to a holder key" }
+    HolderKeyBinding.OPTIONAL -> Unit
+    HolderKeyBinding.NONE -> require(subjectPublicKey == null) { "The credential must not be bound to a holder key" }
 }
 
 /** Identifies the credential without logging its claims or the holder's key. */

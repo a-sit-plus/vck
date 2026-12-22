@@ -30,7 +30,9 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
      */
     sealed class IssuedCredential {
         abstract val scheme: CredentialScheme
-        abstract val subjectPublicKey: PublicKey
+
+        /** The holder key the credential is bound to, `null` if it is bound to none. */
+        abstract val subjectPublicKey: PublicKey?
         abstract val userInfo: OidcUserInfoExtended
 
         /**
@@ -61,7 +63,7 @@ interface Issuer : ReferencedTokenIssuer<CredentialToBeIssued, KmmResult<Issuer.
         data class Iso(
             val issuerSigned: IssuerSigned,
             override val scheme: IsoMdocCredentialScheme,
-            override val subjectPublicKey: PublicKey,
+            override val subjectPublicKey: PublicKey?,
             override val userInfo: OidcUserInfoExtended,
         ) : IssuedCredential()
     }
