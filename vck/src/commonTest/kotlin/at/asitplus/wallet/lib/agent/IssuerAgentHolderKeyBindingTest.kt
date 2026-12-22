@@ -2,6 +2,7 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.iso.KeyAuthorization
 import at.asitplus.signum.indispensable.PublicKey
+import at.asitplus.signum.indispensable.josef.JwsCompact
 import at.asitplus.testballoon.matrix.matrixSuite
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.PLAIN_JWT
@@ -78,6 +79,7 @@ val IssuerAgentHolderKeyBindingTest by matrixSuite {
             result.getOrNull()?.shouldBeInstanceOf<Issuer.IssuedCredential.VcJwt>()?.apply {
                 (subjectPublicKey != null) shouldBe hasKey
                 signedVcJws.payload.isHolderBound() shouldBe hasKey
+                JwsCompact.Raw(signedVcJws.toString()).getPayload<JsonObject>().keys.contains("sub") shouldBe hasKey
             }
         }
     }

@@ -347,6 +347,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       without `cnf` and `sub`, or a VC-JWT, whose `credentialSubject` must then have no `did:key` as `id`, but only for a
       scheme with `holderKeyBinding` set to `OPTIONAL` or `NONE`, and never for an mDL (12.3). With it, it fails for a
       scheme with `NONE`
+    - Fix: A VC-JWT whose `credentialSubject` has no `id` is encoded without `sub`, instead of with `"sub": null`, and
+      one without `sub` can be decoded (`VerifiableCredentialJws`)
     - The metadata of `OpenId4VciServer` lists neither `cryptographic_binding_methods_supported` nor
       `proof_types_supported` for mdocs and SD-JWT VCs of a scheme with `holderKeyBinding` set to `NONE`, so that wallets
       send no proof. It fails to offer W3C VCs of such a scheme
