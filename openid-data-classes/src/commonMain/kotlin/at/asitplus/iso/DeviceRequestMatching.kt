@@ -137,8 +137,8 @@ fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
  * regardless of their order, each to one document request, so two requests of one docType need two documents.
  *
  * The search tries each choice of at most one document set per use case, at most the product of the number of
- * document sets plus one over the use cases, and for each the assignments of documents to its document requests;
- * a `DeviceRequest` has few of both.
+ * document sets plus one over the use cases, of which a `DeviceRequest` has few. For each it assigns the documents to
+ * the document requests in polynomial time.
  */
 fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): KmmResult<Unit> = catching {
     val useCases = requestedUseCases
@@ -150,7 +150,7 @@ fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): Km
     val satisfied = useCases.choices().any { submitted ->
         submitted.size == documents.size &&
                 catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
-                assignable(submitted.sortedBy { it.index }, answering, setOf())
+                answering.filterKeys { it in submitted }.hasDistinctAssignment()
     }
     require(satisfied) {
         "The ${documents.size} documents do not answer document requests that satisfy the use cases of " +
@@ -194,16 +194,15 @@ private fun List<UseCase>.choices(): Sequence<Set<DocRequestId>> =
         }
     }.filter { it.isNotEmpty() }
 
-/**
- * Whether each of [docRequests] can be answered by its own document of [answering], the indices of the documents that
- * answer each document request, none of [used].
- */
-private fun assignable(
-    docRequests: List<DocRequestId>,
-    answering: Map<DocRequestId, List<Int>>,
-    used: Set<Int>,
-): Boolean = docRequests.isEmpty() || answering.getValue(docRequests.first()).any { document ->
-    document !in used && assignable(docRequests.drop(1), answering, used + document)
+/** Whether every key can be assigned one of its values that is assigned to no other key, by augmenting paths. */
+private fun <K : Any, V> Map<K, Collection<V>>.hasDistinctAssignment(): Boolean {
+    val assigned = mutableMapOf<V, K>()
+    fun assign(key: K, visited: MutableSet<V>): Boolean = getValue(key).any { value ->
+        val isFree = visited.add(value) && (assigned[value]?.let { assign(it, visited) } ?: true)
+        if (isFree) assigned[value] = key
+        isFree
+    }
+    return keys.all { assign(it, mutableSetOf()) }
 }
 
 private fun DeviceRequest.describe(): String = docRequests.joinToString { it.itemsRequest.value.describe() }
