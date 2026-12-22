@@ -294,6 +294,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `Instant` instead of a `LocalDate`. The data element of mDLs issued with a full-date is still decoded, as a
       `LocalDate`
     - Fix: `KeyAuthorization` compares the content of `dataElements`, so that a decoded one equals the encoded one
+    - Add `KeyAuthorization.isAuthorized` and `DeviceKeyInfo.findUnauthorizedElements`, for the data elements the
+      issuer authorizes the device key to sign or MAC, the `keyAuthorizations` of the MSO (11.3.4)
 
 
 Release 10.0.0:
