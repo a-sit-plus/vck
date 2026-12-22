@@ -550,6 +550,36 @@ val CredentialValidatorTest by matrixSuite {
                 .deviceKeyInfo.keyAuthorizations shouldBe keyAuthorizations
         }
 
+        "an MSO signed while the signing certificate was valid is trusted" {
+            val issuance = issuance()
+            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity - 1.days)
+
+            val result = issuance.validator().validate(issued.input(), strictPolicy)
+
+            result.checks.issuerTrust.outcome shouldBe Passed
+        }
+
+        "an MSO signed before the signing certificate was valid is not trusted" {
+            val issuance = issuance()
+            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+
+            val result = issuance.validator().validate(issued.input(), strictPolicy)
+
+            result.report.decision shouldBe REJECTED
+            result.checks.issuerTrust.outcome.shouldBeInstanceOf<Failed>()
+        }
+
+        "the signing date does not matter if issuer trust is not required" {
+            val issuance = issuance()
+            val issued = issuance.issue(CredentialRepresentation.ISO_MDOC, issuerCertificateValidity + 1.days)
+
+            val result = issuance.validator().validate(
+                issued.input(), strictPolicy.copy(trust = TrustPolicy.IntegrityOnly)
+            )
+
+            result.checks.issuerTrust.outcome shouldBe NotApplicable
+        }
+
         /** An mdoc whose items are encoded by [encode] from their bytes, and whose MSO holds their digests. */
         suspend fun Issuance.mdocWithItemsEncoded(encode: (ByteArray) -> ByteArray): IssuerSigned {
             val issued = mdoc()

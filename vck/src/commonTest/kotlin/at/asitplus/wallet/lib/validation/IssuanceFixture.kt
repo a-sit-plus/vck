@@ -25,15 +25,19 @@ import at.asitplus.wallet.lib.jws.SignJwt
 import io.kotest.matchers.nulls.shouldNotBeNull
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.JsonObject
 
 internal val scheme = ConstantIndex.AtomicAttribute2023
 
+/** How long before now the certificate of the issuer of an [Issuance] became valid, and how long after it expires. */
+internal val issuerCertificateValidity = 10.days
+
 /**
  * An issuer and a status list issuer, each with a certificate of their own authority, and a holder with a key of
- * [holderKeyType].
+ * [holderKeyType]. The issuer may have signed credentials since [issuerCertificateValidity] before now.
  */
 internal class Issuance(
     val issuerCa: TestCertificateAuthority,
@@ -49,7 +53,10 @@ internal class Issuance(
         holderKey = holderKeyType.create()
         statusListAgent = StatusListAgent(keyMaterial = statusCa.issue(), issuerCredentialStore = store)
         issuer = IssuerAgent(
-            keyMaterial = issuerCa.issue(),
+            keyMaterial = issuerCa.issue(
+                validFrom = Clock.System.now() - issuerCertificateValidity,
+                validity = issuerCertificateValidity * 2,
+            ),
             issuerCredentialStore = store,
             identifier = "https://issuer.example.com/".toUri(),
             statusListAgent = statusListAgent,

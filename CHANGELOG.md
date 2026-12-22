@@ -302,6 +302,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       it: mdocs issued before have to be issued again
     - BREAKING: `CredentialValidator` rejects an mdoc `Document` returning device-signed data elements the
       `keyAuthorizations` of its MSO do not contain (11.8.2 step 1)
+    - BREAKING: `CredentialValidator` rejects an mdoc whose MSO has been signed (`validityInfo.signed`) outside the
+      validity period of its signing certificate (11.8.1 step 5a), as part of the issuer trust, so not with
+      `TrustPolicy.IntegrityOnly`. It tolerates the `timeLeeway` of the policy
 
 
 Release 10.0.0:
