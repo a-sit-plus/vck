@@ -68,7 +68,7 @@ sealed interface WrpCredentialRequest {
 
         /**
          * The data elements requested in the name spaces, and those of every alternative element set, as the mdoc
-         * may return any of them instead of the requested element (ISO/IEC DIS 18013-5:2026, 10.2.4).
+         * may return any of them instead of the requested element (ISO/IEC FDIS 18013-5:2026, 9.2.4).
          */
         override suspend fun getAttributes(): Collection<SingleClaimReference> {
             val itemsRequest = this.query.itemsRequest.value

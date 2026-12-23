@@ -326,7 +326,7 @@ and data element identifier), never paths. Verifiers request credentials as `Req
 `Mdoc`, each with a `ClaimSelection` of `JsonClaimReference`s (VC-JWT paths from the root of the VC) or
 `MdocClaimReference`s, combined into a `RequestedPresentation` of `RequestedCredentialSet`s;
 `CredentialPresentationRequestBuilder` turns them into a DCQL query, and `RequestedPresentation.toDeviceRequest()` into
-an ISO `DeviceRequest` of ISO/IEC DIS 18013-5:2026: credential sets become use cases, claim alternatives become
+an ISO `DeviceRequest` of ISO/IEC FDIS 18013-5:2026: credential sets become use cases, claim alternatives become
 alternative data elements, `multiple` becomes `uniqueDocSetRequired = !multiple`, and trusted authorities become
 `issuerIdentifiers`. Both reduce to the same
 helpers in `openid-data-classes` (`ItemsRequest.ofCombinations`, `DeviceRequest.forUseCases`), which the DCQL to ISO

@@ -15,7 +15,7 @@ val ReaderAuthenticationAllSerializerTest by matrixSuite {
             coseCompliantSerializer.encodeToByteArray(transcript) +
             coseCompliantSerializer.encodeToByteArray(itemsRequestBytesAll)
 
-    "absent DeviceRequestInfoBytes is encoded as untagged null (ISO/IEC 18013-5, 12.5)" {
+    "absent DeviceRequestInfoBytes is encoded as untagged null (ISO/IEC FDIS 18013-5:2026, 11.5)" {
         val value = ReaderAuthenticationAll("ReaderAuthenticationAll", transcript, itemsRequestBytesAll, null)
         val expected = prefix + byteArrayOf(0xF6.toByte())
 

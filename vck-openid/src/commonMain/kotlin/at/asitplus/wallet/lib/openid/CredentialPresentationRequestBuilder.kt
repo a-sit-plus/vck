@@ -41,7 +41,7 @@ import kotlin.jvm.JvmStatic
 /**
  * Builds a [CredentialPresentationRequest] from the credentials of a [RequestedPresentation],
  * to be used in [OpenId4VpRequestOptions]: a DCQL query (OpenID4VP 1.0, 6) with [toDCQLRequest],
- * or an ISO `DeviceRequest` (ISO/IEC DIS 18013-5:2026, 10.2) with [toIsoDeviceRetrievalRequest].
+ * or an ISO `DeviceRequest` (ISO/IEC FDIS 18013-5:2026, 9.2) with [toIsoDeviceRetrievalRequest].
  */
 class CredentialPresentationRequestBuilder(
     val presentation: RequestedPresentation,
@@ -88,7 +88,7 @@ class CredentialPresentationRequestBuilder(
 
     /**
      * The ISO `DeviceRequest` of [presentation], see [RequestedPresentation.toDeviceRequest]: converted directly, not
-     * from the DCQL query, so it keeps the purpose hints of the sets (ISO/IEC DIS 18013-5:2026, 10.2.5).
+     * from the DCQL query, so it keeps the purpose hints of the sets (ISO/IEC FDIS 18013-5:2026, 9.2.5).
      *
      * Fails for other credentials than ISO mdocs.
      */

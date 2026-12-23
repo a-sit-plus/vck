@@ -40,7 +40,7 @@ import kotlinx.datetime.LocalDate
 internal enum class IsoRevocationMode(
     val revocationKind: RevocationList.Kind,
     val description: String,
-    /** The formats of its token: an identifier list exists only as a CWT (ISO/IEC DIS 18013-5:2026, 12.3.6.4). */
+    /** The formats of its token: an identifier list exists only as a CWT (ISO/IEC FDIS 18013-5:2026, 11.3.6.4). */
     val formats: List<StatusListTokenFormat>,
 ) {
     STATUS_LIST(

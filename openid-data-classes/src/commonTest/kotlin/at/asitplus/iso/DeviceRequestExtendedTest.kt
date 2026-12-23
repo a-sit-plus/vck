@@ -109,7 +109,7 @@ private fun sdJwtItemsRequest(vararg dataElements: String, requestInfo: DocReque
     requestInfo = requestInfo,
 )
 
-/** A construction that the CDDL of ISO/IEC DIS 18013-5:2026 does not allow. */
+/** A construction that the CDDL of ISO/IEC FDIS 18013-5:2026 does not allow. */
 private data class Violation(val name: String, val construct: () -> Any)
 
 val DeviceRequestExtendedTest by matrixSuite {
@@ -248,7 +248,7 @@ val DeviceRequestExtendedTest by matrixSuite {
         coseCompliantSerializer.decodeFromByteArray<DocRequestInfo>(encoded) shouldBe requestInfo
     }
 
-    "rejects what the CDDL of ISO/IEC DIS 18013-5:2026, 10.2 does not allow" - {
+    "rejects what the CDDL of ISO/IEC FDIS 18013-5:2026, 9.2 does not allow" - {
         listOf(
             Violation("no document request") {
                 DeviceRequest(IsoConstants.VERSION_1_0, arrayOf())

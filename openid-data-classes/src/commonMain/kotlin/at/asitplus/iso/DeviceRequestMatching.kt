@@ -5,7 +5,7 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 
 /*
- * The rules of a DeviceRequest (ISO/IEC DIS 18013-5:2026, 10.2) over the credentials of a holder and the documents of
+ * The rules of a DeviceRequest (ISO/IEC FDIS 18013-5:2026, 9.2) over the credentials of a holder and the documents of
  * a response, the counterpart of the rules of a DCQL query in at.asitplus.openid.dcql.
  */
 
@@ -18,7 +18,7 @@ fun DeviceRequest.itemsRequest(id: DocRequestId): ItemsRequest =
     requireNotNull(docRequests.getOrNull(id.index)) { "There is no document request $id" }.itemsRequest.value
 
 /**
- * The use cases of this request (ISO/IEC DIS 18013-5:2026, 10.2.5), or, if it has none, one mandatory use case
+ * The use cases of this request (ISO/IEC FDIS 18013-5:2026, 9.2.5), or, if it has none, one mandatory use case
  * with one document set of all its document requests, as a request without use cases requires each of them.
  */
 val DeviceRequest.requestedUseCases: List<UseCase>
@@ -40,11 +40,11 @@ fun DeviceRequest.findDocRequestMatches(
 )
 
 /**
- * The data elements of [credential] to disclose for this request (ISO/IEC DIS 18013-5:2026, 10.2.8 step 1):
+ * The data elements of [credential] to disclose for this request (ISO/IEC FDIS 18013-5:2026, 9.2.8 step a)):
  *  - for each requested data element, the element itself or one of its alternative element sets
- *    (`alternativeDataElements`) whose data elements the credential all has (ibid., 10.2.8 step 1d), preferring the
- *    element itself, then its alternative element sets in their order, as "The order of the data elements in
- *    AlternativeElementSets indicates the order of preference" (ibid., 10.2.4); alternatives are not the End-User's
+ *    (`alternativeDataElements`) whose data elements the credential all has (ibid., 9.2.8 step a) 5)), preferring the
+ *    element itself, then its alternative element sets in their order, as "The order of the elements in
+ *    AlternativeElementSets indicates the order of preference" (ibid., 9.2.4); alternatives are not the End-User's
  *    choice, like DCQL claim combinations (OpenID4VP 1.0, 6.4.1)
  *  - of these choices, the most preferred whose data elements do not contain all those of another, smaller choice,
  *    as these satisfy the request as well: e.g. for `given_name` and `family_name`, each with the alternative
@@ -53,7 +53,7 @@ fun DeviceRequest.findDocRequestMatches(
  *    needed. A request with more than 1024 combinations of choices, e.g. one built to exhaust the holder, gets the
  *    most preferred choice of each requested data element instead
  *  - each data element once, also if it replaces several requested ones, as "that data element is still only
- *    returned once in the response structure" (ISO/IEC DIS 18013-5:2026, 10.2.4)
+ *    returned once in the response structure" (ISO/IEC FDIS 18013-5:2026, 9.2.4)
  *
  * Fails if the credential is not of the requested docType, if it is not issued by an authority of the requested
  * `issuerIdentifiers`, or not key-bound without `nonKeyBoundSupported`, see [isAnsweredBy], and if a requested data
@@ -74,7 +74,7 @@ fun ItemsRequest.match(credential: IsoMdocCredential): KmmResult<DocRequestMatch
  * Fails unless [submitted], the submitted document requests, satisfy the [requestedUseCases] of this request, like
  * [at.asitplus.openid.dcql.DCQLQuery.checkCredentialSetQueryRequirements]. A use case is satisfied if exactly one of its
  * document sets has only submitted document requests, as "Exactly one DocumentSet has to be satisfied to satisfy the
- * documentsSet" (ISO/IEC DIS 18013-5:2026, 10.2.5), and submitting all document requests of several of its document
+ * documentSets" (ISO/IEC FDIS 18013-5:2026, 9.2.5), and submitting all document requests of several of its document
  * sets fails. The mdoc "has to satisfy at least one UseCase" and "each UseCase where the mandatory element in the
  * UseCase structure is set to True" (ibid.), and each submitted document request has to be one of this request, in the
  * satisfied document set of a use case.
@@ -90,8 +90,8 @@ fun DeviceRequest.checkUseCaseRequirements(submitted: Set<DocRequestId>): KmmRes
  * the credential is of the requested docType, issued by an authority of the requested `issuerIdentifiers`, key-bound
  * unless `nonKeyBoundSupported`, see [isAnsweredBy], and has the data elements [disclosed], which are the union of one
  * choice per requested data element, the element itself or all data elements of one of its alternative element sets
- * (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1d), so that they satisfy the request and disclose nothing else, e.g.
- * not a requested data element together with a part of its alternative element set.
+ * (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8 step a) 5)), so that they satisfy the request and disclose nothing else,
+ * e.g. not a requested data element together with a part of its alternative element set.
  *
  * So a holder may disclose a later alternative than [match] selects.
  */
@@ -114,13 +114,13 @@ fun ItemsRequest.checkDisclosure(
  * Whether [credential], e.g. a document of a response, answers this request, as a verifier checks it: it is of the
  * requested docType, matches its `issuerIdentifiers`, is key-bound unless `nonKeyBoundSupported` (ISO/IEC FDIS
  * 18013-5:2026, 9.2.4.9), and has, issuer-signed, each requested data element or all data elements of one of its
- * alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.8 step 1d). Unlike [checkDisclosure], further data elements
- * do not matter.
+ * alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.8 step a) 5)). Unlike [checkDisclosure], further data
+ * elements do not matter.
  *
  * The `issuerIdentifiers` are satisfied if one of them is an authority key identifier of [credential], see
  * [IsoMdocCredential.authorityKeyIdentifiers], as "An mdoc only satisfies the DocRequest if one of the
- * IssuerIdentifier matches" (ibid., 10.2.4). This is no evidence of the issuer: the `x5chain` of an `IssuerAuth` is in
- * its unprotected header (ibid., 12.3.4), which the issuer's signature does not cover, so a presenter can add
+ * IssuerIdentifier matches" (ibid., 9.2.4). This is no evidence of the issuer: the `x5chain` of an `IssuerAuth` is in
+ * its unprotected header (ibid., 11.3.4), which the issuer's signature does not cover, so a presenter can add
  * certificates to it. Only the validation of the credential establishes trust in its issuer.
  */
 fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
@@ -133,15 +133,15 @@ fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
  * Fails unless [documents], e.g. the accepted ones of a response, satisfy this request, as a verifier checks it:
  * some document requests satisfy its use cases (a request without use cases requires every document request), as the
  * wallet has to submit them, see [checkUseCaseRequirements], and each of them is answered by its own document, see
- * [ItemsRequest.isAnsweredBy] (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1), or by several ones if its
- * [DocRequestInfo.uniqueDocSetRequired] is `false`, e.g. for multiple diplomas (ibid., 10.2.4).
+ * [ItemsRequest.isAnsweredBy] (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8 step a)), or by several ones if its
+ * [DocRequestInfo.uniqueDocSetRequired] is `false`, e.g. for multiple diplomas (ibid., 9.2.4).
  *
- * Every document has to answer one of these document requests, as the mdoc has to, "For each satisfied UseCase, return
- * exactly one DocumentSet and for that DocumentSet return all the documents" (ibid., 10.2.8 step 4). So documents that
- * satisfy several document sets of one use case fail, e.g. a PID and an mDL for a use case that accepts either, as do
- * a second document for a document request that does not allow several, and a document that answers no document
- * request. Documents are assigned regardless of their order, each to one document request, so two requests of one
- * docType need two documents.
+ * Every document has to answer one of these document requests, as the mdoc is recommended to return "for each mandatory
+ * UseCase exactly one DocumentSet", and "not return any documents and data elements not required to satisfy the
+ * request" (ibid., 9.2.8). So documents that satisfy several document sets of one use case fail, e.g. a PID and an mDL
+ * for a use case that accepts either, as do a second document for a document request that does not allow several, and a
+ * document that answers no document request. Documents are assigned regardless of their order, each to one document
+ * request, so two requests of one docType need two documents.
  *
  * The search tries each choice of at most one document set per use case, at most the product of the number of
  * document sets plus one over the use cases, of which a `DeviceRequest` has few. For each it assigns the documents to
@@ -282,7 +282,7 @@ private fun ElementReference.alternativeSets(
 
 /**
  * Whether the data elements [available] satisfy this request: for each requested data element, the element itself,
- * or all data elements of one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.8 step 1d).
+ * or all data elements of one of its alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.8 step a) 5)).
  */
 private fun ItemsRequest.isSatisfiedBy(available: Set<ElementReference>): Boolean {
     val alternatives = requestInfo?.alternativeDataElements.orEmpty()

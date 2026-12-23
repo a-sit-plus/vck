@@ -75,8 +75,8 @@ private val ItemsRequest.requestedNames: List<String>
 
 /**
  * The names of the data elements of each response that satisfies this request: for each requested data element, the
- * element itself or all data elements of one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.8
- * step 1d), each data element once (ibid., 10.2.4).
+ * element itself or all data elements of one of its alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.8
+ * step a) 5)), each data element once (ibid., 9.2.4).
  */
 private fun ItemsRequest.acceptedResponses(): Set<Set<String>> {
     val alternatives = requestInfo?.alternativeDataElements.orEmpty()

@@ -21,7 +21,7 @@ private val ItemsRequest.alternatives get() = requestInfo?.alternativeDataElemen
 val ItemsRequestCombinationsTest by matrixSuite {
 
     "requests" - {
-        test("the first option, with the others as its alternatives (ISO/IEC DIS 18013-5:2026, 10.2.4)") {
+        test("the first option, with the others as its alternatives (ISO/IEC FDIS 18013-5:2026, 9.2.4)") {
             val options = listOf(elements("age_over_18"), elements("age_in_years"), elements("birth_date"))
 
             val itemsRequest = ItemsRequest.ofCombinations(DOC_TYPE, common = setOf(), options = options)

@@ -8,7 +8,7 @@ import kotlinx.serialization.cbor.ValueTags
 import kotlin.time.Instant
 
 /**
- * Part of the ISO/IEC 18013-5:2026 standard: ZKP Mdoc response (10.3.4)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: ZKP Mdoc response (9.3.4)
  */
 @Serializable
 data class ZkDocumentData (

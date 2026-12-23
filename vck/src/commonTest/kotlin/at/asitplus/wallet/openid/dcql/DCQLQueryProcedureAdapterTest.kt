@@ -345,8 +345,8 @@ val DCQLQueryProcedureAdapterTest by matrixSuite {
         )
         val issued = issueIsoMdoc(issuer, EphemeralKeyWithoutCert()).shouldBeInstanceOf<Issuer.IssuedCredential.Iso>()
         val issuerAuth = issued.issuerSigned.issuerAuth
-        // ISO/IEC DIS 18013-5:2026, 12.3.4: "An mdoc reader should support the presence of the x5chain element in the
-        // protected header"; not signed again, as matching does not verify signatures, validation does
+        // ISO/IEC FDIS 18013-5:2026, 11.3.4: "An mdoc reader should also support the presence of the x5chain element in
+        // the protected header"; not signed again, as matching does not verify signatures, validation does
         val protectedChainIssuerAuth = issuerAuth.reassembled(
             protectedHeader = coseCompliantSerializer.encodeToByteArray(issuerAuth.header),
             unprotectedHeader = CoseHeaderMdoc(),

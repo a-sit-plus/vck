@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * usage of the type `Map<String, Map<String, Boolean>>` in [ItemsRequest.namespaces].
  *
  * Fails without any entry, as a name space requests at least one data element
- * (`DataElements = {+ DataElementIdentifier => IntentToRetain}`, ISO/IEC DIS 18013-5:2026, 10.2.3).
+ * (`DataElements = {+ DataElementIdentifier => IntentToRetain}`, ISO/IEC FDIS 18013-5:2026, 9.2.3).
  */
 @Serializable(with = ItemsRequestListSerializer::class)
 data class ItemsRequestList(

@@ -39,7 +39,7 @@ data class RequestedPresentation(
     /**
      * The ISO/IEC 18013-5 `DeviceRequest` of this presentation, e.g. for ISO/IEC 18013-7 Annex C: one `DocRequest` per
      * credential of [credentials], see [RequestedCredential.Mdoc.toDocRequest], and one use case per set, with its
-     * [RequestedCredentialSet.purposeHints], see `DeviceRequest.forUseCases` (ISO/IEC DIS 18013-5:2026, 10.2.5).
+     * [RequestedCredentialSet.purposeHints], see `DeviceRequest.forUseCases` (ISO/IEC FDIS 18013-5:2026, 9.2.5).
      * Without anything a use case would add to "every document request is required", the request has version 1.0.
      *
      * Fails for other credentials than ISO mdocs, and for a set with an option contained in another one, e.g.
@@ -96,7 +96,7 @@ data class RequestedCredentialSet @JvmOverloads constructor(
     /**
      * Purpose codes of this set by the ID of the entity that defines them, the `PurposeHints` of its ISO use case, to
      * "help the user to distinguish the different UseCase in the request", e.g. `UseCase.PURPOSE_AGE_VERIFICATION` of
-     * `UseCase.PURPOSE_CONTROLLER_ISO` (ISO/IEC DIS 18013-5:2026, 10.2.5).
+     * `UseCase.PURPOSE_CONTROLLER_ISO` (ISO/IEC FDIS 18013-5:2026, 9.2.5).
      * *Not sent over OpenID4VP, whose Credential Set Query has no purpose (OpenID4VP 1.0, 6.2).*
      */
     val purposeHints: Map<String, Int> = mapOf(),

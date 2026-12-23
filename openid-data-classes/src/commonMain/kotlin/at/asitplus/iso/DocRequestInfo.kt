@@ -14,9 +14,9 @@ import kotlinx.serialization.cbor.ValueTags
 
 
 /**
- * Part of the ISO/IEC DIS 18013-5:2026 standard: Additional document request info (10.2.4)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: Additional document request info (9.2.4)
  *
- * Fails for an empty [alternativeDataElements] or [issuerIdentifiers], which the CDDL of 10.2.4 does not allow
+ * Fails for an empty [alternativeDataElements] or [issuerIdentifiers], which the CDDL of 9.2.4 does not allow
  * (`[+ AlternativeDataElementsSet]`, `[+IssuerIdentifier]`), for a [dataElementIdentifierMapping] that is empty,
  * contains an empty path, or is given for an mdoc, i.e. without another [docFormat] (ISO/IEC FDIS 18013-5:2026,
  * 9.2.4.11), and for empty [transactionData] (ibid., 9.2.9). An instance without any value is not rejected, although
@@ -155,7 +155,7 @@ internal fun List<ByteArray>?.contentEqualsElementwise(other: List<ByteArray>?):
     else size == other.size && indices.all { this[it].contentEquals(other[it]) }
 
 /**
- * Part of the ISO/IEC DIS 18013-5:2026 standard: Additional document request info (10.2.4)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: Additional document request info (9.2.4)
  *
  * Instead of [requestedElement], "all of the data elements of one of the AlternativeElementSet has to be returned",
  * in the order of preference of [alternativeElementSets]. Fails for an empty [alternativeElementSets] or an empty set
@@ -178,7 +178,7 @@ data class AlternativeDataElementsSet(
 
 
 /**
- * Part of the ISO/IEC DIS 18013-5:2026 standard: Additional document request info (10.2.4),
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: Additional document request info (9.2.4),
  * `ElementReference = [NameSpace, DataElementIdentifier]`
  */
 @Serializable
@@ -189,7 +189,7 @@ data class ElementReference(
 ) {
     /**
      * Serializes the reference as the array `[namespace, dataElementIdentifier]` in every format, as its CDDL defines
-     * it (ISO/IEC DIS 18013-5:2026, 10.2.4), also in JSON, where its default serializer encodes an object.
+     * it (ISO/IEC FDIS 18013-5:2026, 9.2.4), also in JSON, where its default serializer encodes an object.
      */
     object ArraySerializer : KSerializer<ElementReference> by TransformingSerializerTemplate(
         parent = ListSerializer(String.serializer()),

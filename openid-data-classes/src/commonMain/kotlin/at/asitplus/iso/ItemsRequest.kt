@@ -4,11 +4,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Part of the ISO/IEC DIS 18013-5:2026 standard: DocRequest (10.2.3)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: DocRequest (9.2.3)
  *
  * Fails without any requested name space (`NameSpaces = {+ NameSpace => DataElements}`), and for an
  * [AlternativeDataElementsSet.requestedElement] of [requestInfo] that is not requested in [namespaces], as "The
- * requestedElement shall also be present in the NameSpaces structure" (10.2.4). With a
+ * requestedElement shall also be present in the NameSpaces structure" (9.2.4). With a
  * [DocRequestInfo.dataElementIdentifierMapping], it also fails for another name space than
  * [DocRequestInfo.MAPPED_NAMESPACE], and for a data element or an alternative one without an entry in that mapping
  * (ISO/IEC FDIS 18013-5:2026, 9.2.4.11).

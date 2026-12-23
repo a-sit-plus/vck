@@ -19,16 +19,18 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 
 /**
- * Part of the ISO/IEC DIS 18013-5:2026 standard: Mdoc request (10.2)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: Mdoc request (9.2)
  *
- * Fails for what the CDDL of 10.2.2 does not allow: no [docRequests] (`"docRequests" : [+ DocRequest]`), an empty
+ * Fails for what the CDDL of 9.2.2 does not allow: no [docRequests] (`"docRequests" : [+ DocRequest]`), an empty
  * [readerAuthAll] (`? "readerAuthAll" : [+ReaderAuthAll]`), a [deviceRequestInfo] or [readerAuthAll] in a request of a
- * version below 1.1 (the version "shall be “1.0” if deviceRequestInfo and readerAuthAll is not present and “1.1” if one
- * of them is present"), and a use case referencing a document request that does not exist (a DocRequestID "references
- * the DocRequests in the docRequests array, identified by its position starting from 0", 10.2.5).
+ * version below 1.1 ("When deviceRequestInfo, readerAuthAll, or any of the DocRequestInfo elements defined in this
+ * document are present in the request, the version shall be "1.1""), and a use case referencing a document request that
+ * does not exist (a DocRequestId "references the DocRequests in the docRequests array, identified by its position
+ * starting from 0", 9.2.5).
  *
- * Only that direction of the version rule is enforced: a request of a version above 1.0 without [deviceRequestInfo]
- * and [readerAuthAll] is accepted, as it is processed the same, and rejecting it, e.g. from a reader of a later
+ * The rest of the version rule is not enforced: a request of version 1.0 with a [DocRequestInfo], and one of a version
+ * above 1.0 without use cases ("When the version is "1.1", deviceRequestInfo shall be present and shall contain the
+ * useCases element") are accepted, as they are processed the same, and rejecting them, e.g. from a reader of a later
  * version, would only hurt interoperability.
  */
 @Serializable
@@ -40,12 +42,12 @@ data class DeviceRequest(
     val docRequests: Array<DocRequest>,
     /**
      * Additional information on the requested documents, e.g. which combinations of them satisfy the request
-     * (ISO/IEC DIS 18013-5:2026, 10.2.5). Requires version 1.1.
+     * (ISO/IEC FDIS 18013-5:2026, 9.2.5). Requires version 1.1.
      */
     @SerialName("deviceRequestInfo")
     @ValueTags(24U)
     val deviceRequestInfo: ByteStringWrapper<DeviceRequestInfo>? = null,
-    /** Authenticates every document request and [deviceRequestInfo] (ISO/IEC DIS 18013-5:2026, 12.5.4). */
+    /** Authenticates every document request and [deviceRequestInfo] (ISO/IEC FDIS 18013-5:2026, 11.5.4). */
     @SerialName("readerAuthAll")
     val readerAuthAll:
         Array<@Serializable(with = CoseSign1BytesSerializer::class) CoseSign1<CoseHeaderMdoc, ByteArray>>? = null,

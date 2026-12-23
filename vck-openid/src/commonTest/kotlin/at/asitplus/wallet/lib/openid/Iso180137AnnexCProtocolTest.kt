@@ -401,7 +401,7 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 ).isFailure shouldBe true
             }
 
-            "an error status of the wallet's device response is returned, ending the request (ISO/IEC 18013-5, 10.3.6)" - { f ->
+            "an error status of the wallet's device response is returned, ending the request (FDIS 18013-5, 9.3.7)" - { f ->
                 listOf(10U, 11U, 12U).asData() test { status ->
                     val transactionId = uuid4().toString()
                     val isoMdocRequest = f.createIsoMdocRequest(transactionId)
