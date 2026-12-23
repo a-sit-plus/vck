@@ -538,7 +538,9 @@ class DcApiVerifier @JvmOverloads constructor(
             // ISO/IEC FDIS 18013-5:2026, 9.3.7: "If the mdoc returns a status code different than 0, it shall not return
             // any documents"; the request has been consumed above, so the error ends it like a presentation
             with(deviceResponse) {
-                require(listOf(documents, zkDocuments, encryptedDocuments).all { it.isNullOrEmpty() }) {
+                require(
+                    listOf(documents, zkDocuments, encryptedDocuments, otherDocuments).all { it.isNullOrEmpty() }
+                ) {
                     "Device response with status $status must not contain documents"
                 }
             }
