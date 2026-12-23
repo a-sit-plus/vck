@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 /**
  * Part of the ISO/IEC 18013-5:2021 standard: Data structure for Server retrieval mdoc response (8.3.2.2.2.2)
  */
+@Deprecated("ISO/IEC FDIS 18013-5:2026 removed server retrieval, use device retrieval, see DeviceResponse")
 @Serializable
 data class ServerResponse(
     @SerialName("version")
