@@ -10,12 +10,14 @@ import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.DocRequestMatch
 import at.asitplus.iso.DocRequestSubmissionOption
+import at.asitplus.iso.DocResponseEncryptionParameters
 import at.asitplus.iso.ElementReference
 import at.asitplus.iso.IsoConstants
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.UseCase
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier
 import at.asitplus.testballoon.matrix.fixture
@@ -427,6 +429,27 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
                     parsedVersion shouldBe IsoConstants.VERSION_1_0
                     documents.shouldNotBeNull().map { it.docRequestIds } shouldBe listOf(null)
                 }
+        }
+
+        "submission: does not present a document unencrypted that is requested encrypted for another recipient" {
+            val encryptionParameters = DocResponseEncryptionParameters(
+                recipientPublicKey = EphemeralKeyWithoutCert().publicKey.coseKey,
+            )
+            val request = isoRequestWith(
+                CLAIM_GIVEN_NAME,
+                requestInfo = DocRequestInfo(docResponseEncryption = ByteStringWrapper(encryptionParameters)),
+            )
+            val submission = it.disclosure(docRequestIndex = 0, CLAIM_GIVEN_NAME)
+
+            val results = listOf(
+                it.holder.createDefaultPresentation(
+                    request = it.verifier.createPresentationRequest(calcIsoSessionTranscript = qrSessionTranscript),
+                    credentialPresentationRequest = request,
+                ),
+                it.present(request, submission),
+            )
+
+            results.map { it.isSuccess } shouldBe listOf(false, false)
         }
 
         "submission: a wallet may disclose a later alternative of a requested data element" {

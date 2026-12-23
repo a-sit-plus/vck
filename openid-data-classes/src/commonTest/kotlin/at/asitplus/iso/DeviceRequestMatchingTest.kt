@@ -1,6 +1,10 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.Signature
+import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
+import at.asitplus.signum.indispensable.cosef.CoseKey
+import at.asitplus.signum.indispensable.cosef.CoseKeyParams
+import at.asitplus.signum.indispensable.cosef.CoseKeyType
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
@@ -814,6 +818,35 @@ val DeviceRequestMatchingTest by matrixSuite {
 
                 results shouldBe listOf(expected, expected, expected)
             }
+    }
+
+    "a request for an encrypted document" - {
+        val encryptionParameters = DocResponseEncryptionParameters(
+            recipientPublicKey = CoseKey(
+                type = CoseKeyType.EC2,
+                keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
+            ),
+        )
+        val request = itemsRequest(
+            GIVEN_NAME, requestInfo = DocRequestInfo(docResponseEncryption = ByteStringWrapper(encryptionParameters))
+        )
+
+        test("is not answered by the holder, which can not encrypt it for the recipient") {
+            val credential = credential(GIVEN_NAME)
+
+            val results = listOf(
+                request.match(credential).isSuccess,
+                request.checkDisclosure(credential, setOf(element(GIVEN_NAME))).isSuccess,
+            )
+
+            results shouldBe listOf(false, false)
+        }
+
+        test("is answered for the verifier by a document that is not encrypted") {
+            val answered = request.isAnsweredBy(credential(GIVEN_NAME))
+
+            answered shouldBe true
+        }
     }
 
     "types" - {

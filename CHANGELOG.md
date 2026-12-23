@@ -362,6 +362,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       naming several document requests answers each of them (9.3.3)
     - Fix: An mdoc does not answer a document request for another `docFormat` anymore, for the holder and the verifier
       alike (9.2.8)
+    - BREAKING: `Holder` does not match a document request with `docResponseEncryption` anymore, as it can not encrypt
+      the document for its recipient yet, and would disclose it to the verifier instead (11.6)
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

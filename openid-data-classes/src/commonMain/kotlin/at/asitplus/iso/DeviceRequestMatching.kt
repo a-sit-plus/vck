@@ -55,13 +55,15 @@ fun DeviceRequest.findDocRequestMatches(
  *  - each data element once, also if it replaces several requested ones, as "that data element is still only
  *    returned once in the response structure" (ISO/IEC FDIS 18013-5:2026, 9.2.4)
  *
- * Fails if the request is for another format than an mdoc, if the credential is not of the requested docType, if it is
- * not issued by an authority of the requested `issuerIdentifiers`, or not key-bound without `nonKeyBoundSupported`, see
- * [isAnsweredBy], and if a requested data element is missing without an available alternative. `intentToRetain`
+ * Fails if the request is for another format than an mdoc, if it is for a document encrypted for another recipient
+ * (`docResponseEncryption`), which VC-K does not support yet, if the credential is not of the requested docType, if it
+ * is not issued by an authority of the requested `issuerIdentifiers`, or not key-bound without `nonKeyBoundSupported`,
+ * see [isAnsweredBy], and if a requested data element is missing without an available alternative. `intentToRetain`
  * controls verifier retention and does not make an element optional.
  */
 fun ItemsRequest.match(credential: IsoMdocCredential): KmmResult<DocRequestMatch> = catching {
     requireMdocFormat()
+    requireNoResponseEncryption()
     requireDocType(credential)
     requireIssuedByRequestedAuthority(credential)
     requireSupportedKeyBinding(credential)
@@ -88,12 +90,12 @@ fun DeviceRequest.checkUseCaseRequirements(submitted: Set<DocRequestId>): KmmRes
 
 /**
  * Fails unless disclosing [disclosed] of [credential] answers this request exactly, as the holder's submission has to:
- * the request is for an mdoc, the credential is of the requested docType, issued by an authority of the requested
- * `issuerIdentifiers`, key-bound unless `nonKeyBoundSupported`, see [isAnsweredBy], and has the data elements
- * [disclosed], which are the union of one choice per requested data element, the element itself or all data elements of
- * one of its alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8 step a) 5)), so that they satisfy the
- * request and disclose nothing else, e.g. not a requested data element together with a part of its alternative element
- * set.
+ * the request is for an mdoc and has no `docResponseEncryption`, see [match], the credential is of the requested
+ * docType, issued by an authority of the requested `issuerIdentifiers`, key-bound unless `nonKeyBoundSupported`, see
+ * [isAnsweredBy], and has the data elements [disclosed], which are the union of one choice per requested data element,
+ * the element itself or all data elements of one of its alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.4,
+ * 9.2.8 step a) 5)), so that they satisfy the request and disclose nothing else, e.g. not a requested data element
+ * together with a part of its alternative element set.
  *
  * So a holder may disclose a later alternative than [match] selects.
  */
@@ -102,6 +104,7 @@ fun ItemsRequest.checkDisclosure(
     disclosed: Set<ElementReference>,
 ): KmmResult<Unit> = catching {
     requireMdocFormat()
+    requireNoResponseEncryption()
     requireDocType(credential)
     requireIssuedByRequestedAuthority(credential)
     requireSupportedKeyBinding(credential)
@@ -116,9 +119,9 @@ fun ItemsRequest.checkDisclosure(
 /**
  * Whether [credential], e.g. a document of a response, answers this request, as a verifier checks it: the request is
  * for an mdoc, not for another [DocRequestInfo.docFormat] (ISO/IEC FDIS 18013-5:2026, 9.2.4.10), and the credential is
- * of the requested docType, matches its `issuerIdentifiers`, is key-bound unless `nonKeyBoundSupported` (ibid., 9.2.4.9),
- * and has, issuer-signed, each requested data element or all data elements of one of its alternative element sets
- * (ibid., 9.2.8 step a) 5)). Unlike [checkDisclosure], further data elements do not matter.
+ * of the requested docType, matches its `issuerIdentifiers`, is key-bound unless `nonKeyBoundSupported`
+ * (ibid., 9.2.4.9), and has, issuer-signed, each requested data element or all data elements of one of its alternative
+ * element sets (ibid., 9.2.8 step a) 5)). Unlike [checkDisclosure], further data elements do not matter.
  *
  * The `issuerIdentifiers` are satisfied if one of them is an authority key identifier of [credential], see
  * [IsoMdocCredential.authorityKeyIdentifiers], as "An mdoc only satisfies the DocRequest if one of the
@@ -267,6 +270,16 @@ private fun ItemsRequest.isForMdoc(): Boolean =
 
 private fun ItemsRequest.requireMdocFormat() {
     require(isForMdoc()) { "An mdoc does not answer a document request for the format ${requestInfo?.docFormat}" }
+}
+
+/**
+ * The mdoc may ignore the requested encryption, which is only recommended, and only if it supports the mechanism
+ * (ISO/IEC FDIS 18013-5:2026, 11.6.4). But then the mdoc reader would see a document meant for another recipient.
+ */
+private fun ItemsRequest.requireNoResponseEncryption() {
+    require(requestInfo?.docResponseEncryption == null) {
+        "The document request for $docType requires encrypting the document for its recipient, which is not supported"
+    }
 }
 
 private fun ItemsRequest.requireDocType(credential: IsoMdocCredential) {
