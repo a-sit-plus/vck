@@ -331,6 +331,23 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `EphemeralKeyWithSelfSignedCert` is only valid for 30 seconds by default, see its `lifetimeInSeconds`
     - BREAKING: `IssuerAgent` fails to issue mdocs at a time its signing certificate is not valid, as verifiers reject
       them (11.8.1)
+    - BREAKING: `DocRequestInfo.docResponseEncryption` contains the new `DocResponseEncryptionParameters` (9.2.4.1),
+      with several `recipientCertificates` chains, `matchSameDocuments`, and a `nonce` of any length.
+      `EncryptionParameters` stays the structure of ISO/IEC 18013-7 Annex C
+    - Fix: `EncryptedDocuments` encodes `docRequestIds`, a list, instead of a single `docRequestID` (9.3.5). Deprecate
+      `docRequestId` and the constructor taking it
+    - Add `Document.docRequestIds` (9.3.3) and `ZkDocument.docRequestIds` (9.3.4), the document requests a returned
+      document satisfies. VC-K does not set or evaluate them yet
+    - Add the structures for documents of another format than an mdoc, e.g. SD-JWT VCs: `DocRequestInfo.docFormat` and
+      `dataElementIdentifierMapping` (9.2.4.10, 9.2.4.11), and `OtherDocument` (9.3.6) in `otherDocuments` of
+      `DeviceResponse` and `EncryptedDocumentsPlaintext`. VC-K neither requests nor returns such documents yet
+    - Add `DocRequestInfo.transactionData` (9.2.9), whose content the transaction data types define, as `CborRaw`. VC-K
+      does not sign it yet
+    - BREAKING: Add `SessionTranscript.ReaderQr` for Reader QR engagement, and `SessionTranscript.EncryptedDocuments`
+      with an `EncryptedDocumentsHandover` for document response encryption (11.7.1), new subtypes of the sealed
+      `SessionTranscript`. They could not be decoded before. A tagged handover is always rejected
+    - Deprecate `ServerRequest`, `ServerItemsRequest`, `ServerResponse`, `MobileDrivingLicenceJws` and
+      `MobileDrivingLicenceJwsNamespace`, as the FDIS removed server retrieval
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

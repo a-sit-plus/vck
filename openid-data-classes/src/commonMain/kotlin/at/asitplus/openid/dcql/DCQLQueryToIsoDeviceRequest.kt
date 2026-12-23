@@ -13,13 +13,13 @@ import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 
 /**
  * Renders this DCQL query as an ISO/IEC 18013-5 [DeviceRequest] for ISO/IEC 18013-7 Annex C over the W3C Digital
- * Credentials API, requesting what the query requests (ISO/IEC DIS 18013-5:2026, 10.2):
+ * Credentials API, requesting what the query requests (ISO/IEC FDIS 18013-5:2026, 9.2):
  *
  *  - each credential query a credential set requests is a `DocRequest`, the others are left out (OpenID4VP 1.0, 6.4.2)
  *  - `claim_sets` are alternative data elements, see [ItemsRequest.Companion.ofCombinations]
  *  - `credential_sets` are use cases, see [DeviceRequest.Companion.forUseCases]
- *  - `multiple` is `uniqueDocSetRequired = !multiple`, always set, as ISO recommends (10.2.4)
- *  - `trusted_authorities` of type `aki` are the `issuerIdentifiers` (OpenID4VP 1.0, 6.1.1; 10.2.4)
+ *  - `multiple` is `uniqueDocSetRequired = !multiple`, always set, as ISO recommends (9.2.4)
+ *  - `trusted_authorities` of type `aki` are the `issuerIdentifiers` (OpenID4VP 1.0, 6.1.1; 9.2.4)
  *  - `require_cryptographic_holder_binding` set to `false` is `nonKeyBoundSupported` (ISO/IEC FDIS 18013-5:2026,
  *    9.2.4.9), which is left out otherwise, as then only a key-bound mdoc answers the `DocRequest`
  *  - a data element queried twice is requested once, retained if any of its claims queries retains it
@@ -30,7 +30,7 @@ import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
  *
  * Fails instead of requesting more or other than the query: for credential queries other than `mso_mdoc` or without
  * `claims`, which request the claims mandatory to present (OpenID4VP 1.0, 6.4.1), for `credential_sets` that are all
- * optional, as ISO requires "at least one UseCase" (10.2.5), for `trusted_authorities` of another type than `aki`, for
+ * optional, as ISO requires "at least one UseCase" (9.2.5), for `trusted_authorities` of another type than `aki`, for
  * expected claim `values` of a claims query that counts (OpenID4VP 1.0, 6.3), and for what
  * [ItemsRequest.Companion.ofCombinations] and [DeviceRequest.Companion.forUseCases] reject, e.g. `claim_sets` whose
  * first option has several claims of its own, which a response could mix with another option, or a credential set

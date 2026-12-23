@@ -9,10 +9,12 @@ import kotlin.time.Instant
  * JWS representation of a [MobileDrivingLicence], used e.g. in the payload of a JWS in a single
  * instance of [at.asitplus.iso.ServerResponse.documentsJws]
  */
+@Deprecated("ISO/IEC FDIS 18013-5:2026 removed server retrieval, use device retrieval, see MobileDrivingLicence")
 @Serializable
 data class MobileDrivingLicenceJws(
     @SerialName("doctype")
     val doctype: String,
+    @Suppress("DEPRECATION")
     @SerialName("namespaces")
     val namespaces: MobileDrivingLicenceJwsNamespace,
     @SerialName("iat")

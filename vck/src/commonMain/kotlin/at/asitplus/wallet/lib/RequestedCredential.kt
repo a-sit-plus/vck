@@ -39,7 +39,7 @@ sealed interface RequestedCredential {
 
     /**
      * Whether several credentials may be presented for this request: DCQL `multiple` (OpenID4VP 1.0, 6.1), and ISO
-     * `uniqueDocSetRequired = !multiple` (ISO/IEC DIS 18013-5:2026, 10.2.4).
+     * `uniqueDocSetRequired = !multiple` (ISO/IEC FDIS 18013-5:2026, 9.2.4).
      */
     val multiple: Boolean
 
@@ -47,7 +47,7 @@ sealed interface RequestedCredential {
      * Certificates of the authorities that certify the issuers the verifier accepts, e.g. the IACA certificates of
      * mDL issuers, or empty for any issuer. They are requested by their subject key identifiers, which the certificates
      * they issue carry as their authority key identifier (RFC 5280, 4.2.1.2): the DCQL `trusted_authorities` of type
-     * `aki` (OpenID4VP 1.0, 6.1.1), and the ISO `issuerIdentifiers` (ISO/IEC DIS 18013-5:2026, 10.2.4), so a
+     * `aki` (OpenID4VP 1.0, 6.1.1), and the ISO `issuerIdentifiers` (ISO/IEC FDIS 18013-5:2026, 9.2.4), so a
      * credential matches if a certificate in its chain was issued by one of them. Constructing a request fails for a
      * certificate without a subject key identifier, which RFC 5280, 4.2.1.2 requires of every CA certificate.
      *
@@ -296,21 +296,21 @@ sealed interface RequestedCredential {
         }
 
         /**
-         * The `DocRequest` of this mdoc (ISO/IEC DIS 18013-5:2026, 10.2.3), see `ItemsRequest.ofCombinations`:
+         * The `DocRequest` of this mdoc (ISO/IEC FDIS 18013-5:2026, 9.2.3), see `ItemsRequest.ofCombinations`:
          *  - for [ClaimSelection.All], the data elements of [ClaimSelection.All.required]: ISO has no optional data
          *    element, so one of [ClaimSelection.All.ifAvailable], requested like a required one, would keep a holder
          *    lacking it from presenting the mdoc at all; they are requested by the DCQL query only
          *  - for [ClaimSelection.Alternatives], the common data elements and the first option, whose single data
-         *    element has the other options as its alternatives (ibid., 10.2.4)
+         *    element has the other options as its alternatives (ibid., 9.2.4)
          *
          * Its `DocRequestInfo` has `uniqueDocSetRequired = !`[multiple], always set, as its "Presence … is recommended
          * for the mdoc reader", the subject key identifiers of [trustedAuthorities] as `issuerIdentifiers`
-         * (ibid., 10.2.4), and `nonKeyBoundSupported` unless [requireHolderBinding].
+         * (ibid., 9.2.4), and `nonKeyBoundSupported` unless [requireHolderBinding].
          *
          * Fails if nothing is requested, e.g. without required data elements, as an `ItemsRequest` requests at least
-         * one data element (`NameSpaces = {+ NameSpace => DataElements}`, ibid., 10.2.3), and for alternatives whose
+         * one data element (`NameSpaces = {+ NameSpace => DataElements}`, ibid., 9.2.3), and for alternatives whose
          * first option has several data elements apart from the ones all options share, as ISO replaces each of them
-         * on its own (ibid., 10.2.8 step 1d), so that a response could mix options.
+         * on its own (ibid., 9.2.8 step a) 5)), so that a response could mix options.
          */
         fun toDocRequest(): DocRequest {
             val combinations = when (val selection = claims) {

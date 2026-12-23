@@ -19,7 +19,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.encoding.decodeStructure
 import kotlinx.serialization.encoding.encodeCollection
 
-/** The detached content signed by a single DocRequest.readerAuth (ISO/IEC 18013-5, 12.5). */
+/** The detached content signed by a single DocRequest.readerAuth (ISO/IEC FDIS 18013-5:2026, 11.5). */
 @Serializable
 @CborArray
 data class ReaderAuthentication(
@@ -61,7 +61,7 @@ data class ReaderAuthentication(
 }
 
 /**
- * The detached content signed by DeviceRequest.readerAuthAll (ISO/IEC 18013-5, 12.5).
+ * The detached content signed by DeviceRequest.readerAuthAll (ISO/IEC FDIS 18013-5:2026, 11.5).
  * [deviceRequestInfoBytes] is `DeviceRequestInfoBytes / null`, so only a present value is tagged,
  * see [ReaderAuthenticationAllSerializer].
  */

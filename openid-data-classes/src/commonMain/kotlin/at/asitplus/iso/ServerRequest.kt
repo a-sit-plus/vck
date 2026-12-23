@@ -6,12 +6,14 @@ import kotlinx.serialization.Serializable
 /**
  * Part of the ISO/IEC 18013-5:2021 standard: Data structure for Server retrieval mdoc request (8.3.2.2.2.1)
  */
+@Deprecated("ISO/IEC FDIS 18013-5:2026 removed server retrieval, use device retrieval, see DeviceRequest")
 @Serializable
 data class ServerRequest(
     @SerialName("version")
     val version: String,
     @SerialName("token")
     val token: String,
+    @Suppress("DEPRECATION")
     @SerialName("docRequests")
     val docRequests: Array<ServerItemsRequest>,
 ) {

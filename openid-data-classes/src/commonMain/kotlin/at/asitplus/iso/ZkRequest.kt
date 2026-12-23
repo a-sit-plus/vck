@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Part of the ISO/IEC 18013-5:2026 standard: ZKP Mdoc request (10.2.4)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: ZKP Mdoc request (9.2.7)
  */
 @Serializable
 data class ZkRequest (

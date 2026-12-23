@@ -535,7 +535,7 @@ val androidResponseJson = response.toAndroidDcApiResponseJson()
 val iosResponseBytes = response.toIosIsoMdocResponseBytes()
 ```
 
-For an ISO request with use cases (ISO/IEC DIS 18013-5:2026, 10.2.5), the `IsoDeviceRetrievalMatchingResult` lists them
+For an ISO request with use cases (ISO/IEC FDIS 18013-5:2026, 9.2.5), the `IsoDeviceRetrievalMatchingResult` lists them
 in `matchingResult.useCases`, with their purpose hints and which document sets the wallet can satisfy. The default
 submission presents a satisfiable document set of each mandatory use case, or, if every use case is optional, of the
 first one the wallet can satisfy, as at least one has to be. To present an optional use case, or another document set,

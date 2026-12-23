@@ -21,8 +21,8 @@ import kotlin.jvm.JvmOverloads
 sealed interface ValidatedCredential {
     /**
      * The certificates of the issuer that the validation vouches for, whose authority key identifiers DCQL
-     * `trusted_authorities` of type `aki` (OpenID4VP 1.0, 6.1.1) and ISO `issuerIdentifiers` (ISO/IEC DIS
-     * 18013-5:2026, 10.2.4) match: the path of the transported chain the issuer trust check authenticated, i.e. the
+     * `trusted_authorities` of type `aki` (OpenID4VP 1.0, 6.1.1) and ISO `issuerIdentifiers` (ISO/IEC FDIS
+     * 18013-5:2026, 9.2.4) match: the path of the transported chain the issuer trust check authenticated, i.e. the
      * signing certificate alone if it is listed itself, as the certificates transported with it are then not checked,
      * see [TrustPolicy.RequireAuthorizedSigner]. Under [TrustPolicy.IntegrityOnly], the whole transported chain, as
      * the issuer is not checked at all then. `null` without a chain.

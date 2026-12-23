@@ -20,6 +20,7 @@ import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.MobileSecurityObject
+import at.asitplus.iso.OtherDocument
 import at.asitplus.iso.SessionTranscript
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.serializeOrigin
@@ -401,7 +402,7 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                 ).isFailure shouldBe true
             }
 
-            "an error status of the wallet's device response is returned, ending the request (ISO/IEC 18013-5, 10.3.6)" - { f ->
+            "an error status of the wallet's device response is returned, ending the request (FDIS 18013-5, 9.3.7)" - { f ->
                 listOf(10U, 11U, 12U).asData() test { status ->
                     val transactionId = uuid4().toString()
                     val isoMdocRequest = f.createIsoMdocRequest(transactionId)
@@ -431,6 +432,25 @@ val Iso180137AnnexCProtocolTest by matrixSuite {
                     externalId = transactionId,
                     expectedOrigin = callingOrigin,
                 ).exceptionOrNull().shouldNotBeNull()
+                    .message.shouldNotBeNull() shouldContain "must not contain documents"
+            }
+
+            test("a device response with an error status and documents of another format is rejected") { f ->
+                val transactionId = uuid4().toString()
+                val isoMdocRequest = f.createIsoMdocRequest(transactionId)
+                val withOtherDocuments = DeviceResponse(
+                    parsedVersion = Version(1, 0),
+                    status = 10U,
+                    otherDocuments = arrayOf(OtherDocument(DocRequestInfo.DOC_FORMAT_SD_JWT, byteArrayOf(1))),
+                )
+
+                val result = f.verifier.validateIsoResponse(
+                    receivedData = sealDeviceResponse(isoMdocRequest, callingOrigin, withOtherDocuments),
+                    externalId = transactionId,
+                    expectedOrigin = callingOrigin,
+                )
+
+                result.exceptionOrNull().shouldNotBeNull()
                     .message.shouldNotBeNull() shouldContain "must not contain documents"
             }
 

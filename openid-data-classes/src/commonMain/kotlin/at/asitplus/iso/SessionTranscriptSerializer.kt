@@ -26,10 +26,12 @@ import kotlin.reflect.KClass
  * Encodes a [SessionTranscript] as the CBOR array `[DeviceEngagementBytes / null, EReaderKeyBytes / null, Handover]`,
  * and decodes its handover as the kind its first two elements allow:
  * - With `DeviceEngagementBytes` and `EReaderKeyBytes` (ISO/IEC FDIS 18013-5:2026, 11.7.1): `null` for
- *   [SessionTranscript.Qr], `[bstr, bstr / null]` for [SessionTranscript.Nfc], i.e. `NFCHandover`, or
- *   `[#6.24(bstr), #6.24(bstr)]` for [SessionTranscript.Cce], i.e. `CCEHandover`
+ *   [SessionTranscript.Qr], `[bstr, bstr / null]` for [SessionTranscript.Nfc], i.e. `NFCHandover`,
+ *   `[#6.24(bstr), #6.24(bstr)]` for [SessionTranscript.Cce], i.e. `CCEHandover`, or `bstr` for
+ *   [SessionTranscript.ReaderQr], i.e. `ReaderQrHandover`
  * - With both `null`: `[tstr, bstr]`, by its type [SessionTranscript.DcApi] (ISO/IEC 18013-7 Annex C, OpenID4VP 1.0
- *   B.2.6.2) or [SessionTranscript.OpenId4Vp] (OpenID4VP 1.0 B.2.6.1)
+ *   B.2.6.2) or [SessionTranscript.OpenId4Vp] (OpenID4VP 1.0 B.2.6.1), or `[tstr, bstr, #6.24(bstr)]` for
+ *   [SessionTranscript.EncryptedDocuments], i.e. `EncryptedDocumentsHandover` (ISO/IEC FDIS 18013-5:2026, 11.7.1)
  *
  * A transcript decoded from its canonical encoding, as ISO/IEC 18013-5 requires, re-encodes to the same bytes.
  * Encoding does not depend on `encodeDefaults`. CBOR only.
@@ -48,7 +50,7 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
         @ByteString
         @ValueTags(CBOR_ENCODED_DATA)
         val eReaderKeyBytes: ByteArray,
-        /** Either `null` or an array of two, with a primitive descriptor so that `null` is not encoded as a map. */
+        /** `null`, bytes, or an array, with a primitive descriptor so that `null` is not encoded as a map. */
         val handover: String?,
         val absentDeviceEngagementBytes: String?,
         val absentEReaderKeyBytes: String?,
@@ -92,6 +94,14 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
                 is SessionTranscript.Cce ->
                     encodeSerializableElement(descriptor, HANDOVER, CCEHandover.serializer(), value.handover)
 
+                is SessionTranscript.ReaderQr -> encodeSerializableElement(
+                    descriptor, HANDOVER, ByteArraySerializer(), value.readerEngagementBytesHash
+                )
+
+                is SessionTranscript.EncryptedDocuments -> encodeSerializableElement(
+                    descriptor, HANDOVER, EncryptedDocumentsHandover.serializer(), value.handover
+                )
+
                 is SessionTranscript.DcApi ->
                     encodeSerializableElement(descriptor, HANDOVER, DCAPIHandover.serializer(), value.handover)
 
@@ -104,7 +114,7 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
     // The handover is decoded strictly as the kind that DeviceEngagementBytes and EReaderKeyBytes allow, never by trying
     // one kind and falling back to another: kotlinx-serialization CBOR may consume input, e.g. tags or the header of an
     // indefinite-length string, before it fails, so a fallback could accept malformed input. It also ignores tags it
-    // does not expect, so the kinds of a proximity handover are told apart on the raw item.
+    // does not expect, so the kinds of a handover are told apart on the raw item.
     override fun deserialize(decoder: Decoder): SessionTranscript = decoder.decodeStructure(descriptor) {
         nextElement(DEVICE_ENGAGEMENT_BYTES)
         val deviceEngagementBytes =
@@ -113,15 +123,15 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
         val eReaderKeyBytes =
             decodeNullableSerializableElement(descriptor, E_READER_KEY_BYTES, ByteArraySerializer().nullable)
         nextElement(HANDOVER)
+        val handover = decodeSerializableElement(descriptor, HANDOVER, CborRaw.InlineSerializer)
+        if (handover.tags.isNotEmpty())
+            throw SerializationException("The handover has the unexpected tags ${handover.tags}")
         val transcript = when {
             deviceEngagementBytes != null && eReaderKeyBytes != null ->
-                decodeSerializableElement(descriptor, HANDOVER, CborRaw.InlineSerializer)
-                    .toProximityTranscript(deviceEngagementBytes, eReaderKeyBytes)
+                handover.toProximityTranscript(deviceEngagementBytes, eReaderKeyBytes)
 
             deviceEngagementBytes == null && eReaderKeyBytes == null ->
-                decodeNullableSerializableElement(descriptor, HANDOVER, TypedHandover.serializer().nullable)
-                    ?.toSessionTranscript()
-                    ?: throw SerializationException("SessionTranscript without device engagement has no handover")
+                handover.toTranscriptWithoutEngagement()
 
             else -> throw SerializationException(
                 "SessionTranscript has to have both DeviceEngagementBytes and EReaderKeyBytes, or neither"
@@ -141,8 +151,9 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
         deviceEngagementBytes: ByteArray,
         eReaderKeyBytes: ByteArray,
     ): SessionTranscript {
-        if (tags.isNotEmpty()) throw SerializationException("The handover has the unexpected tags $tags")
         if (isNull) return SessionTranscript.Qr(deviceEngagementBytes, eReaderKeyBytes)
+        if (type == CborRaw.Type.BYTE_STRING)
+            return SessionTranscript.ReaderQr(deviceEngagementBytes, eReaderKeyBytes, bytes())
         val elements = items()
         return when {
             elements.all { it.tags.isEmpty() } -> SessionTranscript.Nfc(
@@ -157,13 +168,22 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
         }
     }
 
+    /** The transcript with this handover, an array whose first element is its type. */
+    private fun CborRaw.toTranscriptWithoutEngagement(): SessionTranscript {
+        if (isNull) throw SerializationException("SessionTranscript without device engagement has no handover")
+        val elementTags = items().map { it.tags }
+        return if (elementTags == listOf(listOf(), listOf(), listOf(CBOR_ENCODED_DATA)))
+            SessionTranscript.EncryptedDocuments(decodeAs(EncryptedDocumentsHandover.serializer()))
+        else decodeAs(TypedHandover.serializer()).toSessionTranscript()
+    }
+
     private fun CompositeDecoder.nextElement(expected: Int) {
         val index = decodeElementIndex(descriptor)
         if (index != expected)
             throw SerializationException("SessionTranscript has to be an array of three, missing element $expected")
     }
 
-    /** A handover without device engagement, i.e. `[type, hash]`, identified by its type. */
+    /** A handover of a presentation over OpenID4VP or the DC API, i.e. `[type, hash]`, identified by its type. */
     @Serializable
     @CborArray
     private class TypedHandover(
@@ -194,6 +214,10 @@ object SessionTranscriptSerializer : KSerializer<SessionTranscript> {
     object Qr : Subtype<SessionTranscript.Qr>(SessionTranscript.Qr::class)
     object Nfc : Subtype<SessionTranscript.Nfc>(SessionTranscript.Nfc::class)
     object Cce : Subtype<SessionTranscript.Cce>(SessionTranscript.Cce::class)
+    object ReaderQr : Subtype<SessionTranscript.ReaderQr>(SessionTranscript.ReaderQr::class)
+    object EncryptedDocuments :
+        Subtype<SessionTranscript.EncryptedDocuments>(SessionTranscript.EncryptedDocuments::class)
+
     object DcApi : Subtype<SessionTranscript.DcApi>(SessionTranscript.DcApi::class)
     object OpenId4Vp : Subtype<SessionTranscript.OpenId4Vp>(SessionTranscript.OpenId4Vp::class)
 }

@@ -424,7 +424,7 @@ val SessionTranscriptTest by matrixSuite {
                 cborEncodedData(Random.nextBytes(4)),
                 cborEncodedData(Random.nextBytes(4)),
             ),
-            "byte string" to cborBytes(Random.nextBytes(32)),
+            "tagged byte string, not a ReaderQrHandover" to cborEncodedData(Random.nextBytes(32)),
         ).forEach { (name, handover) ->
             name {
                 val encoded = cborArray(
@@ -464,6 +464,14 @@ val SessionTranscriptTest by matrixSuite {
                 cborBytes(Random.nextBytes(32)), cborBytes(Random.nextBytes(32)), cborText("nonce")
             ),
             "empty array" to cborArray(),
+            "byte string, a ReaderQrHandover" to cborBytes(Random.nextBytes(32)),
+            "null" to byteArrayOf(0xf6.toByte()),
+            "encryptedDocuments with untagged parameters" to cborArray(
+                cborText("encryptedDocuments"), cborBytes(Random.nextBytes(32)), cborBytes(Random.nextBytes(32))
+            ),
+            "encryptedDocuments without parameters" to cborArray(
+                cborText("encryptedDocuments"), cborBytes(Random.nextBytes(32))
+            ),
         ).forEach { (name, handover) ->
             name {
                 shouldThrowAny {

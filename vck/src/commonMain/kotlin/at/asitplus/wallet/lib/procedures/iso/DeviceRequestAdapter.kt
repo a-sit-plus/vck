@@ -62,7 +62,7 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
      *  - the submitted document requests satisfy the use cases, see [DeviceRequest.checkUseCaseRequirements]
      *  - a document request is submitted with one credential, unless its `uniqueDocSetRequired` is `false`, which
      *    indicates that "the mdoc reader [...] can receive multiple instances of responses to this exact DocRequest"
-     *    (ISO/IEC DIS 18013-5:2026, 10.2.4), and never without a credential
+     *    (ISO/IEC FDIS 18013-5:2026, 9.2.4), and never without a credential
      *  - each credential is an ISO mdoc of the requested docType, issued by an authority of the requested
      *    `issuerIdentifiers`, whose disclosed data elements answer the document request exactly, see
      *    [ItemsRequest.checkDisclosure]. So a wallet may disclose a later alternative than [ItemsRequest.match] selects.
@@ -101,7 +101,7 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
     /**
      * Whether the accepted [documents] of a response satisfy [deviceRequest], see
      * [DeviceRequest.checkAcceptedDocuments]: some document requests satisfy its use cases, each answered by its own
-     * document, and every document answers one of them (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 steps 1 and 4).
+     * document, and every document answers one of them (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8).
      *
      * Only accepted documents count: a rejected one counts as if it had not been returned, so the response is only
      * rejected if the request can not be satisfied without it. Only issuer-signed data elements count, as only these

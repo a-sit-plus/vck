@@ -4,7 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Part of the ISO/IEC 18013-5:2021 standard: Data structure for mdoc request (8.3.2.1.2.1)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: Document (9.3.3)
+ *
+ * Fails for empty [docRequestIds] (`? "docRequestIds" : [+ DocRequestId]`).
  */
 @Serializable
 data class Document(
@@ -20,7 +22,16 @@ data class Document(
     val deviceSigned: DeviceSigned? = null,
     @SerialName("errors")
     val errors: Map<String, Map<String, Int>>? = null,
+    /**
+     * Positions of the document requests in [DeviceRequest.docRequests] this document satisfies, starting from 0.
+     * Mandatory in a [DeviceResponse] of version 1.1, and recommended in one of version 1.0.
+     */
+    @SerialName("docRequestIds")
+    val docRequestIds: List<UInt>? = null,
 ) {
+    init {
+        require(docRequestIds == null || docRequestIds.isNotEmpty()) { "docRequestIds must not be empty if present" }
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -30,6 +41,7 @@ data class Document(
         if (issuerSigned != other.issuerSigned) return false
         if (deviceSigned != other.deviceSigned) return false
         if (errors != other.errors) return false
+        if (docRequestIds != other.docRequestIds) return false
 
         return true
     }
@@ -39,6 +51,7 @@ data class Document(
         result = 31 * result + issuerSigned.hashCode()
         result = 31 * result + (deviceSigned?.hashCode() ?: 0)
         result = 31 * result + (errors?.hashCode() ?: 0)
+        result = 31 * result + (docRequestIds?.hashCode() ?: 0)
         return result
     }
 

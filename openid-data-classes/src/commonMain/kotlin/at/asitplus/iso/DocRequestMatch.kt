@@ -3,7 +3,7 @@ package at.asitplus.iso
 /**
  * How an mdoc answers a document request, see [ItemsRequest.match]: the issuer-signed items to disclose, each once,
  * by their name space and data element identifier, as an [IssuerSignedItem] carries no name space
- * (ISO/IEC DIS 18013-5:2026, 10.2.4, 10.2.8 step 1), with their values, e.g. for a wallet to show them.
+ * (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8 step a), with their values, e.g. for a wallet to show them.
  *
  * The items are in the order of disclosure: the requested data elements in the order of the request, an alternative
  * element set at the position of the requested data element it replaces.

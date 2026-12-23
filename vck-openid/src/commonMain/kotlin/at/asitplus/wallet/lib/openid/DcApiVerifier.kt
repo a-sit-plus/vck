@@ -358,12 +358,12 @@ class DcApiVerifier @JvmOverloads constructor(
         )
 
     /**
-     * Signs `readerAuth` of every document request (ISO/IEC 18013-5, 12.5), bound to the DC API session transcript,
-     * which the wallet calculates from [encryptionInfo] and the calling origin, i.e. the single entry of
+     * Signs `readerAuth` of every document request (ISO/IEC FDIS 18013-5:2026, 11.5), bound to the DC API session
+     * transcript, which the wallet calculates from [encryptionInfo] and the calling origin, i.e. the single entry of
      * [expectedOrigins]. Without a certificate in [keyMaterial] there is nothing to authenticate the reader with.
      *
      * With a `deviceRequestInfo`, e.g. use cases, signs `readerAuthAll` too, the only signature whose payload contains
-     * it (ISO/IEC DIS 18013-5:2026, 12.5.4), as a wallet would otherwise not accept the use cases as authenticated.
+     * it (ISO/IEC FDIS 18013-5:2026, 11.5.4), as a wallet would otherwise not accept the use cases as authenticated.
      * The `readerAuth` of each document request stays, for mdocs of ISO/IEC 18013-5:2021, which know no
      * `readerAuthAll`.
      */
@@ -535,10 +535,12 @@ class DcApiVerifier @JvmOverloads constructor(
         )
         val deviceResponse = coseCompliantSerializer.decodeFromByteArray<DeviceResponse>(encodedDeviceResponse)
         if (deviceResponse.status != DEVICE_RESPONSE_STATUS_OK) {
-            // ISO/IEC 18013-5, 10.3.6: "If the mdoc returns a status code different than 0, it shall not return any
-            // documents"; the request has been consumed above, so the error ends it like a presentation
+            // ISO/IEC FDIS 18013-5:2026, 9.3.7: "If the mdoc returns a status code different than 0, it shall not return
+            // any documents"; the request has been consumed above, so the error ends it like a presentation
             with(deviceResponse) {
-                require(listOf(documents, zkDocuments, encryptedDocuments).all { it.isNullOrEmpty() }) {
+                require(
+                    listOf(documents, zkDocuments, encryptedDocuments, otherDocuments).all { it.isNullOrEmpty() }
+                ) {
                     "Device response with status $status must not contain documents"
                 }
             }
@@ -629,5 +631,5 @@ class DcApiVerifier @JvmOverloads constructor(
     )
 }
 
-/** ISO/IEC 18013-5, 10.3.6: normal processing, the only status of a device response that carries documents. */
+/** ISO/IEC FDIS 18013-5:2026, 9.3.7: normal processing, the only status of a device response that carries documents. */
 private const val DEVICE_RESPONSE_STATUS_OK = 0U

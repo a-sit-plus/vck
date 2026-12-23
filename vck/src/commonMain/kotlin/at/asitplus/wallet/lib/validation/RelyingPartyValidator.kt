@@ -106,9 +106,9 @@ class RelyingPartyValidator @JvmOverloads constructor(
      * authorization request, with the `signature` of the WRPAC not applicable and `requestData` failing with an
      * [UnsupportedWrpRequestException], so that a wallet can tell an unauthenticated reader from one whose reader
      * authentication does not verify, whose `signature` fails. A request that authenticates only some of its document
-     * requests (ISO/IEC DIS 18013-5:2026, 12.5.4) fails `requestData` alike, as the others are not bound to the
+     * requests (ISO/IEC FDIS 18013-5:2026, 11.5.4) fails `requestData` alike, as the others are not bound to the
      * reader, while its `signature` passes; so does a request with a `deviceRequestInfo`, e.g. use cases, but without
-     * a `readerAuthAll`, the only signature that covers it (ISO/IEC DIS 18013-5:2026, 12.5.4).
+     * a `readerAuthAll`, the only signature that covers it (ISO/IEC FDIS 18013-5:2026, 11.5.4).
      *
      * A reader may sign the request with several `readerAuthAll` signatures, e.g. one for each trust framework it
      * takes part in: the report is about the first chain whose WRPAC is accepted and links to every WRPRC, else the

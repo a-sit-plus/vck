@@ -183,8 +183,8 @@ private fun <T> List<List<T>>.combinations(): List<List<T>> =
 
 /**
  * Properties of the rules of a [DeviceRequest] over generated requests and credentials, see [Scenario]: what the holder
- * may submit, the holder and the verifier accept, as both apply the same rules (ISO/IEC DIS 18013-5:2026, 10.2.4,
- * 10.2.5, 10.2.8).
+ * may submit, the holder and the verifier accept, as both apply the same rules (ISO/IEC FDIS 18013-5:2026, 9.2.4,
+ * 9.2.5, 9.2.8).
  */
 val DeviceRequestHolderVerifierPropertyTest by matrixSuite {
 

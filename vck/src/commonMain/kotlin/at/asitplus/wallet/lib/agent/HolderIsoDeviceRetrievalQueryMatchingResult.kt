@@ -21,8 +21,8 @@ data class HolderIsoDeviceRetrievalQueryMatchingResult<Credential : Any>(
     val deviceRequestMatchingResult: DeviceRequestMatchingResult,
     override val credentials: List<Credential>,
     /**
-     * The request [deviceRequestMatchingResult] matches, whose use cases (ISO/IEC DIS 18013-5:2026, 10.2.5) and
-     * `uniqueDocSetRequired` (ibid., 10.2.4) the submissions follow.
+     * The request [deviceRequestMatchingResult] matches, whose use cases (ISO/IEC FDIS 18013-5:2026, 9.2.5) and
+     * `uniqueDocSetRequired` (ibid., 9.2.4) the submissions follow.
      */
     val deviceRequest: DeviceRequest,
 ) : HolderPresentationRequestMatchingResult<Credential> {
@@ -42,7 +42,7 @@ data class HolderIsoDeviceRetrievalQueryMatchingResult<Credential : Any>(
         }
 
     /**
-     * The use cases of [deviceRequest] (ISO/IEC DIS 18013-5:2026, 10.2.5), or one mandatory use case with one document
+     * The use cases of [deviceRequest] (ISO/IEC FDIS 18013-5:2026, 9.2.5), or one mandatory use case with one document
      * set of all document requests if it has none, each document set with whether the holder can satisfy it, i.e. has
      * a matching credential for each of its document requests.
      * Wallets show these, with their purpose hints, to let the End-User choose a document set of each use case,
@@ -66,10 +66,10 @@ data class HolderIsoDeviceRetrievalQueryMatchingResult<Credential : Any>(
      * an optional use case without an entry is not presented.
      * For each document request of the chosen document sets, by its [DocRequestId], in the order of the document
      * requests, this submits its first matching credential,
-     * or every match when its `uniqueDocSetRequired` is `false` (ISO/IEC DIS 18013-5:2026, 10.2.4).
+     * or every match when its `uniqueDocSetRequired` is `false` (ISO/IEC FDIS 18013-5:2026, 9.2.4).
      *
      * Fails if [selection] chooses no document set at all, or none for a mandatory use case,
-     * as the mdoc "has to satisfy at least one UseCase" and each mandatory one (ibid., 10.2.5),
+     * as the mdoc "has to satisfy at least one UseCase" and each mandatory one (ibid., 9.2.5),
      * or chooses a use case or document set that is not in [useCases], or a document set that can not be satisfied,
      * or if the chosen document sets together satisfy several document sets of one use case, e.g. `[0]` for a use case
      * with the document sets `[0]` and `[1]`, and `[1]` for another one, as "Exactly one DocumentSet has to be
@@ -111,7 +111,7 @@ data class HolderIsoDeviceRetrievalQueryMatchingResult<Credential : Any>(
      * Builds a valid automatic submission: [toSubmission] of the first selection that is valid, trying for each
      * mandatory use case its satisfiable document sets, in their order, the earlier use cases varying last, and no
      * optional use case; or, without a mandatory use case, each satisfiable document set of each use case alone, as
-     * at least one use case has to be satisfied (ISO/IEC DIS 18013-5:2026, 10.2.5). A later choice is taken when an
+     * at least one use case has to be satisfied (ISO/IEC FDIS 18013-5:2026, 9.2.5). A later choice is taken when an
      * earlier one satisfies several document sets of one use case, which [toSubmission] rejects.
      *
      * Fails if a mandatory use case, or, without one, every use case can not be satisfied, or no selection is valid.

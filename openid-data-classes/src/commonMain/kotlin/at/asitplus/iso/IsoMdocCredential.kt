@@ -5,7 +5,7 @@ import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlin.jvm.JvmStatic
 
 /**
- * An ISO mdoc as the rules of a [DeviceRequest] see it (ISO/IEC DIS 18013-5:2026, 10.2), the counterpart of
+ * An ISO mdoc as the rules of a [DeviceRequest] see it (ISO/IEC FDIS 18013-5:2026, 9.2), the counterpart of
  * [at.asitplus.openid.dcql.DCQLCredential] for DCQL: a stored credential of a holder, or a document of a response.
  *
  * Describes an mdoc like [at.asitplus.openid.dcql.DCQLIsoMdocCredential] does for DCQL, but keeps the
@@ -23,7 +23,7 @@ data class IsoMdocCredential(
     /**
      * The key identifiers of the authority key identifier extensions of the certificates in the `x5chain` of the
      * `IssuerAuth` of the mdoc, computed by the caller, which [ItemsRequest.match] compares with the requested
-     * `issuerIdentifiers` (ISO/IEC DIS 18013-5:2026, 10.2.4).
+     * `issuerIdentifiers` (ISO/IEC FDIS 18013-5:2026, 9.2.4).
      */
     val authorityKeyIdentifiers: List<ByteArray>,
     /**
