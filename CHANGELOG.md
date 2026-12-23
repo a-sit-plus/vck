@@ -336,6 +336,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `EncryptionParameters` stays the structure of ISO/IEC 18013-7 Annex C
     - Fix: `EncryptedDocuments` encodes `docRequestIds`, a list, instead of a single `docRequestID` (9.3.5). Deprecate
       `docRequestId` and the constructor taking it
+    - Add `Document.docRequestIds` (9.3.3) and `ZkDocument.docRequestIds` (9.3.4), the document requests a returned
+      document satisfies. VC-K does not set or evaluate them yet
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

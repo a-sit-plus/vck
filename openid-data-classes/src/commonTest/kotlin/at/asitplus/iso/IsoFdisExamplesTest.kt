@@ -51,6 +51,20 @@ val IsoFdisExamplesTest by matrixSuite {
             cipherText.size shouldBe 2583
             docRequestIds shouldBe listOf(1u)
         }
+        decoded.documents.shouldNotBeNull().single().docRequestIds shouldBe listOf(0u)
+        shouldRoundTrip(decoded)
+    }
+
+    "D.6.7 returns a zero-knowledge proof" {
+        val encoded = example("D.6.7-DeviceResponse")
+
+        val decoded = coseCompliantSerializer.decodeFromByteArray<DeviceResponse>(encoded)
+
+        decoded.zkDocuments.shouldNotBeNull().single().apply {
+            zkDocumentDataBytes.value.zkSystemId shouldBe "zk1"
+            proof.size shouldBe 64
+            docRequestIds shouldBe listOf(0u)
+        }
         shouldRoundTrip(decoded)
     }
 }
