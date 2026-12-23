@@ -396,6 +396,39 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
                 .deviceResponse.documents.shouldNotBeNull().shouldHaveSize(2)
         }
 
+        "response: has version 1.1 and the document request of each document for a request with use cases" {
+            val request = isoRequestWithUseCases(
+                listOf(isoDocRequest("not_in_the_credential"), isoDocRequest(CLAIM_GIVEN_NAME)),
+                useCase(mandatory = true, listOf(0), listOf(1)),
+            )
+
+            val result = it.holder.createDefaultPresentation(
+                request = it.verifier.createPresentationRequest(calcIsoSessionTranscript = qrSessionTranscript),
+                credentialPresentationRequest = request,
+            )
+
+            result.getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DeviceRetrievalParameters>()
+                .deviceResponse.apply {
+                    parsedVersion shouldBe IsoConstants.VERSION_1_1
+                    documents.shouldNotBeNull().map { it.docRequestIds } shouldBe listOf(listOf(1u))
+                }
+        }
+
+        "response: has version 1.0 and no document requests for a request without use cases" {
+            val request = IsoDeviceRetrieval(isoDeviceRequest(CLAIM_GIVEN_NAME))
+
+            val result = it.holder.createDefaultPresentation(
+                request = it.verifier.createPresentationRequest(calcIsoSessionTranscript = qrSessionTranscript),
+                credentialPresentationRequest = request,
+            )
+
+            result.getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DeviceRetrievalParameters>()
+                .deviceResponse.apply {
+                    parsedVersion shouldBe IsoConstants.VERSION_1_0
+                    documents.shouldNotBeNull().map { it.docRequestIds } shouldBe listOf(null)
+                }
+        }
+
         "submission: a wallet may disclose a later alternative of a requested data element" {
             val request = isoRequestWith(
                 CLAIM_GIVEN_NAME,

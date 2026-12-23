@@ -337,7 +337,7 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Fix: `EncryptedDocuments` encodes `docRequestIds`, a list, instead of a single `docRequestID` (9.3.5). Deprecate
       `docRequestId` and the constructor taking it
     - Add `Document.docRequestIds` (9.3.3) and `ZkDocument.docRequestIds` (9.3.4), the document requests a returned
-      document satisfies. VC-K does not set or evaluate them yet
+      document satisfies
     - Add the structures for documents of another format than an mdoc, e.g. SD-JWT VCs: `DocRequestInfo.docFormat` and
       `dataElementIdentifierMapping` (9.2.4.10, 9.2.4.11), and `OtherDocument` (9.3.6) in `otherDocuments` of
       `DeviceResponse` and `EncryptedDocumentsPlaintext`. VC-K neither requests nor returns such documents yet
@@ -354,6 +354,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `DcApiVerifier` signs `readerAuthAll` for it, too. Test this with the wallets you support. Simple requests stay
       in version 1.0: they do not set `uniqueDocSetRequired` to `true` anymore, which is the default in version 1.1
       (9.2.4.4), but only to `false` for `multiple`
+    - BREAKING: `Holder` answers an ISO `DeviceRequest` with use cases with a `DeviceResponse` of version 1.1, whose
+      documents name the document request they answer in `docRequestIds` (9.3.2, 9.3.3), see the new
+      `IsoPresentationParameters.docRequestId`. Other responses stay in version 1.0
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

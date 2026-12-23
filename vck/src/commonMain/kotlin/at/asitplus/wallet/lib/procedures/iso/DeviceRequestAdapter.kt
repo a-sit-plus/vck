@@ -67,7 +67,8 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
      *    `issuerIdentifiers`, whose disclosed data elements answer the document request exactly, see
      *    [ItemsRequest.checkDisclosure]. So a wallet may disclose a later alternative than [ItemsRequest.match] selects.
      *
-     * The parameters carry the ZK metadata of the `zkRequest` of the document request, if it has one.
+     * The parameters carry the ZK metadata of the `zkRequest` of the document request, if it has one, and the document
+     * request itself, if [deviceRequest] has use cases, see [IsoPresentationParameters.docRequestId].
      */
     fun createPresentationParameters(
         submission: Map<DocRequestId, List<DocRequestSubmissionOption<StoreEntry>>>,
@@ -95,6 +96,7 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
             credential = credential,
             claims = disclosedElements.map { MdocClaimReference(it.namespace, it.dataElementIdentifier) },
             zkMetadata = itemsRequest.requestInfo?.zkRequest?.let { ZkMetadata.IsoMdocZk(it) },
+            docRequestId = id.takeIf { deviceRequest.deviceRequestInfo?.value?.useCases != null },
         ).getOrThrow()
     }
 
