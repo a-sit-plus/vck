@@ -84,15 +84,25 @@ private val credentials = arbitrary {
     )
 }
 
-/** A document that mostly answers one of [itemsRequests]: of its docType, with its requested data elements. */
+/**
+ * A document that mostly answers one of [itemsRequests]: of its docType, with its requested data elements. It names
+ * document requests in some cases, mostly ones it answers, see [IsoMdocCredential.docRequestIds].
+ */
 private fun documents(itemsRequests: List<ItemsRequest>) = arbitrary {
     val itemsRequest = Arb.element(itemsRequests).bind()
     val requested = itemsRequest.namespaces.values.flatMap { list -> list.entries.map { it.dataElementIdentifier } }
-    credential(
+    val document = credential(
         docType = itemsRequest.docType,
         elementNames = requested.toSet() + subsetOf(names, 0..2).bind(),
         authorityIndices = authorityIndices.bind(),
     )
+    val answered = itemsRequests.indices.filter { itemsRequests[it].isAnsweredBy(document) }
+    val named = when (Arb.element(listOf("none", "all", "any")).bind()) {
+        "all" -> answered.toSet().ifEmpty { null }
+        "any" -> subsetOf(itemsRequests.indices.toList(), 1..itemsRequests.size).bind()
+        else -> null
+    }
+    document.copy(docRequestIds = named?.map { DocRequestId(it) }?.toSet())
 }
 
 /**
@@ -127,6 +137,9 @@ private class Answer(val id: DocRequestId, val credential: IsoMdocCredential, va
         issuerSignedItems = match.disclosedItems,
         authorityKeyIdentifiers = credential.authorityKeyIdentifiers,
     )
+
+    /** The [document], naming the document request it answers. */
+    fun namingDocument() = document().copy(docRequestIds = setOf(id))
 }
 
 /** Each answer of a credential that matches a document request, see [DeviceRequest.findDocRequestMatches]. */
@@ -160,19 +173,27 @@ private fun DeviceRequest.acceptsSeveralDocuments(id: DocRequestId) =
  * Whether [documents] answer the document requests of a submission the holder may make, see
  * [DeviceRequest.checkUseCaseRequirements], one document each, or several if it accepts them, see
  * [ItemsRequest.isAnsweredBy]: the brute force of [DeviceRequest.checkAcceptedDocuments], trying every assignment of a
- * document request to each document.
+ * document request to each document, and of several ones to a document naming them, which has to answer each it names.
  */
 private fun DeviceRequest.isSubmissionAnsweredBy(documents: List<IsoMdocCredential>): Boolean =
     docRequestIds.subsets()
         .filter { checkUseCaseRequirements(it.toSet()).isSuccess }
         .any { submitted ->
-            documents.map { submitted }.combinations().any { ids ->
-                ids.indices.all { itemsRequest(ids[it]).isAnsweredBy(documents[it]) } && submitted.all { id ->
-                    val count = ids.count { it == id }
+            documents.map { it.assignments(submitted) }.combinations().any { assigned ->
+                assigned.indices.all { index ->
+                    (assigned[index] + documents[index].docRequestIds.orEmpty())
+                        .all { itemsRequest(it).isAnsweredBy(documents[index]) }
+                } && submitted.all { id ->
+                    val count = assigned.count { id in it }
                     count == 1 || (count > 1 && acceptsSeveralDocuments(id))
                 }
             }
         }
+
+/** One of [submitted], or, if this document names document requests, any of those that are in [submitted]. */
+private fun IsoMdocCredential.assignments(submitted: List<DocRequestId>): List<List<DocRequestId>> =
+    docRequestIds?.let { named -> submitted.filter { it in named }.subsets().filter { it.isNotEmpty() } }
+        ?: submitted.map { listOf(it) }
 
 private fun <T> List<T>.subsets(): List<List<T>> =
     fold(listOf(listOf())) { subsets, element -> subsets + subsets.map { it + element } }
@@ -191,10 +212,11 @@ val DeviceRequestHolderVerifierPropertyTest by matrixSuite {
     "the verifier accepts every submission the holder may make, in any order of its documents" - {
         property(scenarios, iterations = ITERATIONS) test { scenario ->
             val submissions = scenario.holderSubmissions().flatMap { listOf(it, it.reversed()) }
-
-            val failures = submissions.mapNotNull { answers ->
-                scenario.request.checkAcceptedDocuments(answers.map { it.document() }).exceptionOrNull()
+            val responses = submissions.flatMap { answers ->
+                listOf(answers.map { it.document() }, answers.map { it.namingDocument() })
             }
+
+            val failures = responses.mapNotNull { scenario.request.checkAcceptedDocuments(it).exceptionOrNull() }
 
             failures.shouldBeEmpty()
         }

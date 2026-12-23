@@ -143,6 +143,11 @@ fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
  * document that answers no document request. Documents are assigned regardless of their order, each to one document
  * request, so two requests of one docType need two documents.
  *
+ * A document with [IsoMdocCredential.docRequestIds] is assigned only to the document requests it names, and may answer
+ * several of them, as it "identifies each DocRequest in the docRequests array that it satisfies" (ibid., 9.3.3). It
+ * fails for one it names that does not exist, or that it does not answer. A document without them is accepted also in a
+ * response of version 1.1, where they are mandatory, as its assignment is checked the same.
+ *
  * The search tries each choice of at most one document set per use case, at most the product of the number of
  * document sets plus one over the use cases, of which a `DeviceRequest` has few. For each it assigns the documents to
  * the document requests in polynomial time, as the wallet chooses how many documents it returns.
@@ -151,18 +156,27 @@ fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): Km
     val useCases = requestedUseCases
     val answering = docRequestIds.associateWith { id ->
         val itemsRequest = itemsRequest(id)
-        documents.indices.filter { itemsRequest.isAnsweredBy(documents[it]) }
+        documents.indices.filter { documents[it].mayAnswer(id) && itemsRequest.isAnsweredBy(documents[it]) }
     }
+    documents.forEachIndexed { index, document ->
+        val unanswered = document.docRequestIds.orEmpty().filter { index !in answering[it].orEmpty() }
+        require(unanswered.isEmpty()) {
+            "The document at $index names the document requests $unanswered, which it does not answer"
+        }
+    }
+    val answeringOne = documents.indices.filter { documents[it].docRequestIds == null }.toSet()
     val satisfied = useCases.choices().any { submitted ->
-        submitted.size <= documents.size &&
-                catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
-                isAnsweredByAll(documents.indices, answering.filterKeys { it in submitted })
+        catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
+                isAnsweredByAll(documents.indices, answeringOne, answering.filterKeys { it in submitted })
     }
     require(satisfied) {
         "The ${documents.size} documents do not answer document requests that satisfy the use cases of " +
                 "${describe()}, one document each unless uniqueDocSetRequired is false"
     }
 }
+
+/** Whether this document names the document request [id], or none at all, see [IsoMdocCredential.docRequestIds]. */
+private fun IsoMdocCredential.mayAnswer(id: DocRequestId) = docRequestIds?.contains(id) ?: true
 
 /** See [checkUseCaseRequirements]. */
 private fun Set<DocRequestId>.mustSatisfy(useCases: List<UseCase>) {
@@ -202,15 +216,19 @@ private fun List<UseCase>.choices(): Sequence<Set<DocRequestId>> =
 
 /**
  * Whether [documents] can be assigned to the submitted document requests, the keys of [answering], which has the
- * documents that answer each: every document to one of them, and to each of them one document, or at least one if its
+ * documents that answer each: every document of [answeringOne] to one of them, every other document, which names the
+ * document requests it answers, to at least one, and to each of them one document, or at least one if its
  * [DocRequestInfo.uniqueDocSetRequired] is `false`.
  *
- * So each document request needs its own document, and each document that answers no document request accepting several
- * needs its own document request. If both assignments exist on their own, one exists that is both, as in any bipartite
- * graph (Mendelsohn-Dulmage theorem). Every document it leaves out answers a document request accepting several.
+ * So each document request that only documents of [answeringOne] answer needs its own document, and each document that
+ * answers no document request accepting several needs its own document request. If both assignments exist on their own,
+ * one exists that is both, as in any bipartite graph (Mendelsohn-Dulmage theorem). Every document it leaves out answers
+ * a document request accepting several, and every document request it leaves out is answered by a document that may
+ * answer several.
  */
 private fun DeviceRequest.isAnsweredByAll(
     documents: Iterable<Int>,
+    answeringOne: Set<Int>,
     answering: Map<DocRequestId, List<Int>>,
 ): Boolean {
     val answeringRepeatable = answering
@@ -219,7 +237,8 @@ private fun DeviceRequest.isAnsweredByAll(
     val answeredByOthers = (documents - answeringRepeatable).associateWith { document ->
         answering.filterValues { document in it }.keys
     }
-    return answering.hasDistinctAssignment() && answeredByOthers.hasDistinctAssignment()
+    return answering.filterValues { answeringOne.containsAll(it) }.hasDistinctAssignment() &&
+            answeredByOthers.hasDistinctAssignment()
 }
 
 /** Whether every key can be assigned one of its values that is assigned to no other key, by augmenting paths. */

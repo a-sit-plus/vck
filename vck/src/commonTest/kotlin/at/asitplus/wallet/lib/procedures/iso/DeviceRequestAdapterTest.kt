@@ -384,6 +384,22 @@ val DeviceRequestAdapterTest by matrixSuite {
             )
         )
 
+        "a document answers the document requests it names" - {
+            data class Named(val docRequestIds: List<UInt>, val passes: Boolean)
+            listOf(
+                Named(listOf(0u), passes = true),
+                Named(listOf(1u), passes = false),
+                Named(listOf(0u, UInt.MAX_VALUE), passes = false),
+            ).asData(nameFn = { "${it.docRequestIds}" }) test { named ->
+                val document = document(issued(issuerKey()), CLAIM_GIVEN_NAME)
+                    .let { it.copy(document = it.document.copy(docRequestIds = named.docRequestIds)) }
+
+                val outcome = DeviceRequestAdapter(request).checkAcceptedDocuments(listOf(document))
+
+                (outcome == CheckOutcome.Passed) shouldBe named.passes
+            }
+        }
+
         "a document of an mdoc issued under a requested authority answers the request" {
             val documents = listOf(document(issued(issuerKey()), CLAIM_GIVEN_NAME))
 

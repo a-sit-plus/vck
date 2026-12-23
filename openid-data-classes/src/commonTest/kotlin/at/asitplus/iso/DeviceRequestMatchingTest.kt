@@ -33,11 +33,13 @@ private fun credential(
     docType: String = DOC_TYPE,
     authorityKeyIdentifiers: List<ByteArray> = listOf(),
     isKeyBound: Boolean = true,
+    docRequestIds: Set<DocRequestId>? = null,
 ) = IsoMdocCredential(
     docType = docType,
     issuerSignedItems = names.withIndex().associate { (index, name) -> element(name) to item(name, index.toUInt()) },
     authorityKeyIdentifiers = authorityKeyIdentifiers,
     isKeyBound = isKeyBound,
+    docRequestIds = docRequestIds,
 )
 
 /** An mdoc with all data elements of these tests, of [docType]. */
@@ -666,6 +668,77 @@ val DeviceRequestMatchingTest by matrixSuite {
 
                 result.isSuccess shouldBe response.accepted
             }
+        }
+
+        "documents naming the document requests they satisfy" - {
+            val request = deviceRequest(
+                docRequest(GIVEN_NAME),
+                docRequest(GIVEN_NAME, FAMILY_NAME),
+                docRequest(BIRTH_DATE, requestInfo = DocRequestInfo(uniqueDocSetRequired = false)),
+                useCases = listOf(useCase(mandatory = true, listOf(0, 1)), useCase(mandatory = false, listOf(2))),
+            )
+            fun givenName(vararg indices: Int) = credential(GIVEN_NAME, docRequestIds = ids(*indices))
+            fun names(vararg indices: Int) = credential(GIVEN_NAME, FAMILY_NAME, docRequestIds = ids(*indices))
+            fun birthDate(vararg indices: Int) = credential(BIRTH_DATE, docRequestIds = ids(*indices))
+            listOf(
+                Response("one each is accepted", listOf(givenName(0), names(1)), accepted = true),
+                Response("one satisfying several is accepted for each", listOf(names(0, 1)), accepted = true),
+                Response(
+                    "one also satisfying the document request of another one is accepted",
+                    listOf(givenName(0), names(0, 1)),
+                    accepted = true
+                ),
+                Response(
+                    "several of one document request are accepted if a unique document set is not required",
+                    listOf(names(0, 1), birthDate(2), birthDate(2)),
+                    accepted = true
+                ),
+                Response(
+                    "one next to a document naming none is accepted",
+                    listOf(credential(GIVEN_NAME), names(1)),
+                    accepted = true
+                ),
+                Response("one it does not satisfy fails", listOf(givenName(1), names(0)), accepted = false),
+                Response(
+                    "one it does not satisfy next to one it does fails",
+                    listOf(givenName(0, 1)),
+                    accepted = false
+                ),
+                Response("one that does not exist fails", listOf(names(0, 1, 3)), accepted = false),
+                Response(
+                    "a missing one fails, if another could be assigned",
+                    listOf(names(0), names(0)),
+                    accepted = false
+                ),
+                Response(
+                    "one satisfying several, but naming only one of them fails for the other",
+                    listOf(names(1)),
+                    accepted = false
+                ),
+                Response(
+                    "two for a document request that requires a unique document set fail",
+                    listOf(names(0, 1), givenName(0), givenName(0)),
+                    accepted = false
+                ),
+            ).asData(nameFn = { it.name }) test { response ->
+                val result = request.checkAcceptedDocuments(response.documents)
+
+                result.isSuccess shouldBe response.accepted
+            }
+        }
+
+        test("a document may name a document request of a document set that is not returned") {
+            val request = deviceRequest(
+                docRequest(GIVEN_NAME),
+                docRequest(GIVEN_NAME, FAMILY_NAME),
+                useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+            )
+
+            val result = request.checkAcceptedDocuments(
+                listOf(credential(GIVEN_NAME, FAMILY_NAME, docRequestIds = ids(0, 1)))
+            )
+
+            result.isSuccess shouldBe true
         }
 
         test("many documents are assigned in reasonable time") {

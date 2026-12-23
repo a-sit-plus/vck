@@ -31,6 +31,11 @@ data class IsoMdocCredential(
      * requests that allow it, see [DocRequestInfo.nonKeyBoundSupported].
      */
     val isKeyBound: Boolean = true,
+    /**
+     * The document requests a document of a response names as satisfied (ISO/IEC FDIS 18013-5:2026, 9.3.3), which
+     * [DeviceRequest.checkAcceptedDocuments] verifies, or `null` if it names none, and for a stored credential.
+     */
+    val docRequestIds: Set<DocRequestId>? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -42,6 +47,7 @@ data class IsoMdocCredential(
         if (!authorityKeyIdentifiers.zip(other.authorityKeyIdentifiers).all { (a, b) -> a.contentEquals(b) })
             return false
         if (isKeyBound != other.isKeyBound) return false
+        if (docRequestIds != other.docRequestIds) return false
 
         return true
     }
@@ -51,13 +57,15 @@ data class IsoMdocCredential(
         result = 31 * result + issuerSignedItems.hashCode()
         result = 31 * result + authorityKeyIdentifiers.fold(1) { acc, it -> 31 * acc + it.contentHashCode() }
         result = 31 * result + isKeyBound.hashCode()
+        result = 31 * result + (docRequestIds?.hashCode() ?: 0)
         return result
     }
 
     override fun toString(): String = "IsoMdocCredential(docType='$docType'," +
             " issuerSignedItems=$issuerSignedItems," +
             " authorityKeyIdentifiers=${authorityKeyIdentifiers.map { it.encodeToString(Base16Strict) }}," +
-            " isKeyBound=$isKeyBound)"
+            " isKeyBound=$isKeyBound," +
+            " docRequestIds=$docRequestIds)"
 
     companion object {
         /**
