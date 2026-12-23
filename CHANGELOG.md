@@ -360,6 +360,8 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - BREAKING: `DeviceRequest.checkAcceptedDocuments`, and with it `DcApiVerifier`, rejects documents naming a document
       request in `docRequestIds` that they do not answer, see the new `IsoMdocCredential.docRequestIds`. A document
       naming several document requests answers each of them (9.3.3)
+    - Fix: An mdoc does not answer a document request for another `docFormat` anymore, for the holder and the verifier
+      alike (9.2.8)
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

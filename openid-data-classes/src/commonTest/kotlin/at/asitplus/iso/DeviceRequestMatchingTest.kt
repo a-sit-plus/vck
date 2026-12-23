@@ -800,6 +800,22 @@ val DeviceRequestMatchingTest by matrixSuite {
         }
     }
 
+    "a credential answers only document requests for the format of an mdoc" - {
+        listOf(null to true, DocRequestInfo.DOC_FORMAT_MSO_MDOC to true, DocRequestInfo.DOC_FORMAT_SD_JWT to false)
+            .asData(nameFn = { "docFormat=${it.first}" }) test { (docFormat, expected) ->
+                val request = itemsRequest(GIVEN_NAME, requestInfo = DocRequestInfo(docFormat = docFormat))
+                val credential = credential(GIVEN_NAME)
+
+                val results = listOf(
+                    request.match(credential).isSuccess,
+                    request.checkDisclosure(credential, setOf(element(GIVEN_NAME))).isSuccess,
+                    request.isAnsweredBy(credential),
+                )
+
+                results shouldBe listOf(expected, expected, expected)
+            }
+    }
+
     "types" - {
         test("a DocRequestId is a position starting from 0") {
             val result = runCatching { DocRequestId(-1) }
