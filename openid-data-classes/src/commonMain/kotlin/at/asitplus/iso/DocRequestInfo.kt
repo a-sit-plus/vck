@@ -33,10 +33,10 @@ data class DocRequestInfo(
     val maximumResponseSize: UInt? = null,
     @SerialName("zkRequest")
     val zkRequest: ZkRequest? = null,
-    /** `EncryptionParametersBytes = #6.24(bstr .cbor EncryptionParameters)` (ISO/IEC DIS 18013-5:2026, 10.2.4). */
+    /** `EncryptionParametersBytes = #6.24(bstr .cbor EncryptionParameters)` (ISO/IEC FDIS 18013-5:2026, 9.2.4.1). */
     @SerialName("docResponseEncryption")
     @ValueTags(24U)
-    val docResponseEncryption: ByteStringWrapper<EncryptionParameters>? = null,
+    val docResponseEncryption: ByteStringWrapper<DocResponseEncryptionParameters>? = null,
     /**
      * The CBOR-encoded registration certificate (WRPRC) of the relying party, which a request to an EUDI Wallet
      * contains (ETSI TS 119 472-2 V1.2.1, ISO/IEC 18013-5-REQ-05 to -07, as adapted by CIR (EU) 2026/1731,
@@ -94,7 +94,7 @@ data class DocRequestInfo(
 }
 
 /** Compares the arrays of both lists by content, which `List.equals` does not, as it compares arrays by identity. */
-private fun List<ByteArray>?.contentEqualsElementwise(other: List<ByteArray>?): Boolean =
+internal fun List<ByteArray>?.contentEqualsElementwise(other: List<ByteArray>?): Boolean =
     if (this == null || other == null) this === other
     else size == other.size && indices.all { this[it].contentEquals(other[it]) }
 

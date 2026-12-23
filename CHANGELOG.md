@@ -331,6 +331,11 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `EphemeralKeyWithSelfSignedCert` is only valid for 30 seconds by default, see its `lifetimeInSeconds`
     - BREAKING: `IssuerAgent` fails to issue mdocs at a time its signing certificate is not valid, as verifiers reject
       them (11.8.1)
+    - BREAKING: `DocRequestInfo.docResponseEncryption` contains the new `DocResponseEncryptionParameters` (9.2.4.1),
+      with several `recipientCertificates` chains, `matchSameDocuments`, and a `nonce` of any length.
+      `EncryptionParameters` stays the structure of ISO/IEC 18013-7 Annex C
+    - Fix: `EncryptedDocuments` encodes `docRequestIds`, a list, instead of a single `docRequestID` (9.3.5). Deprecate
+      `docRequestId` and the constructor taking it
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

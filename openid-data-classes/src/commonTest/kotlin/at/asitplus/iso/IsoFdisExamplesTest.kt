@@ -1,0 +1,56 @@
+package at.asitplus.iso
+
+import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
+import at.asitplus.signum.indispensable.cosef.CoseKeyParams
+import at.asitplus.signum.indispensable.cosef.io.Base16Strict
+import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
+import at.asitplus.testballoon.matrix.matrixSuite
+import com.goncalossilva.resources.Resource
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
+import kotlinx.serialization.decodeFromByteArray
+
+/** The encoded structure [name] of ISO/IEC FDIS 18013-5:2026, Annex D, as given there. */
+private fun example(name: String): ByteArray =
+    Resource("iso-18013-5-fdis/$name.hex").readText().filterNot { it.isWhitespace() }.decodeToByteArray(Base16Strict)
+
+/** Encoding [value] and decoding it again does not lose or change anything. */
+private inline fun <reified T> shouldRoundTrip(value: T) {
+    coseCompliantSerializer.decodeFromByteArray<T>(cbor(value)) shouldBe value
+}
+
+val IsoFdisExamplesTest by matrixSuite {
+
+    "D.6.5 requests document response encryption for a third party" {
+        val encoded = example("D.6.5-DeviceRequest")
+
+        val decoded = coseCompliantSerializer.decodeFromByteArray<DeviceRequest>(encoded)
+
+        decoded.docRequests shouldHaveSize 2
+        decoded.docRequests[1].itemsRequest.value.requestInfo.shouldNotBeNull()
+            .docResponseEncryption.shouldNotBeNull().value.apply {
+                nonce shouldBe "92ad21dd9248443afbcc9adb81d50535".decodeToByteArray(Base16Strict)
+                matchSameDocuments shouldBe 0u
+                recipientCertificates shouldBe null
+                recipientPublicKey.keyParams.shouldBeInstanceOf<CoseKeyParams.EcYByteArrayParams>()
+                    .curve shouldBe CoseEllipticCurve.P256
+            }
+        shouldRoundTrip(decoded)
+    }
+
+    "D.6.5 returns encrypted documents for a third party" {
+        val encoded = example("D.6.5-DeviceResponse")
+
+        val decoded = coseCompliantSerializer.decodeFromByteArray<DeviceResponse>(encoded)
+
+        decoded.encryptedDocuments.shouldNotBeNull().single().apply {
+            enc.size shouldBe 65
+            cipherText.size shouldBe 2583
+            docRequestIds shouldBe listOf(1u)
+        }
+        shouldRoundTrip(decoded)
+    }
+}

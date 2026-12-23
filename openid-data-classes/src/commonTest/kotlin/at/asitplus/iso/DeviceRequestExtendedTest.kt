@@ -135,7 +135,7 @@ val DeviceRequestExtendedTest by matrixSuite {
     }
 
     "encodes docResponseEncryption as EncryptionParametersBytes, a tag-24 byte string" {
-        val parameters = EncryptionParameters(
+        val parameters = DocResponseEncryptionParameters(
             recipientPublicKey = CoseKey(
                 type = CoseKeyType.EC2,
                 keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
@@ -155,6 +155,30 @@ val DeviceRequestExtendedTest by matrixSuite {
 
         encoded shouldBe expected
         coseCompliantSerializer.decodeFromByteArray<DocRequestInfo>(encoded) shouldBe requestInfo
+    }
+
+    "encodes recipientCertificates as an array of certificate chains" {
+        val parameters = DocResponseEncryptionParameters(
+            recipientPublicKey = CoseKey(
+                type = CoseKeyType.EC2,
+                keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
+            ),
+            recipientCertificates = listOf(listOf(byteArrayOf(1, 2), byteArrayOf(3)), listOf(byteArrayOf(4))),
+        )
+        // {"recipientPublicKey": …, "recipientCertificates": [[h'0102', h'03'], [h'04']]}
+        val expected = cborMap(
+            cbor("recipientPublicKey") to cbor(parameters.recipientPublicKey),
+            cbor("recipientCertificates") to
+                    byteArrayOf(0x82.toByte(), 0x82.toByte(), 0x42, 1, 2, 0x41, 3, 0x81.toByte(), 0x41, 4),
+        )
+
+        val encoded = coseCompliantSerializer.encodeToByteArray(parameters)
+
+        encoded shouldBe expected
+        coseCompliantSerializer.decodeFromByteArray<DocResponseEncryptionParameters>(encoded).apply {
+            this shouldBe parameters
+            hashCode() shouldBe parameters.hashCode()
+        }
     }
 
     "encodes nonKeyBoundSupported as a boolean" {

@@ -7,7 +7,8 @@ import kotlinx.serialization.cbor.ByteString
 
 
 /**
- * Part of the ISO/IEC 18013-5:2026 standard: Additional document request info (10.2.4)
+ * Part of ISO/IEC 18013-7 Annex C, see [EncryptionInfo]. The structure of the same name in ISO/IEC FDIS 18013-5:2026
+ * is [DocResponseEncryptionParameters].
  */
 @Serializable
 data class EncryptionParameters(
