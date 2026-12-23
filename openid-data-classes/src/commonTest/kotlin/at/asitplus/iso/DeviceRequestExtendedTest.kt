@@ -282,6 +282,7 @@ val DeviceRequestExtendedTest by matrixSuite {
             Violation("empty issuerIdentifiers") { DocRequestInfo(issuerIdentifiers = listOf()) },
             Violation("empty recipientCertificates") { encryptionParameters(listOf()) },
             Violation("empty chain of recipientCertificates") { encryptionParameters(listOf(listOf())) },
+            Violation("empty transactionData") { DocRequestInfo(transactionData = mapOf()) },
             Violation("dataElementIdentifierMapping without docFormat") {
                 DocRequestInfo(dataElementIdentifierMapping = mapping("given_name"))
             },

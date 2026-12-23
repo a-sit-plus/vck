@@ -1,6 +1,7 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
+import at.asitplus.signum.indispensable.cosef.io.CborRaw
 import at.asitplus.signum.indispensable.io.TransformingSerializerTemplate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -16,11 +17,11 @@ import kotlinx.serialization.cbor.ValueTags
  * Part of the ISO/IEC DIS 18013-5:2026 standard: Additional document request info (10.2.4)
  *
  * Fails for an empty [alternativeDataElements] or [issuerIdentifiers], which the CDDL of 10.2.4 does not allow
- * (`[+ AlternativeDataElementsSet]`, `[+IssuerIdentifier]`), and for a [dataElementIdentifierMapping] that is empty,
+ * (`[+ AlternativeDataElementsSet]`, `[+IssuerIdentifier]`), for a [dataElementIdentifierMapping] that is empty,
  * contains an empty path, or is given for an mdoc, i.e. without another [docFormat] (ISO/IEC FDIS 18013-5:2026,
- * 9.2.4.11). An instance without any value is not rejected, although "If present, DocRequestInfo shall contain at least
- * one key-value pair": it is also what decoding one that contains only application-specific extensions
- * (`* tstr => Ext`) results in.
+ * 9.2.4.11), and for empty [transactionData] (ibid., 9.2.9). An instance without any value is not rejected, although
+ * "If present, DocRequestInfo shall contain at least one key-value pair": it is also what decoding one that contains
+ * only application-specific extensions (`* tstr => Ext`) results in.
  */
 @Serializable
 data class DocRequestInfo(
@@ -65,6 +66,13 @@ data class DocRequestInfo(
      */
     @SerialName("dataElementIdentifierMapping")
     val dataElementIdentifierMapping: Map<String, List<DataElementPathComponent>>? = null,
+    /**
+     * Input for the signature over transaction data by the transaction data type, which defines the content of its map
+     * (ISO/IEC FDIS 18013-5:2026, 9.2.9). Each type is also requested as a data element of the name space
+     * [TRANSACTION_DATA_NAMESPACE].
+     */
+    @SerialName("transactionData")
+    val transactionData: Map<String, Map<String, @Serializable(with = CborRaw.InlineSerializer::class) CborRaw>>? = null,
 ) {
     init {
         require(alternativeDataElements == null || alternativeDataElements.isNotEmpty()) {
@@ -83,6 +91,9 @@ data class DocRequestInfo(
             require(dataElementIdentifierMapping.values.none { it.isEmpty() }) {
                 "A path of dataElementIdentifierMapping is empty"
             }
+        }
+        require(transactionData == null || transactionData.isNotEmpty()) {
+            "transactionData must not be empty if present"
         }
     }
 
@@ -103,6 +114,7 @@ data class DocRequestInfo(
         if (nonKeyBoundSupported != other.nonKeyBoundSupported) return false
         if (docFormat != other.docFormat) return false
         if (dataElementIdentifierMapping != other.dataElementIdentifierMapping) return false
+        if (transactionData != other.transactionData) return false
 
         return true
     }
@@ -118,6 +130,7 @@ data class DocRequestInfo(
         result = 31 * result + (nonKeyBoundSupported?.hashCode() ?: 0)
         result = 31 * result + (docFormat?.hashCode() ?: 0)
         result = 31 * result + (dataElementIdentifierMapping?.hashCode() ?: 0)
+        result = 31 * result + (transactionData?.hashCode() ?: 0)
         return result
     }
 
@@ -130,6 +143,9 @@ data class DocRequestInfo(
 
         /** The only name space with a [dataElementIdentifierMapping] (ISO/IEC FDIS 18013-5:2026, 9.2.4.11). */
         const val MAPPED_NAMESPACE = "_"
+
+        /** The name space of requested and signed transaction data types (ISO/IEC FDIS 18013-5:2026, 9.2.9). */
+        const val TRANSACTION_DATA_NAMESPACE = "org.iso.transactiondata"
     }
 }
 

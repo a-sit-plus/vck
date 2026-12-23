@@ -55,6 +55,22 @@ val IsoFdisExamplesTest by matrixSuite {
         shouldRoundTrip(decoded)
     }
 
+    "D.6.6 requests a signature over transaction data" {
+        val encoded = example("D.6.6-DeviceRequest")
+
+        val decoded = coseCompliantSerializer.decodeFromByteArray<DeviceRequest>(encoded)
+
+        decoded.docRequests.single().itemsRequest.value.apply {
+            namespaces.keys shouldBe setOf("com.example.payment", DocRequestInfo.TRANSACTION_DATA_NAMESPACE)
+            requestInfo.shouldNotBeNull().transactionData.shouldNotBeNull().apply {
+                keys shouldBe setOf("com.example.payment")
+                getValue("com.example.payment").mapValues { it.value.text() } shouldBe
+                        mapOf("amount" to "20.20", "currency" to "EUR", "merchant" to "Example Merchant")
+            }
+        }
+        shouldRoundTrip(decoded)
+    }
+
     "D.6.7 returns a zero-knowledge proof" {
         val encoded = example("D.6.7-DeviceResponse")
 
