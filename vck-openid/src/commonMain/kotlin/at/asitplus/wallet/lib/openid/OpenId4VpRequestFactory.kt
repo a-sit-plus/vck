@@ -2,6 +2,8 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
+import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OAuth2AuthorizationServerMetadata
 import at.asitplus.openid.OpenIdConstants
@@ -12,6 +14,7 @@ import at.asitplus.openid.SupportedAlgorithmsContainerIso
 import at.asitplus.openid.SupportedAlgorithmsContainerJwt
 import at.asitplus.openid.SupportedAlgorithmsContainerSdJwt
 import at.asitplus.openid.VpFormatsSupported
+import at.asitplus.openid.toBase64UrlJsonString
 import at.asitplus.signum.indispensable.SignatureAlgorithm
 import at.asitplus.signum.indispensable.cosef.toCoseAlgorithm
 import at.asitplus.signum.indispensable.josef.JsonWebKey
@@ -26,7 +29,6 @@ import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.toEncryptionJsonWebKey
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
-import at.asitplus.openid.toBase64UrlJsonString
 import at.asitplus.wallet.lib.extensions.getEncryptionTargetKey
 import at.asitplus.wallet.lib.jws.EncryptJwe
 import at.asitplus.wallet.lib.jws.EncryptJweFun
@@ -267,7 +269,8 @@ internal class OpenId4VpRequestFactory(
         val responseKeyId = input.jweDecrypted.header.keyId
         val ephemeralKey = authnRequest.ephemeralResponseKey
         if (ephemeralKey != null) {
-            val ephemeralKeyId = requireNotNull(ephemeralKey.keyId) { "Authentication request encryption key has no kid" }
+            val ephemeralKeyId =
+                requireNotNull(ephemeralKey.keyId) { "Authentication request encryption key has no kid" }
             require(responseKeyId == ephemeralKeyId) {
                 "Encrypted response key does not match the authentication request"
             }
@@ -321,7 +324,7 @@ internal class OpenId4VpRequestFactory(
             dcqlQuery = (presentationRequest as? DCQLRequest)?.dcqlQuery,
             transactionData = transactionData?.map { it.toBase64UrlJsonString() },
             expectedOrigins = expectedOrigins,
-            verifierInfo = verifierInfoWithRegistrationCertificate,
+            verifierInfo = registrationCertificate?.verifierInfo?.let { nonEmptyListOf(it) },
         )
     }
 

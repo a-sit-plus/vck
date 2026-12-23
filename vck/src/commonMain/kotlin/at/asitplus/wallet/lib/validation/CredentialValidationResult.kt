@@ -6,12 +6,9 @@ import at.asitplus.signum.indispensable.pki.CertificateChain
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
-import at.asitplus.wallet.lib.data.SelectiveDisclosureItem
 import at.asitplus.wallet.lib.data.VerifiableCredentialJws
 import at.asitplus.wallet.lib.data.VerifiableCredentialSdJwt
 import at.asitplus.wallet.lib.extensions.authorityKeyIdentifier
-import at.asitplus.wallet.lib.jws.SdJwtSigned
-import kotlinx.serialization.json.JsonObject
 import kotlin.jvm.JvmOverloads
 
 /**
@@ -42,16 +39,7 @@ sealed interface ValidatedCredential {
         /** The SD-JWT with every supplied disclosure applied. */
         val decoded: SdJwtDecoded,
         override val issuerChain: CertificateChain? = null,
-    ) : ValidatedCredential {
-        @Deprecated("Read the SD-JWT from its decoded view", ReplaceWith("decoded.sdJwtSigned"))
-        val sdJwtSigned: SdJwtSigned get() = decoded.sdJwtSigned
-
-        @Deprecated("Read the claims from the decoded view", ReplaceWith("decoded.reconstructedJsonObject"))
-        val reconstructedJsonObject: JsonObject get() = decoded.reconstructedJsonObject
-
-        @Deprecated("Read the disclosures from the decoded view", ReplaceWith("decoded.validDisclosures"))
-        val disclosures: Map<String, SelectiveDisclosureItem> get() = decoded.validDisclosures
-    }
+    ) : ValidatedCredential
 
     data class IsoMdoc @JvmOverloads constructor(
         val issuerSigned: IssuerSigned,

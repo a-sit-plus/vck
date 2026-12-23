@@ -24,7 +24,6 @@ import at.asitplus.openid.dcql.DCQLTrustedAuthorityQueryEntry
 import at.asitplus.openid.dcql.DCQLTrustedAuthorityQueryEntryAuthorityKeyIdentifier
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.wallet.lib.ClaimSelection
-import at.asitplus.wallet.lib.RequestOptionsCredential
 import at.asitplus.wallet.lib.RequestedCredential
 import at.asitplus.wallet.lib.RequestedCredentialSet
 import at.asitplus.wallet.lib.RequestedPresentation
@@ -36,7 +35,6 @@ import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.SingleClaimReference
 import at.asitplus.wallet.lib.extensions.subjectKeyIdentifier
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
-import kotlin.jvm.JvmStatic
 
 /**
  * Builds a [CredentialPresentationRequest] from the credentials of a [RequestedPresentation],
@@ -53,15 +51,6 @@ class CredentialPresentationRequestBuilder(
     /** Requests every one of [credentials], see [RequestedPresentation.allOf]. */
     constructor(vararg credentials: RequestedCredential) :
             this(RequestedPresentation.allOf(*credentials))
-
-    /** Requests every one of [credentials], see [RequestOptionsCredential.toRequestedCredential]. */
-    @Deprecated(
-        "Request RequestedCredentials",
-        ReplaceWith("CredentialPresentationRequestBuilder(credentials.map { it.toRequestedCredential() })"),
-    )
-    @Suppress("DEPRECATION")
-    constructor(vararg credentials: RequestOptionsCredential) :
-            this(credentials.map { it.toRequestedCredential() })
 
     /**
      * The DCQL query of [presentation]: one Credential Query per credential (OpenID4VP 1.0, 6.1),
@@ -93,18 +82,6 @@ class CredentialPresentationRequestBuilder(
      * Fails for other credentials than ISO mdocs.
      */
     fun toIsoDeviceRetrievalRequest(): IsoDeviceRetrieval = IsoDeviceRetrieval(presentation.toDeviceRequest())
-
-    companion object {
-        /** Requests every one of [credentials], see [RequestOptionsCredential.toRequestedCredential]. */
-        @Deprecated(
-            "Request RequestedCredentials",
-            ReplaceWith("CredentialPresentationRequestBuilder(credentials.map { it.toRequestedCredential() })"),
-        )
-        @JvmStatic
-        @Suppress("DEPRECATION")
-        fun fromRequestOptions(credentials: Collection<RequestOptionsCredential>) =
-            CredentialPresentationRequestBuilder(credentials.map { it.toRequestedCredential() })
-    }
 }
 
 /** Whether every credential is required: every set is required and has a single option. */

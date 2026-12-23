@@ -2,15 +2,11 @@ package at.asitplus.wallet.lib.openid
 
 import at.asitplus.openid.OpenIdConstants.ResponseMode
 import at.asitplus.openid.OpenIdConstants.VP_TOKEN
-import at.asitplus.openid.OpenIdConstants.VerifierInfo.REGISTRATION_CERT_FORMAT
 import at.asitplus.openid.TransactionData
-import at.asitplus.openid.VerifierInfo
-import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.wallet.lib.RequestOptions
 import at.asitplus.wallet.lib.RequestedPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import com.benasher44.uuid.uuid4
-import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import kotlin.jvm.JvmOverloads
 import kotlin.jvm.JvmStatic
 
@@ -129,11 +125,8 @@ data class DcApiRequestOptions(
         }
 
         private fun OpenId4VpRequestOptions.extractRegistrationCertificate(): RelyingPartyRegistrationCertificate? {
-            @Suppress("DEPRECATION") val jwt = verifierInfo.orEmpty().extractJwtRegistrationCertificate()
-            @Suppress("DEPRECATION") val cwt = euWrprc
-
-            val registrationJwt = registrationCertificate?.jwt ?: jwt
-            val registrationCwt = registrationCertificate?.cwt ?: cwt
+            val registrationJwt = registrationCertificate?.jwt
+            val registrationCwt = registrationCertificate?.cwt
             return when {
                 registrationJwt != null && registrationCwt != null ->
                     RelyingPartyRegistrationCertificate(jwt = registrationJwt, cwt = registrationCwt)
@@ -144,26 +137,5 @@ data class DcApiRequestOptions(
             }
         }
 
-        private fun List<VerifierInfo>.extractJwtRegistrationCertificate(): String? {
-            val others = filterNot { it.isRegistrationCertificate() }
-            require(others.isEmpty()) {
-                "verifier_info other than a registration_cert is not supported: $others"
-            }
-            require(size <= 1) {
-                "verifier_info has several registration_cert elements"
-            }
-            return this.singleOrNull()?.registrationCertificateJwt()
-        }
-
-        private fun VerifierInfo.isRegistrationCertificate() =
-            format.equals(REGISTRATION_CERT_FORMAT, ignoreCase = true)
-
-        /** The compact JWS of this `registration_cert`, given as such or as its base64url encoding. */
-        private fun VerifierInfo.registrationCertificateJwt(): String {
-            val data = requireNotNull((data as? VerifierInfo.Data.StringData)?.value) {
-                "The data of a registration_cert is a string"
-            }
-            return if (data.contains('.')) data else data.decodeToByteArray(Base64UrlStrict).decodeToString()
-        }
     }
 }

@@ -188,17 +188,6 @@ class OAuth2KtorClient private constructor(
         )
     }
 
-    @Deprecated("Token Exchange is not supported")
-    suspend fun requestTokenWithTokenExchange(
-        oauthMetadata: OAuth2AuthorizationServerMetadata,
-        authorizationServer: String,
-        subjectToken: String,
-        resource: String?,
-        issuerMetadata: IssuerMetadata? = null,
-    ): KmmResult<TokenResponseWithDpopNonce> = catching {
-        throw NotImplementedError()
-    }
-
     /**
      * Builds the authorization request ([AuthenticationRequestParameters]) to start authentication at the
      * authorization server.

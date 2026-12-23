@@ -15,120 +15,94 @@ provided transitively via [Signum](https://github.com/a-sit-plus/signum) and the
 
 ## Dev Container
 
-The [Dev Container configuration](.devcontainer/devcontainer.json) provides JDK 17, the Android build SDK,
-Python 3, Codex CLI, and Claude Code. Building the image automatically accepts the Android SDK license. You
-can run JVM tests and build the Android library in the container. The image disables Apple targets and does not
-include an Android emulator. Android tasks need an x86-64 host: on ARM64 hosts, such as Apple silicon Macs,
-the container runs ARM64 Linux, for which Google ships no Android build tools, so Android tasks fail while
-JVM tests still work.
+The [Dev Container](.devcontainer/devcontainer.json) provides JDK 17, the Android build SDK, Python 3, Codex CLI,
+and Claude Code, for JVM tests and Android library builds. It has no Apple targets and no Android emulator, and
+Android tasks need an x86-64 host. Building the image accepts the Android SDK license.
 
-The agents work in a dedicated clone, described below, and can change every file in it, including its
-`.devcontainer/`. The Dev Container tools read that configuration on the host: they run its
-`initializeCommand` there on every start and apply its mounts. So always start the container of an agent
-clone with the configuration of your primary checkout. From the root of the primary checkout, with Docker
-running and Node.js and npm installed on the host, run the following commands for an agent clone in
-`~/agents/vck`. The second command opens a shell in the container at `/workspaces/vck`.
+The container is the execution boundary: both agents run in it without their own sandbox and without permission
+prompts. They can change everything in the mounted checkout, so give them a dedicated clone, for example
+`~/agents/vck`, and treat it as untrusted: never build, sync Gradle, or run Git in it on the host.
+
+Use separate containers for the agents and for IDEA. Both mount the same clone, so do not run Gradle in both at
+the same time.
+
+| | CLI container | IDEA container (optional) |
+|---|---|---|
+| Purpose | Run the agents | Edit, sync Gradle, review |
+| Created by | Dev Container CLI | IDEA |
+| Configuration | `.devcontainer/` of the primary checkout | `.devcontainer/` of the agent clone |
+| SSH agent and Git identity | Not forwarded | Forwarded or copied by IDEA |
+
+### Running the agents
+
+With Docker and Node.js on the host, run from the root of the **primary checkout**:
 
 ```sh
 npx --yes @devcontainers/cli@0.90.0 up --workspace-folder ~/agents/vck --config .devcontainer/devcontainer.json
 npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder ~/agents/vck --config .devcontainer/devcontainer.json bash
 ```
 
-In that shell, run `./gradlew :vck:jvmTest` or launch either coding agent. The container is the execution
-boundary: the image configures both agents to run without their own sandbox and without permission prompts.
-Root owns these settings in `/etc/claude-code/managed-settings.json` and `/etc/codex/config.toml`, so the
-agents cannot change them. Root also owns both agent installations, so neither agent can update itself. To
-update an agent, bump `CODEX_VERSION` or `CLAUDE_CODE_VERSION` in the
-[Dockerfile](.devcontainer/Dockerfile) and rebuild the container.
+Never use the configuration of the clone here: the agents can change it, and its `initializeCommand` and mounts
+apply to the host.
 
-- **Codex**. Run `codex login --device-auth` once and follow the browser instructions. Start a session with
-  `codex`.
-- **Claude Code**. Run `claude` and follow the first-run sign-in prompt.
+In the container, sign in once with `codex login --device-auth` or `claude`, then start `codex` or `claude`.
 
-The container mounts the entire checkout with write access, including untracked and ignored files. Use a
-dedicated clone for the agents and treat it as untrusted on the host: agents can change build scripts, Git
-configuration, and hooks, which run with your permissions when a host tool builds or runs Git in that
-directory. Run every build, Gradle sync, and Git command for that clone inside the container, and follow
-the agents' work in one of these ways:
+To take over agent work, run `git fetch ~/agents/vck <branch>` in the primary checkout and review the diff there
+before you build, especially `*.gradle.kts`, `gradle/`, `gradle.properties`, `gradlew`, and `conventions-vclib/`.
 
-- **In the agent session**. Review each change in the Codex or Claude Code session, or ask the agent for
-  `git diff`, and let the agent commit. This needs no IDE on the clone and is the simplest option.
-- **IntelliJ IDEA**. Use Remote Development, not native mode, because native mode runs the IDE and its
-  plugins on the host. In **Settings | Advanced Settings | Dev Containers**, clear **Open devcontainer
-  projects natively**. Then open the clone with **File | Remote Development | Dev Containers**, select its
-  `devcontainer.json`, and mount the local sources. IDEA downloads an IDE backend into the container, and the
-  backend and the Gradle sync run there. If you open the clone as a local project by mistake, choose
-  **Preview in Safe Mode** when IDEA asks whether to trust it.
+### Updating the agents
 
-  IDEA reads the `devcontainer.json` of the clone it opens. Before you open the clone, compare its
-  configuration with the one of your primary checkout, for example with
-  `diff -r .devcontainer ~/agents/vck/.devcontainer` from the primary checkout, and open it only if both
-  match.
+The agents cannot update themselves.
 
-  IDEA forwards your SSH agent into the container and asks on the host which key to use whenever a process
-  in the container requests one. Neither the agents nor Gradle need SSH keys there, so cancel every key
-  prompt that you did not trigger yourself, and never let IDEA remember a key choice. IDEA also copies your
-  global Git configuration, so commits in that container carry your name and email. Start the agents in
-  the container of the Dev Container CLI instead of IDEA's terminal: that container has no SSH agent
-  socket, and both containers share the checkout.
+1. Bump `CODEX_VERSION` or `CLAUDE_CODE_VERSION` in the [Dockerfile](.devcontainer/Dockerfile) of the primary
+   checkout.
+2. Run the `up` command above with `--remove-existing-container`; without it, the old container is reused. This
+   ends running agent sessions, but keeps sign-ins and caches.
+3. Bring the same change into the agent clone. The IDEA container needs no rebuild.
 
-  The IDE backend runs as the same user as the agents, so the agents can change it like any other file in
-  the container. IDEA keeps its backends in the Docker volume `jb_devcontainers_shared_volume`, which every
-  JetBrains Dev Container mounts. To start from a clean backend, remove the volume with
-  `docker volume rm jb_devcontainers_shared_volume` while no Dev Container runs.
-- **Emacs and Magit**. Open the files through TRAMP, for example `/docker:node@<container>:/workspaces/vck/`,
-  so that Magit runs Git in the container.
+Rebuild in the same way after any other change to the image, for example to add a missing Android SDK package to
+the `sdkmanager` command. In that case, rebuild the IDEA container too.
 
-To take agent work into your primary checkout, fetch it from there, for example
-`git fetch ~/agents/vck <branch>`. Fetching runs nothing from the agent clone. Review the diff in your
-primary checkout before you build, especially changes to `*.gradle.kts`, `gradle/`, `gradle.properties`,
-`gradlew`, and `conventions-vclib/`. Diffs shown inside the container come from the agents' environment,
-so this host-side review is the one to rely on.
+### Using IntelliJ IDEA
 
-Docker volumes keep the Gradle cache and both agents' configuration directories, including their sign-ins,
-across container rebuilds. Each container gets its own volumes, named `vck-gradle-`, `vck-codex-`, and
-`vck-claude-` followed by the container's ID. You sign in once per clone, in the container of the Dev
-Container CLI where you run the agents, and the CLI and IDEA containers each download the dependencies that
-the shared read-only cache, described below, lacks. The agents can write their own configuration, for
-example hooks or MCP servers that run commands, so no container shares it: what an agent stores in one
-container never runs in another, such as IDEA's container with its SSH agent. The volumes outlive a rebuild,
-so to start an agent from a clean configuration, remove its volume while no Dev Container runs, for example
-with
+1. In **Settings | Advanced Settings | Dev Containers**, clear **Open devcontainer projects natively**: native mode
+   runs the IDE and its plugins on the host.
+2. Run `diff -r .devcontainer ~/agents/vck/.devcontainer` in the primary checkout. Continue only if both match,
+   because IDEA uses the configuration of the clone.
+3. Open the `devcontainer.json` of the clone with **File | Remote Development | Dev Containers** and mount the local
+   sources. Do not connect to the CLI container.
+
+IDEA forwards your SSH agent into its container. So do not start agents there, cancel every key prompt that you did
+not trigger, and never let IDEA remember a key choice.
+
+| Problem | Solution |
+|---|---|
+| `sdk.dir` in `local.properties` points to the host, or the Gradle JVM breaks after every rebuild | IDEA runs in native mode or is connected to an existing container. Remove the `sdk.dir` line and open the clone as described above. |
+| Gradle JVM is invalid in a new container | Select `/usr/lib/jvm/java-17-openjdk-amd64` (`arm64` on ARM64 hosts) in the Gradle settings. |
+| `copy-gradle-distribution: not found`, or wrong agent versions | Most likely an outdated image. Find it with `docker inspect --format '{{.Image}}' <container>`, remove the container (`docker rm -f`) and the image (`docker rmi`), and open the clone again. |
+| IDE backend is broken | While no Dev Container runs, run `docker volume rm jb_devcontainers_shared_volume`. |
+
+In Emacs, open the files through TRAMP, for example `/docker:node@<container>:/workspaces/vck/`, so that Magit runs
+Git in the container.
+
+### Volumes and caches
+
+Each container keeps its Gradle cache and the agents' configuration, including sign-ins, in its own volumes
+`vck-gradle-*`, `vck-codex-*`, and `vck-claude-*`, which outlive a rebuild. To reset an agent, remove its volumes
+while no Dev Container runs, for example with
 `docker volume ls --quiet --filter name=vck-claude- | xargs docker volume rm`.
 
-Every Dev Container mounts the Docker volume `gradle-ro-cache` read-only. It holds a copy of the dependency
-cache and the wrapper distributions of your host's Gradle User Home. Gradle looks up dependencies there first
-and downloads only the missing ones into the container's own cache, see the
-[read-only dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache).
-The wrapper cannot run a read-only distribution, so a new container copies the distribution of the wrapper
-from the volume into its own Gradle User Home. Until you seed the volume, it is empty, and Gradle downloads
-everything. To seed or refresh it, stop every Dev Container and run the following command from the root of
-the primary checkout:
+All containers share the read-only volume `gradle-ro-cache`, a copy of the dependencies and wrapper distributions
+in your host's Gradle User Home. The agents can read everything in it, including dependencies from private
+repositories. To seed or refresh it, stop every Dev Container and run this from the root of the primary checkout:
 
 ```sh
 .devcontainer/seed-gradle-cache.sh
 ```
 
-Gradle reads the volume without locks, so the script refuses to run while a Dev Container uses it. It copies
-only `caches/modules-2` and `wrapper/dists`, never your `gradle.properties`. The agents can read everything
-in the volume, which includes every dependency that a build on your host resolved, also from private
-repositories. Seed the volume only from your host, never from a container, because the agents can change the
-caches in their container.
-
-Root owns the Android SDK in the image, so Gradle cannot install missing SDK packages. If a build reports
-that it could not install one, add the package to the `sdkmanager` command in the
-[Dockerfile](.devcontainer/Dockerfile) and rebuild the container.
-
-The supplied configuration mounts no host home directory, SSH agent socket, or Docker socket; only IDEA
-adds the forwarding described above.
-
-The container also mounts the directory `signum` beside the clone at `/workspaces/signum`, with write access,
-so the [Signum composite build](#signum-composite-build) works in the container. Without a Signum checkout
-there, the Dev Container tools create an empty directory before they start the container, and the build uses
-the published Signum dependency. The agents can change that Signum checkout just like their clone, and every
-host build of a VC-K checkout beside it includes it. So keep each agent clone and its own Signum clone
-together in a directory of their own, for example `~/agents/vck` and `~/agents/signum`, never beside your
-primary checkouts, and take Signum changes into your primary Signum checkout by fetching, as for VC-K.
+The container also mounts the directory `signum` beside the clone, with write access, for the
+[Signum composite build](#signum-composite-build). Keep the agents' Signum clone there, for example in
+`~/agents/signum`, never beside your primary checkouts, and take over changes by fetching, as for VC-K.
 
 ## Signum composite build
 

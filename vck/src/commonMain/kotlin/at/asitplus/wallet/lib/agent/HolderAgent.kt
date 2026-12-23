@@ -25,7 +25,6 @@ import at.asitplus.wallet.lib.validation.CredentialValidationInput
 import at.asitplus.wallet.lib.validation.CredentialValidationResult
 import at.asitplus.wallet.lib.validation.CredentialValidator
 import at.asitplus.wallet.lib.validation.HolderBindingPolicy
-import at.asitplus.wallet.lib.validation.StatusPolicy
 import at.asitplus.wallet.lib.validation.TrustPolicy
 import at.asitplus.wallet.lib.validation.ValidatedCredential
 import at.asitplus.wallet.lib.validation.ValidationPolicy
@@ -37,131 +36,32 @@ import kotlinx.serialization.encodeToByteArray
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
  * An agent that only implements [Holder], i.e. it can receive credentials from other agents
  * and present credentials to other agents.
  *
- * With one [KeyMaterial], all credentials are bound to that key. With a [HolderKeyResolver], each credential may have
- * its own key, which is resolved when presenting it.
+ * A holder whose credentials may each have their own key, found by [holderKeyResolver]. Pass the resolver by name,
+ * as a trailing lambda would also match this constructor. Storing a credential needs its expected keys, see
+ * [prepareCredentialStorageBoundTo] and [storeCredentialBoundTo].
  */
-class HolderAgent private constructor(
-    /** `null` for a holder with a [HolderKeyResolver]. */
-    private val singleKey: KeyMaterial?,
+class HolderAgent
+@JvmOverloads constructor(
     override val holderKeyResolver: HolderKeyResolver,
-    private val subjectCredentialStore: SubjectCredentialStore,
-    private val verifiablePresentationFactory: VerifiablePresentationFactory,
-    private val credentialValidator: CredentialValidator,
+    private val subjectCredentialStore: SubjectCredentialStore = InMemorySubjectCredentialStore(),
+    private val verifiablePresentationFactory: VerifiablePresentationFactory =
+        VerifiablePresentationFactory(holderKeyResolver = holderKeyResolver),
+    /**
+     * Validates credentials before they are stored, see [storeCredentialBoundTo].
+     * Configure it with the trust anchors per credential type and the status list token resolver;
+     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
+     * to [storeCredentialBoundTo].
+     */
+    private val credentialValidator: CredentialValidator = CredentialValidator(),
 ) : Holder {
 
-    /**
-     * A holder whose credentials are all bound to [keyMaterial].
-     *
-     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialBoundTo].
-     * Configure it with the trust anchors per credential type and the status list token resolver;
-     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
-     * to [storeCredentialBoundTo].
-     */
-    @Suppress("UNUSED_PARAMETER")
-    @Deprecated(
-        "Use the constructor taking a holderKeyResolver, e.g. HolderKeyResolver.single(keyMaterial)," +
-                "and without orderingValidator"
-    )
-    @JvmOverloads
-    constructor(
-        keyMaterial: KeyMaterial,
-        subjectCredentialStore: SubjectCredentialStore = InMemorySubjectCredentialStore(),
-        verifiablePresentationFactory: VerifiablePresentationFactory =
-            VerifiablePresentationFactory(holderKeyResolver = HolderKeyResolver.single(keyMaterial)),
-        credentialValidator: CredentialValidator = CredentialValidator(),
-        orderingValidator: CredentialValidator = credentialValidator,
-    ) : this(
-        singleKey = keyMaterial,
-        holderKeyResolver = HolderKeyResolver.single(keyMaterial),
-        subjectCredentialStore = subjectCredentialStore,
-        verifiablePresentationFactory = verifiablePresentationFactory,
-        credentialValidator = credentialValidator,
-    )
-
-    /**
-     * A holder whose credentials may each have their own key, found by [holderKeyResolver]. Pass the resolver by name,
-     * as a trailing lambda would also match this constructor. Storing a credential needs its expected keys, see
-     * [prepareCredentialStorageBoundTo] and [storeCredentialBoundTo].
-     *
-     * @param credentialValidator Validates credentials before they are stored, see [storeCredentialBoundTo].
-     * Configure it with the trust anchors per credential type and the status list token resolver;
-     * without trust anchors, it can check integrity only, i.e. with [TrustPolicy.IntegrityOnly] in the policy passed
-     * to [storeCredentialBoundTo].
-     */
-    @JvmOverloads
-    constructor(
-        holderKeyResolver: HolderKeyResolver,
-        subjectCredentialStore: SubjectCredentialStore = InMemorySubjectCredentialStore(),
-        verifiablePresentationFactory: VerifiablePresentationFactory =
-            VerifiablePresentationFactory(holderKeyResolver = holderKeyResolver),
-        credentialValidator: CredentialValidator = CredentialValidator(),
-    ) : this(
-        singleKey = null,
-        holderKeyResolver = holderKeyResolver,
-        subjectCredentialStore = subjectCredentialStore,
-        verifiablePresentationFactory = verifiablePresentationFactory,
-        credentialValidator = credentialValidator,
-    )
-
-    /** The one key of this holder. Fails for a holder with a [HolderKeyResolver]. */
-    @Deprecated("A holder may use a different key for every credential, use holderKeyResolver")
-    override val keyMaterial: KeyMaterial
-        get() = singleKey ?: throw UnsupportedOperationException(
-            "This holder has been constructed with a HolderKeyResolver, use holderKeyResolver"
-        )
-
     private val presentationResponseCreator = PresentationResponseCreator(verifiablePresentationFactory)
-
-    /**
-     * The checks [storeCredential] has always made: issuer trust only if trust anchors are configured, and neither
-     * time nor status, which are checked when credentials are used.
-     */
-    private val compatibilityPolicy = ValidationPolicy(
-        trust = if (credentialValidator.hasTrustAnchors) TrustPolicy.RequireAuthorizedSigner
-        else TrustPolicy.IntegrityOnly,
-        status = StatusPolicy.Skip,
-        timeLeeway = 300.seconds,
-        requireTimeliness = false,
-    )
-
-    /**
-     * Stores the verifiable credential in [credential] if it parses and validates,
-     * and returns it for future reference.
-     *
-     * Validates with [storeCredentialBoundTo] under the checks this has always made, see [compatibilityPolicy], and
-     * fails with the cause of the first check that rejects the credential.
-     *
-     * This expects the key of a holder with one key. It takes no expected keys, as it is part of [Holder], so it fails
-     * for a holder with a [HolderKeyResolver]. Use [storeCredentialBoundTo] instead, with the proof keys of the
-     * credential's request as the expected holder keys, and the policy of the checks this makes:
-     * [TrustPolicy.IntegrityOnly], or [TrustPolicy.RequireAuthorizedSigner] if the [credentialValidator] has trust
-     * anchors, [StatusPolicy.Skip], a `timeLeeway` of 5 minutes, and `requireTimeliness = false`. Unlike this, it does
-     * not fail for a rejected credential: the result is successful, without [CredentialStorageResult.storedEntry].
-     */
-    @Deprecated(
-        "Only a holder built with one key can expect its key: use HolderAgent.storeCredentialBoundTo with the " +
-                "expected holder keys"
-    )
-    override suspend fun storeCredential(
-        credential: Holder.StoreCredentialInput,
-        renewalInfo: CredentialRenewalInfo?
-    ) = catching {
-        val result = storeCredentialBoundTo(
-            credential = credential,
-            policy = compatibilityPolicy,
-            expectedHolderKeys = defaultExpectedHolderKeys(compatibilityPolicy),
-            renewalInfo = renewalInfo,
-        ).getOrThrow()
-        result.storedEntry ?: throw result.validation.report.firstRejection()
-            ?: IllegalStateException("The credential has not been stored")
-    }
 
     /**
      * Validates [credential] under [policy], bound to one of [expectedHolderKeys] whatever
@@ -241,60 +141,6 @@ class HolderAgent private constructor(
             renewalInfo = renewalInfo,
             holderKey = validation.boundKey(),
         )
-    }
-
-    /**
-     * Validates [credential] under [policy], bound to the key of this holder, see [storeCredentialBoundTo]. Fails for a
-     * holder with a [HolderKeyResolver], which has no key of its own to expect.
-     */
-    @Deprecated(
-        "Only a holder with one key can expect its key; use storeCredentialBoundTo with the expected holder keys"
-    )
-    @JvmOverloads
-    suspend fun storeCredentialWithReport(
-        credential: Holder.StoreCredentialInput,
-        policy: ValidationPolicy,
-        renewalInfo: CredentialRenewalInfo? = null,
-    ): KmmResult<CredentialStorageResult> = catching {
-        storeCredentialBoundTo(credential, policy, defaultExpectedHolderKeys(policy), renewalInfo).getOrThrow()
-    }
-
-    /**
-     * Validates [credential] under [policy], bound to the key of this holder, see [prepareCredentialStorageBoundTo].
-     * Fails for a holder with a [HolderKeyResolver], which has no key of its own to expect.
-     */
-    @Deprecated(
-        "Only a holder with one key can expect its key; use prepareCredentialStorageBoundTo with the expected " +
-                "holder keys"
-    )
-    @JvmOverloads
-    suspend fun prepareCredentialStorage(
-        credential: Holder.StoreCredentialInput,
-        policy: ValidationPolicy,
-        renewalInfo: CredentialRenewalInfo? = null,
-    ): KmmResult<PreparedCredentialStorage> = catching {
-        prepareCredentialStorageBoundTo(credential, policy, defaultExpectedHolderKeys(policy), renewalInfo)
-            .getOrThrow()
-    }
-
-    /**
-     * Validates the encoded credential [input] of the type of [scheme], bound to the key of this holder, see
-     * [prepareCredentialStorageBoundTo]. Fails for a holder with a [HolderKeyResolver], which has no key of its own to
-     * expect.
-     */
-    @Deprecated(
-        "Only a holder with one key can expect its key; use prepareCredentialStorageBoundTo with the expected " +
-                "holder keys"
-    )
-    @JvmOverloads
-    suspend fun prepareCredentialStorage(
-        input: CredentialValidationInput,
-        scheme: CredentialScheme,
-        policy: ValidationPolicy,
-        renewalInfo: CredentialRenewalInfo? = null,
-    ): KmmResult<PreparedCredentialStorage> = catching {
-        prepareCredentialStorageBoundTo(input, scheme, policy, defaultExpectedHolderKeys(policy), renewalInfo)
-            .getOrThrow()
     }
 
     /**
@@ -399,19 +245,6 @@ class HolderAgent private constructor(
         )
     }
 
-    /**
-     * The key a credential has to be bound to if the caller gives none: the key of a holder with one key. A holder with
-     * a [HolderKeyResolver] has none, which is the caller's mistake, unless [policy] needs no key.
-     */
-    private fun defaultExpectedHolderKeys(policy: ValidationPolicy): Set<CryptoPublicKey> =
-        singleKey?.let { setOf(it.publicKey) } ?: run {
-            check(policy.holderBinding == HolderBindingPolicy.RequireNoKey) {
-                "A holder with a HolderKeyResolver needs the expected holder keys of a credential: use " +
-                        "prepareCredentialStorageBoundTo or storeCredentialBoundTo"
-            }
-            emptySet()
-        }
-
     /** A stored credential is bound to a key of this holder, or to none under [HolderBindingPolicy.RequireNoKey]. */
     private fun ValidationPolicy.boundToHolder() = copy(
         holderBinding = if (holderBinding == HolderBindingPolicy.RequireNoKey)
@@ -424,10 +257,11 @@ class HolderAgent private constructor(
         is CredentialValidationInput.VcJwt -> vcType
         is CredentialValidationInput.SdJwtVc -> sdJwtType
         is CredentialValidationInput.IsoMdoc -> isoDocType
-    } ?: throw IllegalArgumentException("Scheme $this does not support the representation of ${input::class.simpleName}")
-        .also { Napier.v { "prepareCredentialStorage: scheme $this does not support $input" } }
+    }
+        ?: throw IllegalArgumentException("Scheme $this does not support the representation of ${input::class.simpleName}")
+            .also { Napier.v { "prepareCredentialStorage: scheme $this does not support $input" } }
 
-    /** The credential of [input] to store, from what its validation decoded, see [prepareCredentialStorage]. */
+    /** The credential of to store, from what its validation decoded, see [prepareCredentialStorageBoundTo]. */
     private fun CredentialValidationInput.toStoreCredentialInput(
         validated: ValidatedCredential,
         scheme: CredentialScheme,

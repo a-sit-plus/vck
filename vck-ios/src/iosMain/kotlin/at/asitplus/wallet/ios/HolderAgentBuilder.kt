@@ -2,6 +2,7 @@ package at.asitplus.wallet.ios
 
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
+import at.asitplus.wallet.lib.agent.HolderKeyResolver
 import at.asitplus.wallet.lib.agent.InMemorySubjectCredentialStore
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
@@ -44,21 +45,23 @@ class HolderAgentBuilder(
      * without them, only integrity is checked.
      */
     var credentialValidator: CredentialValidator = CredentialValidator()
-    /** Orders stored credentials when matching them; null means [credentialValidator]. */
-    var orderingValidator: CredentialValidator? = null
 
-    fun build(): HolderAgent = HolderAgent(
-        keyMaterial = keyMaterial,
-        subjectCredentialStore = subjectCredentialStore,
-        verifiablePresentationFactory = verifiablePresentationFactory ?: VerifiablePresentationFactory(
-            keyMaterial = keyMaterial,
-            signVerifiablePresentation = signVerifiablePresentation,
-            signKeyBinding = signKeyBinding,
-            mdocZkEngine = mdocZkEngine,
-            signDeviceAuthDetached = signDeviceAuthDetached,
-            clock = clock,
-        ),
-        credentialValidator = credentialValidator,
-        orderingValidator = orderingValidator ?: credentialValidator,
-    )
+    /** A holder whose credentials are all bound to [keyMaterial]. */
+    fun build(): HolderAgent {
+        val holderKeyResolver = HolderKeyResolver.single(keyMaterial)
+        return HolderAgent(
+            holderKeyResolver = holderKeyResolver,
+            subjectCredentialStore = subjectCredentialStore,
+            verifiablePresentationFactory = verifiablePresentationFactory ?: VerifiablePresentationFactory(
+                holderKeyResolver = holderKeyResolver,
+                // The resolver has only keyMaterial, which these sign with
+                signVerifiablePresentation = { signVerifiablePresentation },
+                signKeyBinding = { signKeyBinding },
+                mdocZkEngine = mdocZkEngine,
+                signDeviceAuthDetached = { signDeviceAuthDetached },
+                clock = clock,
+            ),
+            credentialValidator = credentialValidator,
+        )
+    }
 }

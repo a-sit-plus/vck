@@ -306,8 +306,7 @@ an ISO `DeviceRequest` of ISO/IEC DIS 18013-5:2026: credential sets become use c
 alternative data elements, `multiple` becomes `uniqueDocSetRequired = !multiple`, and trusted authorities become
 `issuerIdentifiers`. Both reduce to the same
 helpers in `openid-data-classes` (`ItemsRequest.ofCombinations`, `DeviceRequest.forUseCases`), which the DCQL to ISO
-conversion (`toIso180137AnnexCDeviceRequest`) uses too. The deprecated
-`RequestOptionsCredential` only converts to a `RequestedCredential` (`toRequestedCredential`). Read the claims and
+conversion (`toIso180137AnnexCDeviceRequest`) uses too. Read the claims and
 disclosures of an SD-JWT through `SdJwtDecoded`. Do not add JSONPath: no implemented specification uses it, and
 draft-ietf-oauth-sd-jwt-vc-19 §5.6.1.2 rejects it for its complexity and security concerns.
 
@@ -429,11 +428,12 @@ a credential that only fails checks the policy may relax (`isIntactCredential`),
 - A received credential is validated once, by the `HolderAgent` that stores it, with its validator and bound to a
   proof key of its request (`expectedHolderKeys`, OpenID4VCI 1.0, 8.3): protocol clients only decrypt and decode it
   into a `ReceivedCredential`, and one that can not be decoded is prepared as rejected (`HolderAgent.rejectUndecodable`)
-  instead of failing its batch. A credential whose issuer requires no key binding (OpenID4VCI 1.0, 12.2.4) is
+  instead of failing its batch. Without the proof keys (`CreatedProof.keys` is empty), a credential that has to be
+  bound can not be prepared, as the holder can not know which key to expect. A credential whose issuer requires no key binding (OpenID4VCI 1.0, 12.2.4) is
   validated under `HolderBindingPolicy.RequireNoKey`, which still runs and rejects every holder-bound credential. The
   stored credential is the validated one, e.g. the `IssuerSigned` decoded from the issuer's bytes, which keeps every
   signed byte.
-- Legacy entry points (`HolderAgent.storeCredential`, `ProofValidator.validateProofExtractSubjectPublicKeys`,
+- Legacy entry points (`ProofValidator.validateProofExtractSubjectPublicKeys`,
   `AttestationBasedClientAuthenticationService.authenticateClient`, `AuthorizationRequestValidator`, the legacy
   results of the OpenID4VP verifiers) delegate to the new validation under a compatibility policy or the configured
   policy, and project their old results from the report, so there is one implementation of every rule.

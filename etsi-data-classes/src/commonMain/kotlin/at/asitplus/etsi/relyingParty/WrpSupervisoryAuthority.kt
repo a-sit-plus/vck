@@ -33,15 +33,4 @@ data class WrpSupervisoryAuthority(
         require(uris?.isNotEmpty() != false) { "uri must not be empty" } // B.2.2: [0..*], absent if none
     }
 
-    @Deprecated("Several email addresses may be registered", ReplaceWith("emails?.first()"))
-    val email: String?
-        get() = emails?.first()
-
-    @Deprecated("Several telephone numbers may be registered", ReplaceWith("phones?.first()"))
-    val phone: String?
-        get() = phones?.first()
-
-    @Deprecated("Several web form URLs may be registered", ReplaceWith("uris?.first()"))
-    val uri: String?
-        get() = uris?.first()
 }

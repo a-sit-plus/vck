@@ -6,7 +6,6 @@ import at.asitplus.signum.indispensable.josef.JweEncryption
 import at.asitplus.wallet.lib.agent.EphemeralEncryptionKeyService
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.Holder
-import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.agent.InMemorySubjectCredentialStore
 import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.RandomSource
@@ -60,7 +59,7 @@ class OpenId4VpHolderBuilder(
     var relyingPartyValidator: RelyingPartyValidator = RelyingPartyValidator()
 
     fun build(): OpenId4VpHolder = OpenId4VpHolder(
-        holder = holder ?: HolderAgent(keyMaterial, subjectCredentialStore),
+        holder = holder ?: HolderAgentBuilder(keyMaterial, subjectCredentialStore).build(),
         encryptJarm = encryptJarm ?: EncryptJwe(),
         supportedAlgorithms = supportedAlgorithms,
         clientId = clientId,

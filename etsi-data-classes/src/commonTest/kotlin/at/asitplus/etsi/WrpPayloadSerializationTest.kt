@@ -91,8 +91,6 @@ val WrpPayloadSerializationTest by matrixSuite {
             phones = listOf("+49 123 4567890"),
             uris = listOf("https://dpa.com/supervisory-authority"),
         )
-        @Suppress("DEPRECATION")
-        payload.supportUri shouldBe "https://example.com/support"
     }
 
     "decodes arrays of several strings, and always encodes arrays" {

@@ -28,7 +28,6 @@ import at.asitplus.openid.ClientNonceResponse
 import at.asitplus.openid.CredentialOffer
 import at.asitplus.openid.CredentialOfferUrlParameters
 import at.asitplus.openid.CredentialRequestParameters
-import at.asitplus.openid.CredentialRequestProofContainer
 import at.asitplus.openid.CredentialResponseParameters
 import at.asitplus.openid.IssuerMetadata
 import at.asitplus.openid.KeyAttestationRequired
@@ -74,18 +73,6 @@ class OpenId4VciClient @JvmOverloads constructor(
     /** First one to create a proof for a given credential is selected for the [CredentialRequestParameters]. */
     private val proofCreators: List<ProofCreator>,
 ) {
-    @Deprecated("Use the constructor without clientId, which moves to JwtProofCreator")
-    constructor(
-        /**
-         * Used as the issuer in credential proofs when [createCredential] gets no `clientId`. Deprecated, as the `client_id`
-         * belongs to the OAuth 2.0 client: [OpenId4VciProtocolClient.createCredential] passes the one of its [OAuth2Client].
-         */
-        clientId: String = "https://wallet.a-sit.at/app",
-        /** Handles credential request encryption and credential response decryption. */
-        encryptionService: WalletEncryptionService = WalletEncryptionService(),
-        /** First one to create a proof for a given credential is selected for the [CredentialRequestParameters]. */
-        proofCreators: List<ProofCreator>,
-    ) : this(encryptionService, proofCreators)
 
     /**
      * What [JwtProofCreator] and [AttestationProofCreator] pass to their `loadKeyAttestation`, to load a key
@@ -251,18 +238,6 @@ class OpenId4VciClient @JvmOverloads constructor(
         )
     }.toSet()
 
-    @Deprecated(
-        "Moved to companion object",
-        ReplaceWith(
-            "OpenId4VciClient.selectSupportedCredentialFormat(requestOptions, metadata)",
-            "at.asitplus.wallet.lib.oidvci.OpenId4VciClient.Companion"
-        )
-    )
-    fun selectSupportedCredentialFormat(
-        requestOptions: RequestOptions,
-        metadata: IssuerMetadata,
-    ): SupportedCredentialFormat? = Companion.selectSupportedCredentialFormat(requestOptions, metadata)
-
     /**
      * Prepared credential request from [prepareCredentialRequests], to be put one-by-one into [createCredential]
      * after fetching the client nonce
@@ -408,19 +383,6 @@ class OpenId4VciClient @JvmOverloads constructor(
         return parameters.map { PreparedCredentialRequest(configurationId, it, format) }
     }
 
-    @Deprecated(
-        "Use method without clientId",
-        ReplaceWith("createCredential(tokenResponse, metadata, credentialFormat, clientNonce, previouslyRequestedScope)")
-    )
-    suspend fun createCredential(
-        tokenResponse: TokenResponseParameters,
-        metadata: IssuerMetadata,
-        credentialFormat: SupportedCredentialFormat,
-        clientNonce: String? = null,
-        previouslyRequestedScope: String? = null,
-        clientId: String,
-    ) = createCredential(tokenResponse, metadata, credentialFormat, clientNonce, previouslyRequestedScope)
-
     /**
      * Creates the credential request to be sent to the credential issuer.
      * Send each request with [OpenId4VciProtocolClient.credentialRequest], which adds the access token from
@@ -457,17 +419,6 @@ class OpenId4VciClient @JvmOverloads constructor(
         }
     }
 
-    @Deprecated(
-        "Use method without clientId",
-        ReplaceWith("createCredential(metadata, credentialConfigurationId, clientNonce)")
-    )
-    suspend fun createCredential(
-        metadata: IssuerMetadata,
-        credentialConfigurationId: String,
-        clientNonce: String? = null,
-        clientId: String,
-    ) = createCredential(metadata, credentialConfigurationId, clientNonce)
-
     /**
      * Creates the credential request for exactly one credential, to be sent to the credential issuer.
      * Send it with [OpenId4VciProtocolClient.credentialRequest], which adds the access token and, for DPoP-bound
@@ -495,17 +446,6 @@ class OpenId4VciClient @JvmOverloads constructor(
             clientNonce = clientNonce,
         ).getOrThrow()
     }
-
-    @Deprecated(
-        "Use method without clientId",
-        ReplaceWith("createCredential(request, metadata, clientNonce)")
-    )
-    suspend fun createCredential(
-        request: PreparedCredentialRequest,
-        metadata: IssuerMetadata,
-        clientNonce: String? = null,
-        clientId: String
-    ) = createCredential(request, metadata, clientNonce)
 
     /**
      * Creates the credential request for [request], prepared with [prepareCredentialRequests], with a proof for its

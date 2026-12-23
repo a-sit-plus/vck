@@ -41,11 +41,6 @@ val WrpServiceDescriptionSerializationTest by matrixSuite {
     val flatCbor = "82a2646c616e6762656e6576616c75656453686f70a2646c616e676264656576616c7565654c6164656e"
     val nestedCbor = "81$flatCbor"
 
-    "the deprecated srvDescription is the only service description" {
-        @Suppress("DEPRECATION")
-        payload.srvDescription shouldBe listOf(listOf(shop, laden))
-    }
-
     "JSON encodes an array" {
         joseCompliantSerializer.encodeToString(WrpPayload.serializer(), payload) shouldContain flatJson
     }

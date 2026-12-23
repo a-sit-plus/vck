@@ -12,7 +12,7 @@ package at.asitplus.wallet.lib.openid
  * see the "LICENSE" file for more details
  */
 
-import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
+import at.asitplus.data.NonEmptyList.Companion.nonEmptyListOf
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.OpenIdConstants
 import at.asitplus.openid.RequestParametersFrom
@@ -88,36 +88,12 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldStartWith(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .acceptedPresentations().values.flatten()
+                .shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
                 .credentials.shouldNotBeEmpty()
 
             verifySecondProtocolRun(it.verifierOid4vp, it.walletUrl, it.holderOid4vp)
-        }
-
-        "verifier_info is exposed in preparation state" {
-            val verifierInfo = listOf(
-                VerifierInfo(
-                    format = "jwt",
-                    data = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9",
-                    credentialIds = setOf("id_card"),
-                )
-            ).toNonEmptyList()
-
-            val requestOptions = OpenId4VpRequestOptions(
-                presentationRequest = CredentialPresentationRequestBuilder(
-                    RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
-                ).toDCQLRequest(),
-                verifierInfo = verifierInfo
-            )
-            val authnRequest = it.verifierOid4vp.createAuthnRequest(
-                requestOptions, CreationOptions.Query(it.walletUrl)
-            ).getOrThrow().url
-
-            val preparationState = it.holderOid4vp
-                .prepareAuthorizationResponse(authnRequest)
-                .getOrThrow()
-
-            preparationState.verifierInfo shouldBe verifierInfo
         }
 
         "registration_cert verifier_info is exposed in preparation state" {
@@ -141,18 +117,19 @@ val RedirectUriClientTest by matrixSuite {
             preparationState.verifierInfo shouldBe listOf(registrationCertificate.verifierInfo)
         }
 
+        // OpenID4VP 1.0, 5.1: credential_ids of verifier_info, if present, are "A non-empty array of strings each
+        // referencing a Credential requested by the Verifier"
         "verifier_info with credential_ids referencing no credential query is rejected by the wallet" {
             val requestOptions = OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
                     RequestedCredential.VcJwt(ConstantIndex.AtomicAttribute2023, id = "id_card")
                 ).toDCQLRequest(),
-                verifierInfo = listOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", setOf("id_card"))).toNonEmptyList(),
             )
             val authnRequest = it.verifierOid4vp.createAuthnRequest(requestOptions, CreationOptions.Query(it.walletUrl))
                 .getOrThrow().url
             val parameters: AuthenticationRequestParameters = Url(authnRequest).encodedQuery.decodeFromFormUrlEncoded()
             val tampered = listOf(setOf("unknown"), setOf()).map { credentialIds ->
-                val info = listOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", credentialIds)).toNonEmptyList()
+                val info = nonEmptyListOf(VerifierInfo("jwt", "eyJhbGciOiJFUzI1NiJ9", credentialIds))
                 "${it.walletUrl}?${parameters.copy(verifierInfo = info).encodeToParameters().formUrlEncode()}"
             }
 
@@ -232,7 +209,8 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldBe(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
                 .credentials.shouldNotBeEmpty()
         }
 
@@ -256,7 +234,8 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldBe(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
                 .credentials.shouldNotBeEmpty()
         }
 
@@ -279,7 +258,8 @@ val RedirectUriClientTest by matrixSuite {
                 }
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.params.formUrlEncode()).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
                 .credentials.shouldNotBeEmpty()
         }
 
@@ -304,7 +284,8 @@ val RedirectUriClientTest by matrixSuite {
             authnResponse.url.shouldStartWith(it.clientId)
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>().apply {
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>().apply {
                     credentials.shouldNotBeEmpty()
                 }
         }
@@ -328,7 +309,8 @@ val RedirectUriClientTest by matrixSuite {
             val authnResponseParams = authnResponse.encodeToParameters().formUrlEncode()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponseParams).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
                 .credentials.shouldNotBeEmpty()
         }
 
@@ -342,7 +324,8 @@ val RedirectUriClientTest by matrixSuite {
                 .shouldBeInstanceOf<AuthenticationResponseResult.Redirect>()
 
             it.verifierOid4vp.validateAuthnResponse(authnResponse.url).getOrThrow()
-                .acceptedPresentations().values.flatten()                .shouldBeSingleton().first()                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+                .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+                .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
                 .credentials.shouldNotBeEmpty()
                 .map { it.credential }.forEach {
                     it.vc.credentialSubject.shouldBeInstanceOf<JsonElement>().also { credentialSubject ->
@@ -372,7 +355,8 @@ private suspend fun verifySecondProtocolRun(
     val authnResponse = holderOid4vp.createAuthorizationResponse(authnRequestUrl)
     verifierOid4vp.validateAuthnResponse((authnResponse.getOrThrow() as AuthenticationResponseResult.Redirect).url)
         .getOrThrow()
-        .acceptedPresentations().values.flatten()        .shouldBeSingleton().first()        .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
+        .acceptedPresentations().values.flatten().shouldBeSingleton().first()
+        .shouldBeInstanceOf<ValidatedPresentation.VpJwt>()
 }
 
 private val defaultRequestOptions = OpenId4VpRequestOptions(
@@ -448,6 +432,7 @@ u6S9IqrmGqWJpkkub533uSa6/rVveTz6aq7G
 -----END CERTIFICATE-----
     """
 )
+
 private fun parsePemCertificateChain(pemChain: List<String>): List<X509Certificate> {
     require(pemChain.isNotEmpty()) { "No PEM certificates found" }
     return pemChain.map { block ->

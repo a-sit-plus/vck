@@ -19,7 +19,6 @@ import at.asitplus.wallet.lib.validation.input
 import at.asitplus.wallet.lib.validation.issuance
 import at.asitplus.wallet.lib.validation.scheme
 import at.asitplus.wallet.lib.validation.strictPolicy
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
@@ -34,149 +33,127 @@ val HolderAgentValidatedStoreTest by matrixSuite {
         listOf(CredentialRepresentation.PLAIN_JWT, CredentialRepresentation.SD_JWT, CredentialRepresentation.ISO_MDOC)
             .asData(nameFn = { "$it" }) - { representation ->
 
-                "an accepted credential is stored" {
-                    val issuance = issuance()
-                    val holder = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
-                        credentialValidator = issuance.validator(),
-                    )
-                    val result = holder.storeCredentialBoundTo(
-                        issuance.issue(representation).toStoreCredentialInput(),
-                        strictPolicy,
-                        expectedHolderKeys = setOf(issuance.holderKey.publicKey),
-                    ).getOrThrow()
+            "an accepted credential is stored" {
+                val issuance = issuance()
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                    credentialValidator = issuance.validator(),
+                )
+                val result = holder.storeCredentialBoundTo(
+                    issuance.issue(representation).toStoreCredentialInput(),
+                    strictPolicy,
+                    expectedHolderKeys = setOf(issuance.holderKey.publicKey),
+                ).getOrThrow()
 
-                    result.validation.report.decision shouldBe ACCEPTED
-                    result.storedEntry.shouldNotBeNull()
-                    holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
-                }
-
-                "a rejected credential is a successful result, and is not stored" {
-                    val issuance = issuance()
-                    val holder = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
-                        credentialValidator = issuance.untrustingValidator(),
-                    )
-                    val result = holder.storeCredentialBoundTo(
-                        issuance.issue(representation).toStoreCredentialInput(),
-                        strictPolicy,
-                        expectedHolderKeys = setOf(issuance.holderKey.publicKey),
-                    ).getOrThrow()
-
-                    result.validation.report.decision shouldBe REJECTED
-                    result.storedEntry.shouldBeNull()
-                    holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
-                }
-
-                "a credential of another holder is rejected" {
-                    val issuance = issuance()
-                    val otherKey = EphemeralKeyWithoutCert()
-                    val holder = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(otherKey),
-                        credentialValidator = issuance.validator(),
-                    )
-                    val result = holder.storeCredentialBoundTo(
-                        issuance.issue(representation).toStoreCredentialInput(),
-                        strictPolicy,
-                        expectedHolderKeys = setOf(otherKey.publicKey),
-                    ).getOrThrow()
-
-                    result.storedEntry.shouldBeNull()
-                    result.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().holderBinding
-                        .shouldBeInstanceOf<CheckOutcome.Failed>()
-                }
-
-                "a rejected but intact credential is stored only after the user's consent" {
-                    val issuance = issuance()
-                    val holder = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
-                        credentialValidator = issuance.untrustingValidator(),
-                    )
-                    val prepared = holder.prepareCredentialStorageBoundTo(
-                        issuance.issue(representation).toStoreCredentialInput(),
-                        strictPolicy,
-                        expectedHolderKeys = setOf(issuance.holderKey.publicKey),
-                    ).getOrThrow()
-
-                    prepared.validation.report.decision shouldBe REJECTED
-                    holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
-                    holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldBeNull()
-                    holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
-
-                    holder.storeAfterUserConsent(prepared).getOrThrow().let {
-                        it.validation shouldBe prepared.validation
-                        it.storedEntry.shouldNotBeNull()
-                    }
-                    holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
-                }
-
-                "a credential missing required claims is stored only after the user's consent" {
-                    val issuance = issuance()
-                    val validator = CredentialValidator(
-                        trustAnchors = issuance.trustAnchors,
-                        statusValidator = StatusValidator(issuance.statusTokens),
-                        requiredClaimsResolver = { identifier, _ ->
-                            RequiredClaims(identifier, listOf(RequiredClaim(OpenId4VciClaimsPathPointer("missing"))))
-                        },
-                    )
-                    val holder = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
-                        credentialValidator = validator,
-                    )
-                    val prepared = holder.prepareCredentialStorageBoundTo(
-                        issuance.issue(representation).toStoreCredentialInput(),
-                        strictPolicy.copy(requiredClaims = RequiredClaimsPolicy.RequireMandatory),
-                        expectedHolderKeys = setOf(issuance.holderKey.publicKey),
-                    ).getOrThrow()
-
-                    prepared.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().requiredClaims.outcome
-                        .shouldBeInstanceOf<CheckOutcome.Failed>()
-                    holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldBeNull()
-                    holder.storeAfterUserConsent(prepared).getOrThrow().storedEntry.shouldNotBeNull()
-                }
-
-                "a credential prepared by another holder is not stored" {
-                    val issuance = issuance()
-                    val prepared = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
-                        credentialValidator = issuance.validator(),
-                    ).prepareCredentialStorageBoundTo(
-                        issuance.issue(representation).toStoreCredentialInput(),
-                        strictPolicy,
-                        expectedHolderKeys = setOf(issuance.holderKey.publicKey),
-                    ).getOrThrow()
-                    val other = HolderAgent(
-                        holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert()),
-                        credentialValidator = issuance.validator(),
-                    )
-
-                    other.storeAccepted(prepared).isFailure shouldBe true
-                    other.storeAfterUserConsent(prepared).isFailure shouldBe true
-                    other.getCredentials().shouldNotBeNull().shouldBeEmpty()
-                }
-
-                "the legacy store fails with the cause of the rejection, and stores nothing" {
-                    val issuance = issuance()
-                    @Suppress("DEPRECATION") // tests the deprecated single-key constructor, which storeCredential needs
-                    val untrusted =
-                        HolderAgent(issuance.holderKey, credentialValidator = issuance.untrustingValidator())
-
-                    @Suppress("DEPRECATION") // tests the checks of the deprecated storeCredential
-                    untrusted.storeCredential(issuance.issue(representation).toStoreCredentialInput())
-                        .isFailure shouldBe true
-                    untrusted.getCredentials().shouldNotBeNull().shouldBeEmpty()
-                }
-
-                "the legacy store without trust configured checks integrity only, as before" {
-                    val issuance = issuance()
-                    @Suppress("DEPRECATION") // tests the deprecated single-key constructor, which storeCredential needs
-                    val holder = HolderAgent(issuance.holderKey)
-
-                    @Suppress("DEPRECATION") // tests the checks of the deprecated storeCredential
-                    holder.storeCredential(issuance.issue(representation).toStoreCredentialInput()).getOrThrow()
-                    holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
-                }
+                result.validation.report.decision shouldBe ACCEPTED
+                result.storedEntry.shouldNotBeNull()
+                holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
             }
+
+            "a rejected credential is a successful result, and is not stored" {
+                val issuance = issuance()
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                    credentialValidator = issuance.untrustingValidator(),
+                )
+                val result = holder.storeCredentialBoundTo(
+                    issuance.issue(representation).toStoreCredentialInput(),
+                    strictPolicy,
+                    expectedHolderKeys = setOf(issuance.holderKey.publicKey),
+                ).getOrThrow()
+
+                result.validation.report.decision shouldBe REJECTED
+                result.storedEntry.shouldBeNull()
+                holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
+            }
+
+            "a credential of another holder is rejected" {
+                val issuance = issuance()
+                val otherKey = EphemeralKeyWithoutCert()
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(otherKey),
+                    credentialValidator = issuance.validator(),
+                )
+                val result = holder.storeCredentialBoundTo(
+                    issuance.issue(representation).toStoreCredentialInput(),
+                    strictPolicy,
+                    expectedHolderKeys = setOf(otherKey.publicKey),
+                ).getOrThrow()
+
+                result.storedEntry.shouldBeNull()
+                result.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().holderBinding
+                    .shouldBeInstanceOf<CheckOutcome.Failed>()
+            }
+
+            "a rejected but intact credential is stored only after the user's consent" {
+                val issuance = issuance()
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                    credentialValidator = issuance.untrustingValidator(),
+                )
+                val prepared = holder.prepareCredentialStorageBoundTo(
+                    issuance.issue(representation).toStoreCredentialInput(),
+                    strictPolicy,
+                    expectedHolderKeys = setOf(issuance.holderKey.publicKey),
+                ).getOrThrow()
+
+                prepared.validation.report.decision shouldBe REJECTED
+                holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
+                holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldBeNull()
+                holder.getCredentials().shouldNotBeNull().shouldBeEmpty()
+
+                holder.storeAfterUserConsent(prepared).getOrThrow().let {
+                    it.validation shouldBe prepared.validation
+                    it.storedEntry.shouldNotBeNull()
+                }
+                holder.getCredentials().shouldNotBeNull().shouldHaveSize(1)
+            }
+
+            "a credential missing required claims is stored only after the user's consent" {
+                val issuance = issuance()
+                val validator = CredentialValidator(
+                    trustAnchors = issuance.trustAnchors,
+                    statusValidator = StatusValidator(issuance.statusTokens),
+                    requiredClaimsResolver = { identifier, _ ->
+                        RequiredClaims(identifier, listOf(RequiredClaim(OpenId4VciClaimsPathPointer("missing"))))
+                    },
+                )
+                val holder = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                    credentialValidator = validator,
+                )
+                val prepared = holder.prepareCredentialStorageBoundTo(
+                    issuance.issue(representation).toStoreCredentialInput(),
+                    strictPolicy.copy(requiredClaims = RequiredClaimsPolicy.RequireMandatory),
+                    expectedHolderKeys = setOf(issuance.holderKey.publicKey),
+                ).getOrThrow()
+
+                prepared.validation.report.checks.shouldBeInstanceOf<CredentialChecks>().requiredClaims.outcome
+                    .shouldBeInstanceOf<CheckOutcome.Failed>()
+                holder.storeAccepted(prepared).getOrThrow().storedEntry.shouldBeNull()
+                holder.storeAfterUserConsent(prepared).getOrThrow().storedEntry.shouldNotBeNull()
+            }
+
+            "a credential prepared by another holder is not stored" {
+                val issuance = issuance()
+                val prepared = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(issuance.holderKey),
+                    credentialValidator = issuance.validator(),
+                ).prepareCredentialStorageBoundTo(
+                    issuance.issue(representation).toStoreCredentialInput(),
+                    strictPolicy,
+                    expectedHolderKeys = setOf(issuance.holderKey.publicKey),
+                ).getOrThrow()
+                val other = HolderAgent(
+                    holderKeyResolver = HolderKeyResolver.single(EphemeralKeyWithoutCert()),
+                    credentialValidator = issuance.validator(),
+                )
+
+                other.storeAccepted(prepared).isFailure shouldBe true
+                other.storeAfterUserConsent(prepared).isFailure shouldBe true
+                other.getCredentials().shouldNotBeNull().shouldBeEmpty()
+            }
+        }
     }
 
     "preparing an encoded credential" - {

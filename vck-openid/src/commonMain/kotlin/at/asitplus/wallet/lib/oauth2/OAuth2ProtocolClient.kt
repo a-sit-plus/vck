@@ -58,7 +58,6 @@ import kotlin.concurrent.atomics.update
 import kotlin.jvm.JvmOverloads
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 
 /**
  * Implements the client side of OAuth 2.0, without sending any HTTP request itself: every call returns an
@@ -312,18 +311,6 @@ class OAuth2ProtocolClient @JvmOverloads constructor(
             scope = scope,
             authorizationDetails = if (!hasScope) authorizationDetails else null
         )
-    }
-
-    @Deprecated("Token Exchange is not supported")
-    @JvmOverloads
-    fun requestTokenWithTokenExchange(
-        oauthMetadata: OAuth2AuthorizationServerMetadata,
-        authorizationServer: String,
-        subjectToken: String,
-        resource: String?,
-        issuerMetadata: IssuerMetadata? = null,
-    ): HttpExchange<TokenResponseWithDpopNonce> {
-        throw NotImplementedError()
     }
 
     /** Builds the token request once with [createRequest], and posts it with client authentication. */
