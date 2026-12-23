@@ -37,11 +37,11 @@ RUN install -d -o node -g node -m 0755 "$GRADLE_USER_HOME" \
 # The agents are installed last, so that bumping a version does not rebuild the
 # Android SDK layer. Root owns the global npm prefix, so neither agent can update
 # itself; update them by bumping these versions and rebuilding the container.
-ARG CODEX_VERSION=0.170.0
+ARG CODEX_VERSION=0.179.0
 RUN npm install --global "@openai/codex@${CODEX_VERSION}" \
     && npm cache clean --force
 
-ARG CLAUDE_CODE_VERSION=2.1.328
+ARG CLAUDE_CODE_VERSION=2.1.355
 RUN npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && npm cache clean --force \
     && install -d -o node -g node -m 0700 /home/node/.claude
