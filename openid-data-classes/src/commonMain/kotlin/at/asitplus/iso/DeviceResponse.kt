@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Part of the ISO/IEC 18013-5:2026 standard: Mdoc response (10.3)
+ * Part of the ISO/IEC FDIS 18013-5:2026 standard: Mdoc response (9.3)
  */
 @Serializable
 data class DeviceResponse(
@@ -22,6 +22,9 @@ data class DeviceResponse(
     val documentErrors: Array<Map<String, Int>>? = null,
     @SerialName("status")
     val status: UInt,
+    /** Documents of another format than an mdoc (9.3.6). */
+    @SerialName("otherDocuments")
+    val otherDocuments: Array<OtherDocument>? = null,
 ) {
 
     override fun equals(other: Any?): Boolean {
@@ -47,6 +50,7 @@ data class DeviceResponse(
             if (other.documentErrors == null) return false
             if (!documentErrors.contentEquals(other.documentErrors)) return false
         } else if (other.documentErrors != null) return false
+        if (!otherDocuments.contentEquals(other.otherDocuments)) return false
         return status == other.status
     }
 
@@ -57,6 +61,7 @@ data class DeviceResponse(
         result = 31 * result + (encryptedDocuments?.contentHashCode() ?: 0)
         result = 31 * result + (documentErrors?.contentHashCode() ?: 0)
         result = 31 * result + status.hashCode()
+        result = 31 * result + (otherDocuments?.contentHashCode() ?: 0)
         return result
     }
 }

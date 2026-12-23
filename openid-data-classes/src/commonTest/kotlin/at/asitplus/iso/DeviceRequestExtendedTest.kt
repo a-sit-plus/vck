@@ -86,6 +86,29 @@ private fun mdlElement(name: String) = ElementReference(MDL_NAMESPACE, name)
 
 private fun deviceRequestInfo(vararg useCases: UseCase) = ByteStringWrapper(DeviceRequestInfo(useCases.toList()))
 
+private fun encryptionParameters(recipientCertificates: List<List<ByteArray>>?) = DocResponseEncryptionParameters(
+    recipientPublicKey = CoseKey(
+        type = CoseKeyType.EC2,
+        keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
+    ),
+    recipientCertificates = recipientCertificates,
+)
+
+/** Maps each of [dataElements] to the claim of the same name. */
+private fun mapping(vararg dataElements: String) =
+    dataElements.associateWith { listOf(DataElementPathComponent.Text(it)) }
+
+private fun sdJwtRequestInfo(mapping: Map<String, List<DataElementPathComponent>>) =
+    DocRequestInfo(docFormat = DocRequestInfo.DOC_FORMAT_SD_JWT, dataElementIdentifierMapping = mapping)
+
+private fun sdJwtItemsRequest(vararg dataElements: String, requestInfo: DocRequestInfo) = ItemsRequest(
+    docType = "urn:example:utopia:photoid:1",
+    namespaces = mapOf(
+        DocRequestInfo.MAPPED_NAMESPACE to ItemsRequestList(dataElements.map { SingleItemsRequest(it, false) })
+    ),
+    requestInfo = requestInfo,
+)
+
 /** A construction that the CDDL of ISO/IEC DIS 18013-5:2026 does not allow. */
 private data class Violation(val name: String, val construct: () -> Any)
 
@@ -135,12 +158,7 @@ val DeviceRequestExtendedTest by matrixSuite {
     }
 
     "encodes docResponseEncryption as EncryptionParametersBytes, a tag-24 byte string" {
-        val parameters = DocResponseEncryptionParameters(
-            recipientPublicKey = CoseKey(
-                type = CoseKeyType.EC2,
-                keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
-            )
-        )
+        val parameters = encryptionParameters(recipientCertificates = null)
         val requestInfo = DocRequestInfo(docResponseEncryption = ByteStringWrapper(parameters))
         // {"docResponseEncryption": #6.24(bstr .cbor EncryptionParameters)}
         val expected = byteArrayOf(0xA1.toByte()) +
@@ -158,11 +176,7 @@ val DeviceRequestExtendedTest by matrixSuite {
     }
 
     "encodes recipientCertificates as an array of certificate chains" {
-        val parameters = DocResponseEncryptionParameters(
-            recipientPublicKey = CoseKey(
-                type = CoseKeyType.EC2,
-                keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
-            ),
+        val parameters = encryptionParameters(
             recipientCertificates = listOf(listOf(byteArrayOf(1, 2), byteArrayOf(3)), listOf(byteArrayOf(4))),
         )
         // {"recipientPublicKey": …, "recipientCertificates": [[h'0102', h'03'], [h'04']]}
@@ -179,6 +193,34 @@ val DeviceRequestExtendedTest by matrixSuite {
             this shouldBe parameters
             hashCode() shouldBe parameters.hashCode()
         }
+    }
+
+    "encodes each component of dataElementIdentifierMapping as its CBOR type" {
+        val requestInfo = DocRequestInfo(
+            docFormat = "com.example.format",
+            dataElementIdentifierMapping = mapOf(
+                "id" to listOf(
+                    DataElementPathComponent.Text("a"),
+                    DataElementPathComponent.Integer(1),
+                    DataElementPathComponent.Integer(-1),
+                    DataElementPathComponent.Null,
+                    DataElementPathComponent.Bool(true),
+                    DataElementPathComponent.Bytes(byteArrayOf(1, 2)),
+                ),
+            ),
+        )
+        // {"docFormat": "com.example.format", "dataElementIdentifierMapping": {"id": ["a", 1, -1, null, true, h'0102']}}
+        val expected = cborMap(
+            cbor("docFormat") to cbor("com.example.format"),
+            cbor("dataElementIdentifierMapping") to cborMap(
+                cbor("id") to "8661610120f6f5420102".decodeToByteArray(Base16Strict)
+            ),
+        )
+
+        val encoded = coseCompliantSerializer.encodeToByteArray(requestInfo)
+
+        encoded shouldBe expected
+        coseCompliantSerializer.decodeFromByteArray<DocRequestInfo>(encoded) shouldBe requestInfo
     }
 
     "encodes nonKeyBoundSupported as a boolean" {
@@ -238,6 +280,42 @@ val DeviceRequestExtendedTest by matrixSuite {
             Violation("empty purposeHints") { UseCase(true, listOf(listOf(0u)), mapOf()) },
             Violation("empty alternativeDataElements") { DocRequestInfo(alternativeDataElements = listOf()) },
             Violation("empty issuerIdentifiers") { DocRequestInfo(issuerIdentifiers = listOf()) },
+            Violation("empty recipientCertificates") { encryptionParameters(listOf()) },
+            Violation("empty chain of recipientCertificates") { encryptionParameters(listOf(listOf())) },
+            Violation("dataElementIdentifierMapping without docFormat") {
+                DocRequestInfo(dataElementIdentifierMapping = mapping("given_name"))
+            },
+            Violation("dataElementIdentifierMapping for an mdoc") {
+                DocRequestInfo(
+                    docFormat = DocRequestInfo.DOC_FORMAT_MSO_MDOC,
+                    dataElementIdentifierMapping = mapping("given_name"),
+                )
+            },
+            Violation("empty dataElementIdentifierMapping") { sdJwtRequestInfo(mapOf()) },
+            Violation("empty path in dataElementIdentifierMapping") {
+                sdJwtRequestInfo(mapOf("given_name" to listOf()))
+            },
+            Violation("dataElementIdentifierMapping for another name space") {
+                itemsRequest("given_name", requestInfo = sdJwtRequestInfo(mapping("given_name")))
+            },
+            Violation("data element without dataElementIdentifierMapping") {
+                sdJwtItemsRequest("given_name", "family_name", requestInfo = sdJwtRequestInfo(mapping("given_name")))
+            },
+            Violation("alternative data element without dataElementIdentifierMapping") {
+                sdJwtItemsRequest(
+                    "given_name",
+                    requestInfo = sdJwtRequestInfo(mapping("given_name")).copy(
+                        alternativeDataElements = listOf(
+                            AlternativeDataElementsSet(
+                                requestedElement = ElementReference(DocRequestInfo.MAPPED_NAMESPACE, "given_name"),
+                                alternativeElementSets = listOf(
+                                    listOf(ElementReference(DocRequestInfo.MAPPED_NAMESPACE, "family_name"))
+                                ),
+                            )
+                        )
+                    ),
+                )
+            },
             Violation("no alternative element set") {
                 AlternativeDataElementsSet(mdlElement("age_over_18"), listOf())
             },

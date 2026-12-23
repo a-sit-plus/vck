@@ -338,6 +338,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `docRequestId` and the constructor taking it
     - Add `Document.docRequestIds` (9.3.3) and `ZkDocument.docRequestIds` (9.3.4), the document requests a returned
       document satisfies. VC-K does not set or evaluate them yet
+    - Add the structures for documents of another format than an mdoc, e.g. SD-JWT VCs: `DocRequestInfo.docFormat` and
+      `dataElementIdentifierMapping` (9.2.4.10, 9.2.4.11), and `OtherDocument` (9.3.6) in `otherDocuments` of
+      `DeviceResponse` and `EncryptedDocumentsPlaintext`. VC-K neither requests nor returns such documents yet
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

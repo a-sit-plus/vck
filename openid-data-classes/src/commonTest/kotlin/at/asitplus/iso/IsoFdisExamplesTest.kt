@@ -67,4 +67,43 @@ val IsoFdisExamplesTest by matrixSuite {
         }
         shouldRoundTrip(decoded)
     }
+
+    "D.6.8 requests an SD-JWT VC" {
+        val encoded = example("D.6.8-DeviceRequest")
+
+        val decoded = coseCompliantSerializer.decodeFromByteArray<DeviceRequest>(encoded)
+
+        decoded.docRequests shouldHaveSize 2
+        decoded.docRequests[0].itemsRequest.value.requestInfo shouldBe null
+        decoded.docRequests[1].itemsRequest.value.apply {
+            docType shouldBe "urn:example:utopia:photoid:1"
+            namespaces.keys shouldBe setOf(DocRequestInfo.MAPPED_NAMESPACE)
+            requestInfo shouldBe DocRequestInfo(
+                docFormat = DocRequestInfo.DOC_FORMAT_SD_JWT,
+                dataElementIdentifierMapping = mapOf(
+                    "given_name" to listOf(DataElementPathComponent.Text("given_name")),
+                    "age_over_18" to listOf(
+                        DataElementPathComponent.Text("age_equal_or_over"),
+                        DataElementPathComponent.Text("18"),
+                    ),
+                    "family_name" to listOf(DataElementPathComponent.Text("family_name")),
+                ),
+            )
+        }
+        shouldRoundTrip(decoded)
+    }
+
+    "D.6.8 returns an SD-JWT VC" {
+        val encoded = example("D.6.8-DeviceResponse")
+
+        val decoded = coseCompliantSerializer.decodeFromByteArray<DeviceResponse>(encoded)
+
+        decoded.documents shouldBe null
+        decoded.otherDocuments.shouldNotBeNull().single().apply {
+            docFormat shouldBe DocRequestInfo.DOC_FORMAT_SD_JWT
+            data.size shouldBe 1646
+            docRequestIds shouldBe listOf(1u)
+        }
+        shouldRoundTrip(decoded)
+    }
 }

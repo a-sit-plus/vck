@@ -16,9 +16,11 @@ import kotlinx.serialization.cbor.ValueTags
  * Part of the ISO/IEC DIS 18013-5:2026 standard: Additional document request info (10.2.4)
  *
  * Fails for an empty [alternativeDataElements] or [issuerIdentifiers], which the CDDL of 10.2.4 does not allow
- * (`[+ AlternativeDataElementsSet]`, `[+IssuerIdentifier]`). An instance without any value is not rejected, although
- * "If present, DocRequestInfo shall contain at least one key-value pair": it is also what decoding one that contains
- * only application-specific extensions (`* tstr => Ext`) results in.
+ * (`[+ AlternativeDataElementsSet]`, `[+IssuerIdentifier]`), and for a [dataElementIdentifierMapping] that is empty,
+ * contains an empty path, or is given for an mdoc, i.e. without another [docFormat] (ISO/IEC FDIS 18013-5:2026,
+ * 9.2.4.11). An instance without any value is not rejected, although "If present, DocRequestInfo shall contain at least
+ * one key-value pair": it is also what decoding one that contains only application-specific extensions
+ * (`* tstr => Ext`) results in.
  */
 @Serializable
 data class DocRequestInfo(
@@ -51,6 +53,18 @@ data class DocRequestInfo(
      */
     @SerialName("nonKeyBoundSupported")
     val nonKeyBoundSupported: Boolean? = null,
+    /**
+     * Format of the requested document, [DOC_FORMAT_MSO_MDOC] if absent (ISO/IEC FDIS 18013-5:2026, 9.2.4.10). A
+     * document of another format is returned as an [OtherDocument].
+     */
+    @SerialName("docFormat")
+    val docFormat: String? = null,
+    /**
+     * Path of each requested data element identifier in a document of another [docFormat], whose data elements are
+     * requested in the name space [MAPPED_NAMESPACE] (ISO/IEC FDIS 18013-5:2026, 9.2.4.11).
+     */
+    @SerialName("dataElementIdentifierMapping")
+    val dataElementIdentifierMapping: Map<String, List<DataElementPathComponent>>? = null,
 ) {
     init {
         require(alternativeDataElements == null || alternativeDataElements.isNotEmpty()) {
@@ -58,6 +72,17 @@ data class DocRequestInfo(
         }
         require(issuerIdentifiers == null || issuerIdentifiers.isNotEmpty()) {
             "issuerIdentifiers must not be empty if present"
+        }
+        if (dataElementIdentifierMapping != null) {
+            require(docFormat != null && docFormat != DOC_FORMAT_MSO_MDOC) {
+                "dataElementIdentifierMapping must not be present for the docFormat $docFormat"
+            }
+            require(dataElementIdentifierMapping.isNotEmpty()) {
+                "dataElementIdentifierMapping must not be empty if present"
+            }
+            require(dataElementIdentifierMapping.values.none { it.isEmpty() }) {
+                "A path of dataElementIdentifierMapping is empty"
+            }
         }
     }
 
@@ -76,6 +101,8 @@ data class DocRequestInfo(
         // arrays compare by identity with `==` on every platform, so compare their content
         if (!euWrprc.contentEquals(other.euWrprc)) return false
         if (nonKeyBoundSupported != other.nonKeyBoundSupported) return false
+        if (docFormat != other.docFormat) return false
+        if (dataElementIdentifierMapping != other.dataElementIdentifierMapping) return false
 
         return true
     }
@@ -89,7 +116,20 @@ data class DocRequestInfo(
         result = 31 * result + (docResponseEncryption?.hashCode() ?: 0)
         result = 31 * result + euWrprc.contentHashCode()
         result = 31 * result + (nonKeyBoundSupported?.hashCode() ?: 0)
+        result = 31 * result + (docFormat?.hashCode() ?: 0)
+        result = 31 * result + (dataElementIdentifierMapping?.hashCode() ?: 0)
         return result
+    }
+
+    companion object {
+        /** The [docFormat] of an mdoc, assumed if it is absent (ISO/IEC FDIS 18013-5:2026, 9.2.4.10). */
+        const val DOC_FORMAT_MSO_MDOC = "mso_mdoc"
+
+        /** The [docFormat] of an SD-JWT VC (ISO/IEC FDIS 18013-5:2026, H.2). */
+        const val DOC_FORMAT_SD_JWT = "dc+sd-jwt"
+
+        /** The only name space with a [dataElementIdentifierMapping] (ISO/IEC FDIS 18013-5:2026, 9.2.4.11). */
+        const val MAPPED_NAMESPACE = "_"
     }
 }
 
