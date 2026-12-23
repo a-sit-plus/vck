@@ -343,6 +343,9 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `DeviceResponse` and `EncryptedDocumentsPlaintext`. VC-K neither requests nor returns such documents yet
     - Add `DocRequestInfo.transactionData` (9.2.9), whose content the transaction data types define, as `CborRaw`. VC-K
       does not sign it yet
+    - BREAKING: Add `SessionTranscript.ReaderQr` for Reader QR engagement, and `SessionTranscript.EncryptedDocuments`
+      with an `EncryptedDocumentsHandover` for document response encryption (11.7.1), new subtypes of the sealed
+      `SessionTranscript`. They could not be decoded before. A tagged handover is always rejected
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

@@ -23,7 +23,7 @@ import kotlinx.serialization.Serializable
 @Serializable(with = SessionTranscriptSerializer::class)
 sealed interface SessionTranscript {
 
-    /** The transcript of an ISO/IEC 18013-5 proximity session, which starts with device engagement. */
+    /** The transcript of an ISO/IEC 18013-5 proximity session, which starts with device or reader engagement. */
     sealed interface Proximity : SessionTranscript {
         /** The encoded `DeviceEngagement`, i.e. the content of `DeviceEngagementBytes`. */
         val deviceEngagementBytes: ByteArray
@@ -110,6 +110,46 @@ sealed interface SessionTranscript {
                 "eReaderKeyBytes=${eReaderKeyBytes.encodeToString(Base16Strict)}, " +
                 "handover=$handover)"
     }
+
+    /**
+     * After reader engagement with a QR code, with the hash of the `ReaderEngagementBytes` as handover, SHA-256 for
+     * cipher suite 1 (ISO/IEC FDIS 18013-5:2026, 11.7.1).
+     */
+    @Serializable(with = SessionTranscriptSerializer.ReaderQr::class)
+    class ReaderQr(
+        override val deviceEngagementBytes: ByteArray,
+        override val eReaderKeyBytes: ByteArray,
+        val readerEngagementBytesHash: ByteArray,
+    ) : Proximity {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is ReaderQr) return false
+            return deviceEngagementBytes.contentEquals(other.deviceEngagementBytes) &&
+                    eReaderKeyBytes.contentEquals(other.eReaderKeyBytes) &&
+                    readerEngagementBytesHash.contentEquals(other.readerEngagementBytesHash)
+        }
+
+        override fun hashCode(): Int {
+            var result = deviceEngagementBytes.contentHashCode()
+            result = 31 * result + eReaderKeyBytes.contentHashCode()
+            result = 31 * result + readerEngagementBytesHash.contentHashCode()
+            return result
+        }
+
+        override fun toString(): String = "SessionTranscript.ReaderQr(" +
+                "deviceEngagementBytes=${deviceEngagementBytes.encodeToString(Base16Strict)}, " +
+                "eReaderKeyBytes=${eReaderKeyBytes.encodeToString(Base16Strict)}, " +
+                "readerEngagementBytesHash=${readerEngagementBytesHash.encodeToString(Base16Strict)})"
+    }
+
+    /**
+     * For the documents in [at.asitplus.iso.EncryptedDocuments], in place of the transcript of the session, whose hash
+     * the [handover] contains (ISO/IEC FDIS 18013-5:2026, 11.6.4 and 11.7.1).
+     */
+    @Serializable(with = SessionTranscriptSerializer.EncryptedDocuments::class)
+    data class EncryptedDocuments(
+        val handover: EncryptedDocumentsHandover,
+    ) : SessionTranscript
 
     /**
      * Over the Digital Credentials API, acc. to ISO/IEC 18013-7 Annex C or OpenID for Verifiable Presentations 1.0
