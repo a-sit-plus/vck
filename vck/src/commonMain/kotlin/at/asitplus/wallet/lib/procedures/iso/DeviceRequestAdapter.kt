@@ -67,7 +67,8 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
      *    `issuerIdentifiers`, whose disclosed data elements answer the document request exactly, see
      *    [ItemsRequest.checkDisclosure]. So a wallet may disclose a later alternative than [ItemsRequest.match] selects.
      *
-     * The parameters carry the ZK metadata of the `zkRequest` of the document request, if it has one.
+     * The parameters carry the ZK metadata of the `zkRequest` of the document request, if it has one, and the document
+     * request itself, if [deviceRequest] has use cases, see [IsoPresentationParameters.docRequestId].
      */
     fun createPresentationParameters(
         submission: Map<DocRequestId, List<DocRequestSubmissionOption<StoreEntry>>>,
@@ -95,13 +96,15 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
             credential = credential,
             claims = disclosedElements.map { MdocClaimReference(it.namespace, it.dataElementIdentifier) },
             zkMetadata = itemsRequest.requestInfo?.zkRequest?.let { ZkMetadata.IsoMdocZk(it) },
+            docRequestId = id.takeIf { deviceRequest.deviceRequestInfo?.value?.useCases != null },
         ).getOrThrow()
     }
 
     /**
      * Whether the accepted [documents] of a response satisfy [deviceRequest], see
      * [DeviceRequest.checkAcceptedDocuments]: some document requests satisfy its use cases, each answered by its own
-     * document, and every document answers one of them (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8).
+     * document, and every document answers one of them, or each one it names in its `docRequestIds`
+     * (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8, 9.3.3).
      *
      * Only accepted documents count: a rejected one counts as if it had not been returned, so the response is only
      * rejected if the request can not be satisfied without it. Only issuer-signed data elements count, as only these
@@ -110,7 +113,9 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
      * [ValidatedCredential.issuerChain].
      */
     fun checkAcceptedDocuments(documents: List<ValidatedPresentation.MdocDocument>): CheckOutcome =
-        deviceRequest.checkAcceptedDocuments(documents.map { it.toIsoMdocCredential() }).fold(
+        catchingUnwrapped {
+            deviceRequest.checkAcceptedDocuments(documents.map { it.toIsoMdocCredential() }).getOrThrow()
+        }.fold(
             onSuccess = { CheckOutcome.Passed },
             onFailure = { CheckOutcome.Failed(it) },
         )
@@ -118,12 +123,15 @@ value class DeviceRequestAdapter(val deviceRequest: DeviceRequest) {
 
 /**
  * This accepted document as the rules of a [DeviceRequest] see it, with the authority key identifiers of the
- * [ValidatedCredential.issuerChain] of its credential.
+ * [ValidatedCredential.issuerChain] of its credential, and the document requests it names in its `docRequestIds`. Fails
+ * for a position no document request can have.
  */
 internal fun ValidatedPresentation.MdocDocument.toIsoMdocCredential() = IsoMdocCredential.of(
     docType = document.docType,
     issuerSigned = document.issuerSigned,
     authorityKeyIdentifiers = credential.authorityKeyIdentifiers,
+).copy(
+    docRequestIds = document.docRequestIds?.map { DocRequestId(it.toInt()) }?.toSet(),
 )
 
 /**

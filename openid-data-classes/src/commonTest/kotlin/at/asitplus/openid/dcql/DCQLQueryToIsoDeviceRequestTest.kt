@@ -70,8 +70,7 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
                 deviceRequestInfo shouldBe null
                 docRequests.map { it.itemsRequest.value.docType } shouldBe
                         listOf("doctype.mdl", "doctype.pid")
-                docRequests.map { it.itemsRequest.value.requestInfo } shouldBe
-                        listOf(DocRequestInfo(uniqueDocSetRequired = true), DocRequestInfo(uniqueDocSetRequired = true))
+                docRequests.map { it.itemsRequest.value.requestInfo } shouldBe listOf(null, null)
                 docRequests.first().itemsRequest.value.namespaces shouldBe mapOf(
                     namespace to ItemsRequestList(
                         listOf(
@@ -152,8 +151,13 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
 
             val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
 
-            deviceRequest.docRequests.single().itemsRequest.value.requestInfo shouldBe
-                    DocRequestInfo(uniqueDocSetRequired = false)
+            deviceRequest.apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_1
+                deviceRequestInfo.shouldNotBeNull().value.useCases shouldBe
+                        listOf(UseCase(mandatory = true, documentSets = listOf(listOf(0u))))
+                docRequests.single().itemsRequest.value.requestInfo shouldBe
+                        DocRequestInfo(uniqueDocSetRequired = false)
+            }
         }
 
         test("a non-key-bound mdoc is supported only if the query requires no holder binding") {
@@ -165,8 +169,8 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
 
             deviceRequest.docRequests.map { it.itemsRequest.value.requestInfo } shouldBe listOf(
-                DocRequestInfo(uniqueDocSetRequired = true),
-                DocRequestInfo(uniqueDocSetRequired = true, nonKeyBoundSupported = true),
+                null,
+                DocRequestInfo(nonKeyBoundSupported = true),
             )
         }
 
@@ -187,7 +191,6 @@ val DCQLQueryToIsoDeviceRequestTest by matrixSuite {
             val deviceRequest = dcqlQuery.toIso180137AnnexCDeviceRequest()
 
             deviceRequest.docRequests.single().itemsRequest.value.requestInfo shouldBe DocRequestInfo(
-                uniqueDocSetRequired = true,
                 issuerIdentifiers = listOf(
                     "s9tIpPmhxdiuNkHMEWNpYim8S8Y".decodeToByteArray(Base64UrlStrict),
                     byteArrayOf(1, 2, 3),

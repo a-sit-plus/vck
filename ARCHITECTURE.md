@@ -327,10 +327,10 @@ and data element identifier), never paths. Verifiers request credentials as `Req
 `MdocClaimReference`s, combined into a `RequestedPresentation` of `RequestedCredentialSet`s;
 `CredentialPresentationRequestBuilder` turns them into a DCQL query, and `RequestedPresentation.toDeviceRequest()` into
 an ISO `DeviceRequest` of ISO/IEC FDIS 18013-5:2026: credential sets become use cases, claim alternatives become
-alternative data elements, `multiple` becomes `uniqueDocSetRequired = !multiple`, and trusted authorities become
-`issuerIdentifiers`. Both reduce to the same
-helpers in `openid-data-classes` (`ItemsRequest.ofCombinations`, `DeviceRequest.forUseCases`), which the DCQL to ISO
-conversion (`toIso180137AnnexCDeviceRequest`) uses too. The deprecated
+alternative data elements, `multiple` becomes `uniqueDocSetRequired = false`, and trusted authorities become
+`issuerIdentifiers`. A request with any of these has version 1.1 and use cases, a simple one has version 1.0. Both
+reduce to the same helpers in `openid-data-classes` (`ItemsRequest.ofCombinations`, `DeviceRequest.forUseCases`),
+which the DCQL to ISO conversion (`toIso180137AnnexCDeviceRequest`) uses too. The deprecated
 `RequestOptionsCredential` only converts to a `RequestedCredential` (`toRequestedCredential`). Read the claims and
 disclosures of an SD-JWT through `SdJwtDecoded`. Do not add JSONPath: no implemented specification uses it, and
 draft-ietf-oauth-sd-jwt-vc-19 §5.6.1.2 rejects it for its complexity and security concerns.

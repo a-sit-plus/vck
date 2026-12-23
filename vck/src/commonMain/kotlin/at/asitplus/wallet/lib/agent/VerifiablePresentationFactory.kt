@@ -27,6 +27,7 @@ import at.asitplus.iso.DeviceSigned
 import at.asitplus.iso.DeviceSignedItem
 import at.asitplus.iso.DeviceSignedItemList
 import at.asitplus.iso.Document
+import at.asitplus.iso.IsoConstants
 import at.asitplus.iso.IssuerSigned
 import at.asitplus.iso.IssuerSignedList
 import at.asitplus.iso.ZkDocument
@@ -60,7 +61,6 @@ import at.asitplus.wallet.lib.jws.SdJwtSigned
 import at.asitplus.wallet.lib.jws.SignJwt
 import at.asitplus.wallet.lib.jws.SignJwtFun
 import at.asitplus.wallet.lib.zk.iso.IsoMdocZkEngine
-import io.github.z4kn4fein.semver.Version
 import io.matthewnelson.encoding.core.Decoder.Companion.decodeToByteArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -161,6 +161,10 @@ class VerifiablePresentationFactory private constructor(
     /**
      * Creates one Device Response while preserving every selected document and its order. A collection is used rather
      * than a map because one credential may satisfy more than one `DocRequest`.
+     *
+     * The response has version 1.1 if every document names its [IsoPresentationParameters.docRequestId], i.e. "when the
+     * mdoc applies the extended request processing logic" of a request with use cases, and 1.0 otherwise
+     * (ISO/IEC FDIS 18013-5:2026, 9.3.2, 9.3.3).
      */
     suspend fun createVerifiablePresentation(
         request: PresentationRequestParameters,
@@ -236,28 +240,30 @@ class VerifiablePresentationFactory private constructor(
 
         // One document after the other, each signed with its credential's key, if it is bound to one
         isoPresentationParameters.forEach { param ->
+            val docRequestIds = param.docRequestId?.let { listOf(it.index.toUInt()) }
             if (!param.credential.isHolderBound()) {
-                plainDocuments += param.discloseWithoutDeviceAuthentication(request)
+                plainDocuments += param.discloseWithoutDeviceAuthentication(request).copy(docRequestIds = docRequestIds)
                 return@forEach
             }
             val keyMaterial = holderKeyOf(param.credential)
             val zkMetadata = param.zkMetadata
             if (zkMetadata is ZkMetadata.IsoMdocZk) {
                 mdocZkEngine.generate(request, param, keyMaterial, clock.now()).fold(
-                    onSuccess = { zkDocuments += it.zkDocument },
+                    onSuccess = { zkDocuments += it.zkDocument.copy(docRequestIds = docRequestIds) },
                     onFailure = { error ->
                         if (zkMetadata.zkRequest.zkRequired) throw error
-                        plainDocuments += disclosePlainDocument(param, keyMaterial)
+                        plainDocuments += disclosePlainDocument(param, keyMaterial).copy(docRequestIds = docRequestIds)
                     }
                 )
             } else {
-                plainDocuments += disclosePlainDocument(param, keyMaterial)
+                plainDocuments += disclosePlainDocument(param, keyMaterial).copy(docRequestIds = docRequestIds)
             }
         }
 
+        val extendedRequest = isoPresentationParameters.all { it.docRequestId != null }
         return CreatePresentationResult.DeviceResponse(
             deviceResponse = DeviceResponse(
-                parsedVersion = Version(1, 0),
+                parsedVersion = if (extendedRequest) IsoConstants.VERSION_1_1 else IsoConstants.VERSION_1_0,
                 // neither may be empty (ISO/IEC FDIS 18013-5:2026, 9.3)
                 documents = plainDocuments.takeIf { it.isNotEmpty() }?.toTypedArray(),
                 zkDocuments = zkDocuments.takeIf { it.isNotEmpty() }?.toTypedArray(),

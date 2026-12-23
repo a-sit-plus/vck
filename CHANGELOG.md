@@ -337,7 +337,7 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
     - Fix: `EncryptedDocuments` encodes `docRequestIds`, a list, instead of a single `docRequestID` (9.3.5). Deprecate
       `docRequestId` and the constructor taking it
     - Add `Document.docRequestIds` (9.3.3) and `ZkDocument.docRequestIds` (9.3.4), the document requests a returned
-      document satisfies. VC-K does not set or evaluate them yet
+      document satisfies
     - Add the structures for documents of another format than an mdoc, e.g. SD-JWT VCs: `DocRequestInfo.docFormat` and
       `dataElementIdentifierMapping` (9.2.4.10, 9.2.4.11), and `OtherDocument` (9.3.6) in `otherDocuments` of
       `DeviceResponse` and `EncryptedDocumentsPlaintext`. VC-K neither requests nor returns such documents yet
@@ -348,6 +348,24 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `SessionTranscript`. They could not be decoded before. A tagged handover is always rejected
     - Deprecate `ServerRequest`, `ServerItemsRequest`, `ServerResponse`, `MobileDrivingLicenceJws` and
       `MobileDrivingLicenceJwsNamespace`, as the FDIS removed server retrieval
+    - BREAKING: `DeviceRequest.forUseCases`, and with it `RequestedPresentation.toDeviceRequest()` and
+      `DCQLQuery.toIso180137AnnexCDeviceRequest()`, creates a request of version 1.1 with `useCases` if a document
+      request has any element of `DocRequestInfo`, e.g. alternative data elements or `issuerIdentifiers` (9.2.2), so
+      `DcApiVerifier` signs `readerAuthAll` for it, too. Test this with the wallets you support. Simple requests stay
+      in version 1.0: they do not set `uniqueDocSetRequired` to `true` anymore, which is the default in version 1.1
+      (9.2.4.4), but only to `false` for `multiple`
+    - BREAKING: `Holder` answers an ISO `DeviceRequest` with use cases with a `DeviceResponse` of version 1.1, whose
+      documents name the document request they answer in `docRequestIds` (9.3.2, 9.3.3), see the new
+      `IsoPresentationParameters.docRequestId`. Other responses stay in version 1.0
+    - BREAKING: `DeviceRequest.checkAcceptedDocuments`, and with it `DcApiVerifier`, rejects documents naming a document
+      request in `docRequestIds` that they do not answer, see the new `IsoMdocCredential.docRequestIds`. A document
+      naming several document requests answers each of them (9.3.3)
+    - Fix: An mdoc does not answer a document request for another `docFormat` anymore, for the holder and the verifier
+      alike (9.2.8)
+    - BREAKING: `Holder` does not match a document request with `docResponseEncryption` anymore, as it can not encrypt
+      the document for its recipient yet, and would disclose it to the verifier instead (11.6)
+    - BREAKING: `Holder` fails to create a `DeviceResponse` larger than the `maximumResponseSize` of a document request
+      it answers (9.2.4.5)
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with

@@ -6,13 +6,14 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 
-private fun docRequest(docType: String) = DocRequest(
+private fun docRequest(docType: String, requestInfo: DocRequestInfo? = null) = DocRequest(
     ByteStringWrapper(
         ItemsRequest(
             docType = docType,
             namespaces = mapOf(
                 "org.iso.18013.5.1" to ItemsRequestList(listOf(SingleItemsRequest("family_name", false)))
             ),
+            requestInfo = requestInfo,
         )
     )
 )
@@ -20,7 +21,13 @@ private fun docRequest(docType: String) = DocRequest(
 /** Use cases that say more than "every document request is required". */
 private data class UseCases(val name: String, val useCases: List<UseCase>)
 
-private val docRequests = listOf(docRequest("org.iso.18013.5.1.mDL"), docRequest("eu.europa.ec.eudi.pid.1"))
+/** The request info of a document request, with an element that requires version 1.1. */
+private data class RequestInfo(val name: String, val requestInfo: DocRequestInfo)
+
+private const val MDL_DOC_TYPE = "org.iso.18013.5.1.mDL"
+private const val PID_DOC_TYPE = "eu.europa.ec.eudi.pid.1"
+
+private val docRequests = listOf(docRequest(MDL_DOC_TYPE), docRequest(PID_DOC_TYPE))
 
 val DeviceRequestUseCasesTest by matrixSuite {
 
@@ -34,6 +41,18 @@ val DeviceRequestUseCasesTest by matrixSuite {
                 parsedVersion shouldBe IsoConstants.VERSION_1_0
                 deviceRequestInfo shouldBe null
                 this.docRequests.toList() shouldBe docRequests
+            }
+        }
+
+        test("for a document request whose request info has only an extension, not an element of ISO/IEC 18013-5") {
+            val extended = docRequest(MDL_DOC_TYPE, DocRequestInfo(euWrprc = byteArrayOf(1)))
+            val useCases = listOf(UseCase(true, listOf(listOf(0u))))
+
+            val deviceRequest = DeviceRequest.forUseCases(listOf(extended), useCases)
+
+            deviceRequest.apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_0
+                deviceRequestInfo shouldBe null
             }
         }
     }
@@ -64,6 +83,27 @@ val DeviceRequestUseCasesTest by matrixSuite {
             deviceRequest.apply {
                 parsedVersion shouldBe IsoConstants.VERSION_1_1
                 deviceRequestInfo.shouldNotBeNull().value.useCases shouldBe case.useCases
+            }
+        }
+    }
+
+    "has mandatory use cases in version 1.1 for an element of the request info" - {
+        listOf(
+            RequestInfo("uniqueDocSetRequired", DocRequestInfo(uniqueDocSetRequired = false)),
+            RequestInfo("issuerIdentifiers", DocRequestInfo(issuerIdentifiers = listOf(byteArrayOf(1)))),
+            RequestInfo(
+                "nonKeyBoundSupported, next to an extension",
+                DocRequestInfo(nonKeyBoundSupported = true, euWrprc = byteArrayOf(1)),
+            ),
+        ).asData(nameFn = { it.name }) test { case ->
+            val useCases = listOf(UseCase(true, listOf(listOf(0u))), UseCase(true, listOf(listOf(1u))))
+            val extended = listOf(docRequests.first(), docRequest(PID_DOC_TYPE, case.requestInfo))
+
+            val deviceRequest = DeviceRequest.forUseCases(extended, useCases)
+
+            deviceRequest.apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_1
+                deviceRequestInfo.shouldNotBeNull().value.useCases shouldBe useCases
             }
         }
     }

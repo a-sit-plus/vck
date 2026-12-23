@@ -2,6 +2,9 @@ package at.asitplus.wallet.lib.agent
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.DeviceResponse
+import at.asitplus.iso.ItemsRequest
+import at.asitplus.iso.itemsRequest
 import at.asitplus.openid.QesApprovalRequest
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
@@ -10,9 +13,11 @@ import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLIsoMdocZkCredentialQuery
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.toTransactionData
+import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.procedures.iso.DeviceRequestAdapter
+import kotlinx.serialization.encodeToByteArray
 
 private typealias QesApprovalSubmission = Pair<DCQLCredentialQueryIdentifier, Int>
 
@@ -220,7 +225,20 @@ internal class PresentationResponseCreator(
             request = request,
             isoPresentationParameters = selectedCredentials,
         ).getOrThrow()
+        result.deviceResponse.checkMaximumSize(submissions.keys.map { deviceRequest.itemsRequest(it) })
         return PresentationResponseParameters.DeviceRetrievalParameters(result.deviceResponse)
+    }
+
+    /**
+     * Fails if this response is larger than the smallest `maximumResponseSize` of the [answered] document requests,
+     * "the value in bytes of the unencrypted DeviceResponse", as "The mdoc is recommended to not send a DeviceResponse
+     * that exceeds the value" (ISO/IEC FDIS 18013-5:2026, 9.2.4.5).
+     */
+    private fun DeviceResponse.checkMaximumSize(answered: List<ItemsRequest>) {
+        val maximum = answered.mapNotNull { it.requestInfo?.maximumResponseSize }.minOrNull() ?: return
+        val size = coseCompliantSerializer.encodeToByteArray(this).size.toUInt()
+        if (size > maximum)
+            throw PresentationException("The device response has $size bytes, but the verifier accepts only $maximum")
     }
 
 }

@@ -39,7 +39,7 @@ sealed interface RequestedCredential {
 
     /**
      * Whether several credentials may be presented for this request: DCQL `multiple` (OpenID4VP 1.0, 6.1), and ISO
-     * `uniqueDocSetRequired = !multiple` (ISO/IEC FDIS 18013-5:2026, 9.2.4).
+     * `uniqueDocSetRequired` set to `false` (ISO/IEC FDIS 18013-5:2026, 9.2.4.4).
      */
     val multiple: Boolean
 
@@ -303,9 +303,11 @@ sealed interface RequestedCredential {
          *  - for [ClaimSelection.Alternatives], the common data elements and the first option, whose single data
          *    element has the other options as its alternatives (ibid., 9.2.4)
          *
-         * Its `DocRequestInfo` has `uniqueDocSetRequired = !`[multiple], always set, as its "Presence … is recommended
-         * for the mdoc reader", the subject key identifiers of [trustedAuthorities] as `issuerIdentifiers`
-         * (ibid., 9.2.4), and `nonKeyBoundSupported` unless [requireHolderBinding].
+         * Its `DocRequestInfo` has `uniqueDocSetRequired` set to `false` for [multiple], the subject key identifiers
+         * of [trustedAuthorities] as `issuerIdentifiers` (ibid., 9.2.4), and `nonKeyBoundSupported` unless
+         * [requireHolderBinding]. Without any of these or alternative data elements it is left out, so that a simple
+         * request can have version 1.0 (ibid., 9.2.2). Not requesting [multiple] needs no value, as in version 1.1 the
+         * absence of `uniqueDocSetRequired` "is equivalent to set UniqueDocSetRequired to True" (ibid., 9.2.4.4).
          *
          * Fails if nothing is requested, e.g. without required data elements, as an `ItemsRequest` requests at least
          * one data element (`NameSpaces = {+ NameSpace => DataElements}`, ibid., 9.2.3), and for alternatives whose
@@ -323,7 +325,7 @@ sealed interface RequestedCredential {
                 options = combinations.options.map { it.toElementReferences() },
                 intentToRetain = intentToRetain.toElementReferences(),
                 requestInfo = DocRequestInfo(
-                    uniqueDocSetRequired = !multiple,
+                    uniqueDocSetRequired = false.takeIf { multiple },
                     issuerIdentifiers = trustedAuthorityKeyIdentifiers().ifEmpty { null },
                     nonKeyBoundSupported = true.takeUnless { requireHolderBinding },
                 ),

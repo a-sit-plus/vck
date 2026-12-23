@@ -55,12 +55,15 @@ fun DeviceRequest.findDocRequestMatches(
  *  - each data element once, also if it replaces several requested ones, as "that data element is still only
  *    returned once in the response structure" (ISO/IEC FDIS 18013-5:2026, 9.2.4)
  *
- * Fails if the credential is not of the requested docType, if it is not issued by an authority of the requested
- * `issuerIdentifiers`, or not key-bound without `nonKeyBoundSupported`, see [isAnsweredBy], and if a requested data
- * element is missing without an available alternative. `intentToRetain` controls verifier retention and does not make
- * an element optional.
+ * Fails if the request is for another format than an mdoc, if it is for a document encrypted for another recipient
+ * (`docResponseEncryption`), which VC-K does not support yet, if the credential is not of the requested docType, if it
+ * is not issued by an authority of the requested `issuerIdentifiers`, or not key-bound without `nonKeyBoundSupported`,
+ * see [isAnsweredBy], and if a requested data element is missing without an available alternative. `intentToRetain`
+ * controls verifier retention and does not make an element optional.
  */
 fun ItemsRequest.match(credential: IsoMdocCredential): KmmResult<DocRequestMatch> = catching {
+    requireMdocFormat()
+    requireNoResponseEncryption()
     requireDocType(credential)
     requireIssuedByRequestedAuthority(credential)
     requireSupportedKeyBinding(credential)
@@ -87,11 +90,12 @@ fun DeviceRequest.checkUseCaseRequirements(submitted: Set<DocRequestId>): KmmRes
 
 /**
  * Fails unless disclosing [disclosed] of [credential] answers this request exactly, as the holder's submission has to:
- * the credential is of the requested docType, issued by an authority of the requested `issuerIdentifiers`, key-bound
- * unless `nonKeyBoundSupported`, see [isAnsweredBy], and has the data elements [disclosed], which are the union of one
- * choice per requested data element, the element itself or all data elements of one of its alternative element sets
- * (ISO/IEC FDIS 18013-5:2026, 9.2.4, 9.2.8 step a) 5)), so that they satisfy the request and disclose nothing else,
- * e.g. not a requested data element together with a part of its alternative element set.
+ * the request is for an mdoc and has no `docResponseEncryption`, see [match], the credential is of the requested
+ * docType, issued by an authority of the requested `issuerIdentifiers`, key-bound unless `nonKeyBoundSupported`, see
+ * [isAnsweredBy], and has the data elements [disclosed], which are the union of one choice per requested data element,
+ * the element itself or all data elements of one of its alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.4,
+ * 9.2.8 step a) 5)), so that they satisfy the request and disclose nothing else, e.g. not a requested data element
+ * together with a part of its alternative element set.
  *
  * So a holder may disclose a later alternative than [match] selects.
  */
@@ -99,6 +103,8 @@ fun ItemsRequest.checkDisclosure(
     credential: IsoMdocCredential,
     disclosed: Set<ElementReference>,
 ): KmmResult<Unit> = catching {
+    requireMdocFormat()
+    requireNoResponseEncryption()
     requireDocType(credential)
     requireIssuedByRequestedAuthority(credential)
     requireSupportedKeyBinding(credential)
@@ -111,11 +117,11 @@ fun ItemsRequest.checkDisclosure(
 }
 
 /**
- * Whether [credential], e.g. a document of a response, answers this request, as a verifier checks it: it is of the
- * requested docType, matches its `issuerIdentifiers`, is key-bound unless `nonKeyBoundSupported` (ISO/IEC FDIS
- * 18013-5:2026, 9.2.4.9), and has, issuer-signed, each requested data element or all data elements of one of its
- * alternative element sets (ISO/IEC FDIS 18013-5:2026, 9.2.8 step a) 5)). Unlike [checkDisclosure], further data
- * elements do not matter.
+ * Whether [credential], e.g. a document of a response, answers this request, as a verifier checks it: the request is
+ * for an mdoc, not for another [DocRequestInfo.docFormat] (ISO/IEC FDIS 18013-5:2026, 9.2.4.10), and the credential is
+ * of the requested docType, matches its `issuerIdentifiers`, is key-bound unless `nonKeyBoundSupported`
+ * (ibid., 9.2.4.9), and has, issuer-signed, each requested data element or all data elements of one of its alternative
+ * element sets (ibid., 9.2.8 step a) 5)). Unlike [checkDisclosure], further data elements do not matter.
  *
  * The `issuerIdentifiers` are satisfied if one of them is an authority key identifier of [credential], see
  * [IsoMdocCredential.authorityKeyIdentifiers], as "An mdoc only satisfies the DocRequest if one of the
@@ -124,7 +130,8 @@ fun ItemsRequest.checkDisclosure(
  * certificates to it. Only the validation of the credential establishes trust in its issuer.
  */
 fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
-    credential.docType == docType &&
+    isForMdoc() &&
+            credential.docType == docType &&
             isIssuedByRequestedAuthority(credential) &&
             supportsKeyBindingOf(credential) &&
             isSatisfiedBy(credential.issuerSignedItems.keys)
@@ -143,6 +150,11 @@ fun ItemsRequest.isAnsweredBy(credential: IsoMdocCredential): Boolean =
  * document that answers no document request. Documents are assigned regardless of their order, each to one document
  * request, so two requests of one docType need two documents.
  *
+ * A document with [IsoMdocCredential.docRequestIds] is assigned only to the document requests it names, and may answer
+ * several of them, as it "identifies each DocRequest in the docRequests array that it satisfies" (ibid., 9.3.3). It
+ * fails for one it names that does not exist, or that it does not answer. A document without them is accepted also in a
+ * response of version 1.1, where they are mandatory, as its assignment is checked the same.
+ *
  * The search tries each choice of at most one document set per use case, at most the product of the number of
  * document sets plus one over the use cases, of which a `DeviceRequest` has few. For each it assigns the documents to
  * the document requests in polynomial time, as the wallet chooses how many documents it returns.
@@ -151,18 +163,27 @@ fun DeviceRequest.checkAcceptedDocuments(documents: List<IsoMdocCredential>): Km
     val useCases = requestedUseCases
     val answering = docRequestIds.associateWith { id ->
         val itemsRequest = itemsRequest(id)
-        documents.indices.filter { itemsRequest.isAnsweredBy(documents[it]) }
+        documents.indices.filter { documents[it].mayAnswer(id) && itemsRequest.isAnsweredBy(documents[it]) }
     }
+    documents.forEachIndexed { index, document ->
+        val unanswered = document.docRequestIds.orEmpty().filter { index !in answering[it].orEmpty() }
+        require(unanswered.isEmpty()) {
+            "The document at $index names the document requests $unanswered, which it does not answer"
+        }
+    }
+    val answeringOne = documents.indices.filter { documents[it].docRequestIds == null }.toSet()
     val satisfied = useCases.choices().any { submitted ->
-        submitted.size <= documents.size &&
-                catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
-                isAnsweredByAll(documents.indices, answering.filterKeys { it in submitted })
+        catchingUnwrapped { submitted.mustSatisfy(useCases) }.isSuccess &&
+                isAnsweredByAll(documents.indices, answeringOne, answering.filterKeys { it in submitted })
     }
     require(satisfied) {
         "The ${documents.size} documents do not answer document requests that satisfy the use cases of " +
                 "${describe()}, one document each unless uniqueDocSetRequired is false"
     }
 }
+
+/** Whether this document names the document request [id], or none at all, see [IsoMdocCredential.docRequestIds]. */
+private fun IsoMdocCredential.mayAnswer(id: DocRequestId) = docRequestIds?.contains(id) ?: true
 
 /** See [checkUseCaseRequirements]. */
 private fun Set<DocRequestId>.mustSatisfy(useCases: List<UseCase>) {
@@ -202,15 +223,19 @@ private fun List<UseCase>.choices(): Sequence<Set<DocRequestId>> =
 
 /**
  * Whether [documents] can be assigned to the submitted document requests, the keys of [answering], which has the
- * documents that answer each: every document to one of them, and to each of them one document, or at least one if its
+ * documents that answer each: every document of [answeringOne] to one of them, every other document, which names the
+ * document requests it answers, to at least one, and to each of them one document, or at least one if its
  * [DocRequestInfo.uniqueDocSetRequired] is `false`.
  *
- * So each document request needs its own document, and each document that answers no document request accepting several
- * needs its own document request. If both assignments exist on their own, one exists that is both, as in any bipartite
- * graph (Mendelsohn-Dulmage theorem). Every document it leaves out answers a document request accepting several.
+ * So each document request that only documents of [answeringOne] answer needs its own document, and each document that
+ * answers no document request accepting several needs its own document request. If both assignments exist on their own,
+ * one exists that is both, as in any bipartite graph (Mendelsohn-Dulmage theorem). Every document it leaves out answers
+ * a document request accepting several, and every document request it leaves out is answered by a document that may
+ * answer several.
  */
 private fun DeviceRequest.isAnsweredByAll(
     documents: Iterable<Int>,
+    answeringOne: Set<Int>,
     answering: Map<DocRequestId, List<Int>>,
 ): Boolean {
     val answeringRepeatable = answering
@@ -219,7 +244,8 @@ private fun DeviceRequest.isAnsweredByAll(
     val answeredByOthers = (documents - answeringRepeatable).associateWith { document ->
         answering.filterValues { document in it }.keys
     }
-    return answering.hasDistinctAssignment() && answeredByOthers.hasDistinctAssignment()
+    return answering.filterValues { answeringOne.containsAll(it) }.hasDistinctAssignment() &&
+            answeredByOthers.hasDistinctAssignment()
 }
 
 /** Whether every key can be assigned one of its values that is assigned to no other key, by augmenting paths. */
@@ -237,6 +263,24 @@ private fun DeviceRequest.describe(): String = docRequests.joinToString { it.ite
 
 private fun ItemsRequest.describe() =
     "$docType ${namespaces.mapValues { (_, requested) -> requested.entries.map { it.dataElementIdentifier } }}"
+
+/** See [isAnsweredBy]. */
+private fun ItemsRequest.isForMdoc(): Boolean =
+    (requestInfo?.docFormat ?: DocRequestInfo.DOC_FORMAT_MSO_MDOC) == DocRequestInfo.DOC_FORMAT_MSO_MDOC
+
+private fun ItemsRequest.requireMdocFormat() {
+    require(isForMdoc()) { "An mdoc does not answer a document request for the format ${requestInfo?.docFormat}" }
+}
+
+/**
+ * The mdoc may ignore the requested encryption, which is only recommended, and only if it supports the mechanism
+ * (ISO/IEC FDIS 18013-5:2026, 11.6.4). But then the mdoc reader would see a document meant for another recipient.
+ */
+private fun ItemsRequest.requireNoResponseEncryption() {
+    require(requestInfo?.docResponseEncryption == null) {
+        "The document request for $docType requires encrypting the document for its recipient, which is not supported"
+    }
+}
 
 private fun ItemsRequest.requireDocType(credential: IsoMdocCredential) {
     require(credential.docType == docType) {

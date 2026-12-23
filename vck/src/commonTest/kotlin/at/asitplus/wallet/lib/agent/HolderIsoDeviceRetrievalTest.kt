@@ -10,12 +10,14 @@ import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.DocRequestMatch
 import at.asitplus.iso.DocRequestSubmissionOption
+import at.asitplus.iso.DocResponseEncryptionParameters
 import at.asitplus.iso.ElementReference
 import at.asitplus.iso.IsoConstants
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
 import at.asitplus.iso.UseCase
+import at.asitplus.signum.indispensable.cosef.coseKey
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.pki.extn.AuthorityKeyIdentifier
 import at.asitplus.testballoon.matrix.fixture
@@ -394,6 +396,75 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
 
             result.getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DeviceRetrievalParameters>()
                 .deviceResponse.documents.shouldNotBeNull().shouldHaveSize(2)
+        }
+
+        "response: has version 1.1 and the document request of each document for a request with use cases" {
+            val request = isoRequestWithUseCases(
+                listOf(isoDocRequest("not_in_the_credential"), isoDocRequest(CLAIM_GIVEN_NAME)),
+                useCase(mandatory = true, listOf(0), listOf(1)),
+            )
+
+            val result = it.holder.createDefaultPresentation(
+                request = it.verifier.createPresentationRequest(calcIsoSessionTranscript = qrSessionTranscript),
+                credentialPresentationRequest = request,
+            )
+
+            result.getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DeviceRetrievalParameters>()
+                .deviceResponse.apply {
+                    parsedVersion shouldBe IsoConstants.VERSION_1_1
+                    documents.shouldNotBeNull().map { it.docRequestIds } shouldBe listOf(listOf(1u))
+                }
+        }
+
+        "response: has version 1.0 and no document requests for a request without use cases" {
+            val request = IsoDeviceRetrieval(isoDeviceRequest(CLAIM_GIVEN_NAME))
+
+            val result = it.holder.createDefaultPresentation(
+                request = it.verifier.createPresentationRequest(calcIsoSessionTranscript = qrSessionTranscript),
+                credentialPresentationRequest = request,
+            )
+
+            result.getOrThrow().shouldBeInstanceOf<PresentationResponseParameters.DeviceRetrievalParameters>()
+                .deviceResponse.apply {
+                    parsedVersion shouldBe IsoConstants.VERSION_1_0
+                    documents.shouldNotBeNull().map { it.docRequestIds } shouldBe listOf(null)
+                }
+        }
+
+        "submission: does not present a document unencrypted that is requested encrypted for another recipient" {
+            val encryptionParameters = DocResponseEncryptionParameters(
+                recipientPublicKey = EphemeralKeyWithoutCert().publicKey.coseKey,
+            )
+            val request = isoRequestWith(
+                CLAIM_GIVEN_NAME,
+                requestInfo = DocRequestInfo(docResponseEncryption = ByteStringWrapper(encryptionParameters)),
+            )
+            val submission = it.disclosure(docRequestIndex = 0, CLAIM_GIVEN_NAME)
+
+            val results = listOf(
+                it.holder.createDefaultPresentation(
+                    request = it.verifier.createPresentationRequest(calcIsoSessionTranscript = qrSessionTranscript),
+                    credentialPresentationRequest = request,
+                ),
+                it.present(request, submission),
+            )
+
+            results.map { it.isSuccess } shouldBe listOf(false, false)
+        }
+
+        "response: is not larger than the maximum response size of a submitted document request" - { fixture ->
+            listOf(100U to false, 100_000U to true)
+                .asData(nameFn = { "maximumResponseSize=${it.first}" }) test { (maximumResponseSize, expected) ->
+                    val request = isoRequestWith(
+                        CLAIM_GIVEN_NAME,
+                        requestInfo = DocRequestInfo(maximumResponseSize = maximumResponseSize),
+                    )
+                    val submission = fixture.disclosure(docRequestIndex = 0, CLAIM_GIVEN_NAME)
+
+                    val result = fixture.present(request, submission)
+
+                    result.isSuccess shouldBe expected
+                }
         }
 
         "submission: a wallet may disclose a later alternative of a requested data element" {

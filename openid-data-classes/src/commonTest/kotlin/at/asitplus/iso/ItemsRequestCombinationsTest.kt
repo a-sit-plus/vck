@@ -91,6 +91,14 @@ val ItemsRequestCombinationsTest by matrixSuite {
         }
     }
 
+    "leaves out a request info without any value" {
+        val options = listOf(elements("family_name"))
+
+        val itemsRequest = ItemsRequest.ofCombinations(DOC_TYPE, setOf(), options, requestInfo = DocRequestInfo())
+
+        itemsRequest.requestInfo shouldBe null
+    }
+
     "retains" - {
         val options = listOf(elements("age_over_18"), elements("birth_date"))
 

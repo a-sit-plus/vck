@@ -10,7 +10,10 @@ import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
  * If the use cases only say that every document request is required, i.e. they are all mandatory, each with one
  * document set and without purpose hints, and together they reference every document request, the request has no
  * `deviceRequestInfo` and version 1.0, which is how an mdoc of ISO/IEC 18013-5:2021 reads it anyway. Otherwise the
- * use cases are its `deviceRequestInfo`, in version 1.1 (ibid., 9.2.2).
+ * use cases are its `deviceRequestInfo`, in version 1.1. So they are if any document request has a [DocRequestInfo]
+ * with more than extensions, e.g. alternative data elements, as "When deviceRequestInfo, readerAuthAll, or any of the
+ * DocRequestInfo elements defined in this document are present in the request, the version shall be "1.1"", and then
+ * "deviceRequestInfo shall be present and shall contain the useCases element" (ibid., 9.2.2).
  *
  * Fails without [useCases]; for a document set referencing a document request that does not exist; for a document
  * request no use case references, which nothing would request: leave it out instead; and for a use case with a
@@ -43,7 +46,8 @@ fun DeviceRequest.Companion.forUseCases(
     val everyDocRequestRequired = useCases.all {
         it.mandatory && it.documentSets.size == 1 && it.purposeHints == null
     }
-    return if (everyDocRequestRequired) {
+    val requiresVersion11 = docRequests.any { it.itemsRequest.value.requestInfo?.requiresVersion11 == true }
+    return if (everyDocRequestRequired && !requiresVersion11) {
         DeviceRequest(
             parsedVersion = IsoConstants.VERSION_1_0,
             docRequests = docRequests.toTypedArray(),

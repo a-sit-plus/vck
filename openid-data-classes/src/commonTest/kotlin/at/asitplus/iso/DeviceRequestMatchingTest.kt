@@ -1,6 +1,10 @@
 package at.asitplus.iso
 
 import at.asitplus.signum.indispensable.Signature
+import at.asitplus.signum.indispensable.cosef.CoseEllipticCurve
+import at.asitplus.signum.indispensable.cosef.CoseKey
+import at.asitplus.signum.indispensable.cosef.CoseKeyParams
+import at.asitplus.signum.indispensable.cosef.CoseKeyType
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.testballoon.matrix.matrixSuite
 import io.kotest.matchers.shouldBe
@@ -33,11 +37,13 @@ private fun credential(
     docType: String = DOC_TYPE,
     authorityKeyIdentifiers: List<ByteArray> = listOf(),
     isKeyBound: Boolean = true,
+    docRequestIds: Set<DocRequestId>? = null,
 ) = IsoMdocCredential(
     docType = docType,
     issuerSignedItems = names.withIndex().associate { (index, name) -> element(name) to item(name, index.toUInt()) },
     authorityKeyIdentifiers = authorityKeyIdentifiers,
     isKeyBound = isKeyBound,
+    docRequestIds = docRequestIds,
 )
 
 /** An mdoc with all data elements of these tests, of [docType]. */
@@ -668,6 +674,77 @@ val DeviceRequestMatchingTest by matrixSuite {
             }
         }
 
+        "documents naming the document requests they satisfy" - {
+            val request = deviceRequest(
+                docRequest(GIVEN_NAME),
+                docRequest(GIVEN_NAME, FAMILY_NAME),
+                docRequest(BIRTH_DATE, requestInfo = DocRequestInfo(uniqueDocSetRequired = false)),
+                useCases = listOf(useCase(mandatory = true, listOf(0, 1)), useCase(mandatory = false, listOf(2))),
+            )
+            fun givenName(vararg indices: Int) = credential(GIVEN_NAME, docRequestIds = ids(*indices))
+            fun names(vararg indices: Int) = credential(GIVEN_NAME, FAMILY_NAME, docRequestIds = ids(*indices))
+            fun birthDate(vararg indices: Int) = credential(BIRTH_DATE, docRequestIds = ids(*indices))
+            listOf(
+                Response("one each is accepted", listOf(givenName(0), names(1)), accepted = true),
+                Response("one satisfying several is accepted for each", listOf(names(0, 1)), accepted = true),
+                Response(
+                    "one also satisfying the document request of another one is accepted",
+                    listOf(givenName(0), names(0, 1)),
+                    accepted = true
+                ),
+                Response(
+                    "several of one document request are accepted if a unique document set is not required",
+                    listOf(names(0, 1), birthDate(2), birthDate(2)),
+                    accepted = true
+                ),
+                Response(
+                    "one next to a document naming none is accepted",
+                    listOf(credential(GIVEN_NAME), names(1)),
+                    accepted = true
+                ),
+                Response("one it does not satisfy fails", listOf(givenName(1), names(0)), accepted = false),
+                Response(
+                    "one it does not satisfy next to one it does fails",
+                    listOf(givenName(0, 1)),
+                    accepted = false
+                ),
+                Response("one that does not exist fails", listOf(names(0, 1, 3)), accepted = false),
+                Response(
+                    "a missing one fails, if another could be assigned",
+                    listOf(names(0), names(0)),
+                    accepted = false
+                ),
+                Response(
+                    "one satisfying several, but naming only one of them fails for the other",
+                    listOf(names(1)),
+                    accepted = false
+                ),
+                Response(
+                    "two for a document request that requires a unique document set fail",
+                    listOf(names(0, 1), givenName(0), givenName(0)),
+                    accepted = false
+                ),
+            ).asData(nameFn = { it.name }) test { response ->
+                val result = request.checkAcceptedDocuments(response.documents)
+
+                result.isSuccess shouldBe response.accepted
+            }
+        }
+
+        test("a document may name a document request of a document set that is not returned") {
+            val request = deviceRequest(
+                docRequest(GIVEN_NAME),
+                docRequest(GIVEN_NAME, FAMILY_NAME),
+                useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+            )
+
+            val result = request.checkAcceptedDocuments(
+                listOf(credential(GIVEN_NAME, FAMILY_NAME, docRequestIds = ids(0, 1)))
+            )
+
+            result.isSuccess shouldBe true
+        }
+
         test("many documents are assigned in reasonable time") {
             val repeatable = DocRequestInfo(uniqueDocSetRequired = false)
             val request = deviceRequest(*Array(12) { docRequest(GIVEN_NAME, requestInfo = repeatable) })
@@ -721,6 +798,51 @@ val DeviceRequestMatchingTest by matrixSuite {
         test("a key-bound credential answers them as well") {
             val request = itemsRequest(GIVEN_NAME, requestInfo = DocRequestInfo(nonKeyBoundSupported = true))
 
+            val answered = request.isAnsweredBy(credential(GIVEN_NAME))
+
+            answered shouldBe true
+        }
+    }
+
+    "a credential answers only document requests for the format of an mdoc" - {
+        listOf(null to true, DocRequestInfo.DOC_FORMAT_MSO_MDOC to true, DocRequestInfo.DOC_FORMAT_SD_JWT to false)
+            .asData(nameFn = { "docFormat=${it.first}" }) test { (docFormat, expected) ->
+                val request = itemsRequest(GIVEN_NAME, requestInfo = DocRequestInfo(docFormat = docFormat))
+                val credential = credential(GIVEN_NAME)
+
+                val results = listOf(
+                    request.match(credential).isSuccess,
+                    request.checkDisclosure(credential, setOf(element(GIVEN_NAME))).isSuccess,
+                    request.isAnsweredBy(credential),
+                )
+
+                results shouldBe listOf(expected, expected, expected)
+            }
+    }
+
+    "a request for an encrypted document" - {
+        val encryptionParameters = DocResponseEncryptionParameters(
+            recipientPublicKey = CoseKey(
+                type = CoseKeyType.EC2,
+                keyParams = CoseKeyParams.EcYBoolParams(curve = CoseEllipticCurve.P256),
+            ),
+        )
+        val request = itemsRequest(
+            GIVEN_NAME, requestInfo = DocRequestInfo(docResponseEncryption = ByteStringWrapper(encryptionParameters))
+        )
+
+        test("is not answered by the holder, which can not encrypt it for the recipient") {
+            val credential = credential(GIVEN_NAME)
+
+            val results = listOf(
+                request.match(credential).isSuccess,
+                request.checkDisclosure(credential, setOf(element(GIVEN_NAME))).isSuccess,
+            )
+
+            results shouldBe listOf(false, false)
+        }
+
+        test("is answered for the verifier by a document that is not encrypted") {
             val answered = request.isAnsweredBy(credential(GIVEN_NAME))
 
             answered shouldBe true

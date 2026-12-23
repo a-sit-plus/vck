@@ -20,7 +20,8 @@ package at.asitplus.iso
  * option or all of another option. Alternative data elements are retained like the one they replace, as "The
  * IntentToRetain value of the requestedElement also applies to the alternative data elements" (ibid.), so
  * [intentToRetain] retaining them differently fails. Data elements of [intentToRetain] that are not requested are
- * ignored. The alternatives are added to [requestInfo], which must not have any of its own.
+ * ignored. The alternatives are added to [requestInfo], which must not have any of its own. If it has no value even
+ * so, it is left out, as "If present, DocRequestInfo shall contain at least one key-value pair" (ibid., 9.2.4.1).
  *
  * Fails without [options]; if nothing is requested, as an `ItemsRequest` requests at least one data element
  * (`NameSpaces = {+ NameSpace => DataElements}`, ISO/IEC FDIS 18013-5:2026, 9.2.3); and if the first option has
@@ -73,10 +74,10 @@ fun ItemsRequest.Companion.ofCombinations(
             valueTransform = { SingleItemsRequest(it.dataElementIdentifier, it in intentToRetain) },
         )
         .mapValues { ItemsRequestList(it.value) }
-    val info = when {
-        alternatives.isEmpty() -> requestInfo
-        requestInfo == null -> DocRequestInfo(alternativeDataElements = alternatives)
-        else -> requestInfo.copy(alternativeDataElements = alternatives)
-    }
-    return ItemsRequest(docType = docType, namespaces = namespaces, requestInfo = info)
+    val info = (requestInfo ?: DocRequestInfo()).copy(alternativeDataElements = alternatives.ifEmpty { null })
+    return ItemsRequest(
+        docType = docType,
+        namespaces = namespaces,
+        requestInfo = info.takeUnless { it == DocRequestInfo() },
+    )
 }

@@ -97,6 +97,13 @@ data class DocRequestInfo(
         }
     }
 
+    /**
+     * Whether this has any of the elements ISO/IEC FDIS 18013-5:2026 defines, i.e. not only extensions like [euWrprc],
+     * so that the version of the [DeviceRequest] "shall be "1.1"" (9.2.2).
+     */
+    internal val requiresVersion11: Boolean
+        get() = copy(euWrprc = null) != DocRequestInfo()
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other == null || this::class != other::class) return false

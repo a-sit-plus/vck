@@ -1,6 +1,7 @@
 package at.asitplus.wallet.lib
 
 import at.asitplus.iso.AlternativeDataElementsSet
+import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.ElementReference
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
@@ -220,9 +221,18 @@ val RequestedCredentialTest by matrixSuite {
             val keyBound = RequestedCredential.Mdoc("org.example.ticket", MdocClaimReference("org.example", "event"))
 
             val requestInfos = listOf(keyBound, keyBound.copy(requireHolderBinding = false))
-                .map { it.toDocRequest().itemsRequest.value.requestInfo.shouldNotBeNull() }
+                .map { it.toDocRequest().itemsRequest.value.requestInfo }
 
-            requestInfos.map { it.nonKeyBoundSupported } shouldBe listOf(null, true)
+            requestInfos shouldBe listOf(null, DocRequestInfo(nonKeyBoundSupported = true))
+        }
+
+        test("does not require a unique document set only if several credentials are accepted") {
+            val single = RequestedCredential.Mdoc("org.example.ticket", MdocClaimReference("org.example", "event"))
+
+            val requestInfos = listOf(single, single.copy(multiple = true))
+                .map { it.toDocRequest().itemsRequest.value.requestInfo }
+
+            requestInfos shouldBe listOf(null, DocRequestInfo(uniqueDocSetRequired = false))
         }
 
         test("with only data elements if available, no DocRequest can be created") {
