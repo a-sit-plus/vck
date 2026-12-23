@@ -40,7 +40,8 @@ data class RequestedPresentation(
      * The ISO/IEC 18013-5 `DeviceRequest` of this presentation, e.g. for ISO/IEC 18013-7 Annex C: one `DocRequest` per
      * credential of [credentials], see [RequestedCredential.Mdoc.toDocRequest], and one use case per set, with its
      * [RequestedCredentialSet.purposeHints], see `DeviceRequest.forUseCases` (ISO/IEC FDIS 18013-5:2026, 9.2.5).
-     * Without anything a use case would add to "every document request is required", the request has version 1.0.
+     * Without anything a use case would add to "every document request is required", and without a `DocRequestInfo`,
+     * the request has version 1.0.
      *
      * Fails for other credentials than ISO mdocs, and for a set with an option contained in another one, e.g.
      * `[pid, mdl]` and `[pid]`, which ISO can not satisfy, see `DeviceRequest.forUseCases`: request a required set

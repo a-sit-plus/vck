@@ -18,7 +18,8 @@ import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
  *  - each credential query a credential set requests is a `DocRequest`, the others are left out (OpenID4VP 1.0, 6.4.2)
  *  - `claim_sets` are alternative data elements, see [ItemsRequest.Companion.ofCombinations]
  *  - `credential_sets` are use cases, see [DeviceRequest.Companion.forUseCases]
- *  - `multiple` is `uniqueDocSetRequired = !multiple`, always set, as ISO recommends (9.2.4)
+ *  - `multiple` set to `true` is `uniqueDocSetRequired` set to `false`, which is left out otherwise, as that is
+ *    equivalent to `true` in version 1.1 (9.2.4.4), and would require that version
  *  - `trusted_authorities` of type `aki` are the `issuerIdentifiers` (OpenID4VP 1.0, 6.1.1; 9.2.4)
  *  - `require_cryptographic_holder_binding` set to `false` is `nonKeyBoundSupported` (ISO/IEC FDIS 18013-5:2026,
  *    9.2.4.9), which is left out otherwise, as then only a key-bound mdoc answers the `DocRequest`
@@ -86,7 +87,7 @@ private fun DCQLCredentialQuery.toDocRequest(): DocRequest {
             options = claimSetOptions.map { it.toElementReferences() },
             intentToRetain = intentToRetain,
             requestInfo = DocRequestInfo(
-                uniqueDocSetRequired = !multiple,
+                uniqueDocSetRequired = false.takeIf { multiple },
                 issuerIdentifiers = issuerIdentifiers,
                 nonKeyBoundSupported = true.takeUnless { requireCryptographicHolderBinding },
             ),

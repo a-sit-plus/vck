@@ -173,6 +173,18 @@ val RequestedPresentationTest by matrixSuite {
             deviceRequest.parsedVersion shouldBe IsoConstants.VERSION_1_1
         }
 
+        test("an mdoc accepted several times is a use case, in version 1.1") {
+            val presentation = RequestedPresentation.allOf(mdl.copy(multiple = true))
+
+            val deviceRequest = presentation.toDeviceRequest()
+
+            deviceRequest.apply {
+                parsedVersion shouldBe IsoConstants.VERSION_1_1
+                deviceRequestInfo.shouldNotBeNull().value.useCases shouldBe
+                        listOf(UseCase(mandatory = true, documentSets = listOf(listOf(0u))))
+            }
+        }
+
         test("other credentials than mdocs can not be requested") {
             val presentation = RequestedPresentation.allOf(mdl, pid)
 

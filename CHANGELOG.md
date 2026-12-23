@@ -348,6 +348,12 @@ views, with the headers and claims VC-K models by use case (e.g. `JwsHeaderRfc75
       `SessionTranscript`. They could not be decoded before. A tagged handover is always rejected
     - Deprecate `ServerRequest`, `ServerItemsRequest`, `ServerResponse`, `MobileDrivingLicenceJws` and
       `MobileDrivingLicenceJwsNamespace`, as the FDIS removed server retrieval
+    - BREAKING: `DeviceRequest.forUseCases`, and with it `RequestedPresentation.toDeviceRequest()` and
+      `DCQLQuery.toIso180137AnnexCDeviceRequest()`, creates a request of version 1.1 with `useCases` if a document
+      request has any element of `DocRequestInfo`, e.g. alternative data elements or `issuerIdentifiers` (9.2.2), so
+      `DcApiVerifier` signs `readerAuthAll` for it, too. Test this with the wallets you support. Simple requests stay
+      in version 1.0: they do not set `uniqueDocSetRequired` to `true` anymore, which is the default in version 1.1
+      (9.2.4.4), but only to `false` for `multiple`
 - BREAKING: `IssuerAgent` does not backdate credentials by three minutes anymore. Verifiers have to tolerate the clock
   skew to the issuer, see `ValidationPolicy.timeLeeway`. Deprecate the parameter `issuanceOffset` (in Java
   `issuanceOffsetMilliseconds`), which still backdates credentials if set: pass a `clock` to issue them with
