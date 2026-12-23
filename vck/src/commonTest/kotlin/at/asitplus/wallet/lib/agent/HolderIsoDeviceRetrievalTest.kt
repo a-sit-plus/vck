@@ -452,6 +452,21 @@ val HolderIsoDeviceRetrievalTest by matrixSuite {
             results.map { it.isSuccess } shouldBe listOf(false, false)
         }
 
+        "response: is not larger than the maximum response size of a submitted document request" - { fixture ->
+            listOf(100U to false, 100_000U to true)
+                .asData(nameFn = { "maximumResponseSize=${it.first}" }) test { (maximumResponseSize, expected) ->
+                    val request = isoRequestWith(
+                        CLAIM_GIVEN_NAME,
+                        requestInfo = DocRequestInfo(maximumResponseSize = maximumResponseSize),
+                    )
+                    val submission = fixture.disclosure(docRequestIndex = 0, CLAIM_GIVEN_NAME)
+
+                    val result = fixture.present(request, submission)
+
+                    result.isSuccess shouldBe expected
+                }
+        }
+
         "submission: a wallet may disclose a later alternative of a requested data element" {
             val request = isoRequestWith(
                 CLAIM_GIVEN_NAME,
